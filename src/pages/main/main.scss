@@ -13,25 +13,6 @@
     font-size: 1.6rem;
 }
 
-.tabs-shadow {
-    position: absolute;
-    top: 8px;
-    height: 40px;
-    width: 64px;
-    z-index: 1;
-    pointer-events: none;
-
-    &--left {
-        left: 0;
-        background: linear-gradient(-88.07deg, transparent 1.63%, #059669 50.02%);
-    }
-
-    &--right {
-        right: 0;
-        background: linear-gradient(88.07deg, transparent 1.63%, #059669 50.02%);
-    }
-}
-
 .main {
     display: flex;
     overflow: hidden;
@@ -86,13 +67,14 @@
             grid-template-columns: minmax(0, 1fr);
 
             // Per-tab icon identity colors — distinct, non-semantic accents so each
-            // dashboard tab is recognizable at a glance instead of uniform grey.
-            --tab-icon-dashboard: #4c82fb;
-            --tab-icon-bot-builder: #8c6dff;
+            // dashboard tab is recognizable at a glance instead of uniform grey. The blue ones
+            // are light tints so they stay visible on the blue tab bar.
+            --tab-icon-dashboard: #7dd3fc;
+            --tab-icon-bot-builder: #c4b5fd;
             --tab-icon-deltaprime-bots: #d4a017;
             --tab-icon-charts: #26c6c6;
             --tab-icon-tutorials: #ffa23a;
-            --tab-icon-tradingview: #3b5bfe;
+            --tab-icon-tradingview: #c7d2fe;
             --tab-icon-signal-engine: #22c55e;
             --tab-icon-smart-analysis: #c450e0;
             --tab-icon-scanner: #ffc53d;
@@ -101,7 +83,7 @@
             --tab-icon-tools: #8a97a8;
             --tab-icon-agent: #3ddc84;
             --tab-icon-copy-trading: #a3e635;
-            --tab-icon-analysis-tool: #2a6ff0;
+            --tab-icon-analysis-tool: #a5f3fc;
             --tab-icon-manual-trader: #00a86b;
             --tab-icon-risk-calculator: #f5a524;
 
@@ -113,7 +95,7 @@
             }
 
             &__active-line {
-                background-color: #6ee7b7;
+                background-color: #93c5fd;
                 transition: none;
 
                 // On desktop the tabs wrap onto two rows, but this line is positioned for a
@@ -125,22 +107,22 @@
             }
 
             &__active {
-                background: #065f46;
+                background: #1e3a8a;
                 color: #fff;
             }
 
             &__list {
-                // A trading-terminal nav bar stays a fixed dark, professional green regardless of
+                // A trading-terminal nav bar stays a fixed professional blue regardless of
                 // the app's own light/dark theme toggle — so the active-tab highlight and all tab
                 // label text below are pinned to this same palette instead of following
                 // --general-main-1/--text-prominent.
-                background: linear-gradient(180deg, #059669 0%, #047857 100%);
-                border-bottom: 1px solid #10b981;
+                background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+                border-bottom: 1px solid #3b82f6;
                 justify-content: start;
                 box-sizing: border-box;
 
                 @include desktop-screen {
-                    // The green bar spans the full page width and every tab stays visible: tabs
+                    // The blue bar spans the full page width and every tab stays visible: tabs
                     // wrap onto more rows instead of hiding behind a horizontal scroll. The
                     // Run controls live in their own strip below the bar (.main__run-bar), so
                     // the bar no longer reserves room for them.
@@ -256,7 +238,7 @@
         }
     }
 
-    // Desktop strip directly below the green tab bar (rendered through Tabs' list_footer)
+    // Desktop strip directly below the blue tab bar (rendered through Tabs' list_footer)
     // holding the Run/Stop button and the bot's status, right-aligned.
     &__run-bar {
         display: flex;
@@ -528,7 +510,7 @@
         }
     }
 
-    // Desktop strip directly below the green tab bar (rendered through Tabs' list_footer)
+    // Desktop strip directly below the blue tab bar (rendered through Tabs' list_footer)
     // holding the Run/Stop button and the bot's status, right-aligned.
     &__run-bar {
         display: flex;

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -120,8 +120,6 @@ const AppWrapper = observer(() => {
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
-    const [left_tab_shadow, setLeftTabShadow] = useState<boolean>(false);
-    const [right_tab_shadow, setRightTabShadow] = useState<boolean>(false);
 
     // On desktop the tab bar wraps onto more rows and the Run strip sits under it, so it is
     // taller than the single 4.9rem row that fixed offsets (Bot Builder's top, the run panel's
@@ -157,53 +155,6 @@ const AppWrapper = observer(() => {
     const { onRenderTMBCheck, isTmbEnabled } = useTMB();
 
     React.useEffect(() => {
-        const el_dashboard = document.getElementById('id-dbot-dashboard');
-        const el_last_tab = document.getElementById('id-risk-calculator');
-
-        const observer_dashboard = new window.IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    setLeftTabShadow(false);
-                    return;
-                }
-                setLeftTabShadow(true);
-            },
-            {
-                root: null,
-                threshold: 0.5, // set offset 0.1 means trigger if atleast 10% of element in viewport
-            }
-        );
-
-        const observer_last_tab = new window.IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    setRightTabShadow(false);
-                    return;
-                }
-                setRightTabShadow(true);
-            },
-            {
-                root: null,
-                threshold: 0.5, // set offset 0.1 means trigger if atleast 10% of element in viewport
-            }
-        );
-        if (el_dashboard) observer_dashboard.observe(el_dashboard);
-        if (el_last_tab) observer_last_tab.observe(el_last_tab);
-
-        // No dependency array previously meant this ran on every re-render (this component
-        // re-renders often — it's mobx observer()-wrapped) without ever disconnecting the
-        // prior pair of observers, so they accumulated for the lifetime of the session: dozens
-        // of stale observers all still firing setLeftTabShadow/setRightTabShadow from old DOM
-        // references, racing each other. That's consistent with layout that "sometimes" looks
-        // right and "sometimes" doesn't — it gets worse the longer the session runs, not on a
-        // fixed trigger. Mount-once + disconnect-on-unmount instead.
-        return () => {
-            observer_dashboard.disconnect();
-            observer_last_tab.disconnect();
-        };
-    }, []);
-
-    React.useEffect(() => {
         if (connectionStatus !== CONNECTION_STATUS.OPENED) {
             const is_bot_running = document.getElementById('db-animation__stop-button') !== null;
             if (is_bot_running) {
@@ -215,23 +166,7 @@ const AppWrapper = observer(() => {
         }
     }, [clear, connectionStatus, setWebSocketState, stopBot]);
 
-    // Update tab shadows height to match bot builder height
-    const updateTabShadowsHeight = () => {
-        const botBuilderEl = document.getElementById('id-bot-builder');
-        const leftShadow = document.querySelector('.tabs-shadow--left') as HTMLElement;
-        const rightShadow = document.querySelector('.tabs-shadow--right') as HTMLElement;
-
-        if (botBuilderEl && leftShadow && rightShadow) {
-            const height = botBuilderEl.offsetHeight;
-            leftShadow.style.height = `${height}px`;
-            rightShadow.style.height = `${height}px`;
-        }
-    };
-
     React.useEffect(() => {
-        // Run on mount and when active tab changes
-        updateTabShadowsHeight();
-
         if (is_open) {
             setTourDialogVisibility(false);
         }
@@ -367,7 +302,6 @@ const AppWrapper = observer(() => {
                     })}
                 >
                     <div>
-                        {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}{' '}
                         <Tabs
                             active_index={active_tab}
                             className='main__tabs'
@@ -716,7 +650,6 @@ const AppWrapper = observer(() => {
                                 </Suspense>
                             </div>
                         </Tabs>
-                        {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}{' '}
                     </div>
                 </div>
             </div>
