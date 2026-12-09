@@ -88,7 +88,12 @@ const AppWrapper = observer(() => {
     } = run_panel;
     const { is_open } = quick_strategy;
     const { cancel_button_text, ok_button_text, title, message, dismissable, is_closed_on_cancel } = dialog_options as {
-        [key: string]: string;
+        cancel_button_text?: string;
+        ok_button_text?: string;
+        title?: string;
+        message?: string;
+        dismissable?: boolean;
+        is_closed_on_cancel?: boolean;
     };
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
@@ -260,7 +265,13 @@ const AppWrapper = observer(() => {
 
     React.useEffect(() => {
         const trashcan_init_id = setTimeout(() => {
-            if (active_tab === BOT_BUILDER && Blockly?.derivWorkspace?.trashcan) {
+            // derivWorkspace is set on the global Blockly by DBot at runtime; Blockly's own types don't know it.
+            const trashcan = (
+                window.Blockly as unknown as {
+                    derivWorkspace?: { trashcan?: { setTrashcanPosition: (x: number, y: number) => void } };
+                }
+            )?.derivWorkspace?.trashcan;
+            if (active_tab === BOT_BUILDER && trashcan) {
                 const trashcanY = window.innerHeight - 250;
                 let trashcanX;
                 if (is_drawer_open) {
@@ -268,7 +279,7 @@ const AppWrapper = observer(() => {
                 } else {
                     trashcanX = isDbotRTL() ? 20 : window.innerWidth - 100;
                 }
-                Blockly?.derivWorkspace?.trashcan?.setTrashcanPosition(trashcanX, trashcanY);
+                trashcan.setTrashcanPosition(trashcanX, trashcanY);
             }
         }, 100);
 
@@ -307,7 +318,10 @@ const AppWrapper = observer(() => {
         [active_tab]
     );
 
-    const { isOAuth2Enabled } = useOauth2();
+    useOauth2();
+    // useOauth2() has never returned isOAuth2Enabled, so this was always undefined and the legacy
+    // login below is what has always run. Kept explicit so the behaviour doesn't change silently.
+    const isOAuth2Enabled = false;
     const handleLoginGeneration = async () => {
         if (!isOAuth2Enabled) {
             window.location.replace(generateOAuthURL());
@@ -721,9 +735,9 @@ const AppWrapper = observer(() => {
                 has_close_icon
                 is_mobile_full_width={false}
                 is_visible={is_dialog_open}
-                onCancel={onCancelButtonClick}
+                onCancel={onCancelButtonClick ?? undefined}
                 onClose={onCloseDialog}
-                onConfirm={onOkButtonClick || onCloseDialog}
+                onConfirm={onOkButtonClick ?? onCloseDialog}
                 portal_element_id='modal_root'
                 title={title}
                 login={handleLoginGeneration}
