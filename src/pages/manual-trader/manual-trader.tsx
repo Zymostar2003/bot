@@ -2,6 +2,7 @@ import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
+import AppTabs from '@/components/shared/app-tabs';
 import Dialog from '@/components/shared_ui/dialog';
 import { useStore } from '@/hooks/useStore';
 import { Localize, localize } from '@deriv-com/translations';
@@ -21,6 +22,7 @@ import {
 import { manual_trader_store as store } from './manual-trader-store';
 import { getExpiryKind, getTradeTypeRules, useActiveSymbols, useContractsFor } from './market-data';
 import MarketPicker from './market-picker';
+import Positions from './positions';
 import TradingLogin from './trading-login';
 import useProposal from './use-proposal';
 import './manual-trader.scss';
@@ -35,10 +37,11 @@ type TQuoteCard = {
     currency: string;
     can_trade: boolean;
     disabled_reason: string;
+    display_name: string;
 };
 
 const QuoteCard = observer(
-    ({ label, contract_type, params, stake, currency, can_trade, disabled_reason }: TQuoteCard) => {
+    ({ label, contract_type, params, stake, currency, can_trade, disabled_reason, display_name }: TQuoteCard) => {
         const { quote, error } = useProposal(params);
 
         let reason = disabled_reason;
@@ -77,7 +80,7 @@ const QuoteCard = observer(
                     onClick={() => {
                         // Re-checked at click time; the server also rejects the buy if the price rose above ask_price.
                         if (!params || !quote || error) return;
-                        store.buy(params, quote.ask_price);
+                        store.buy(params, quote.ask_price, display_name);
                     }}
                 >
                     {store.status === 'buying' ? localize('Buying…') : localize('Buy {{label}}', { label })}
@@ -88,61 +91,18 @@ const QuoteCard = observer(
     }
 );
 
-const OpenTrade = observer(() => {
-    const { contract, status, message, message_kind } = store;
-    if (!contract && !message) return null;
-
-    return (
-        <section className='manual-trader__card' aria-live='polite'>
-            {contract && (
-                <>
-                    <h3 className='manual-trader__card-title'>
-                        {contract.is_sold ? localize('Last trade') : localize('Open trade')}
-                    </h3>
-                    <dl className='manual-trader__figures'>
-                        <div>
-                            <dt>
-                                <Localize i18n_default_text='Contract' />
-                            </dt>
-                            <dd>{contract.contract_type}</dd>
-                        </div>
-                        <div>
-                            <dt>
-                                <Localize i18n_default_text='Stake' />
-                            </dt>
-                            <dd>{`${contract.buy_price.toFixed(2)} ${contract.currency}`}</dd>
-                        </div>
-                        <div>
-                            <dt>
-                                <Localize i18n_default_text='Profit/Loss' />
-                            </dt>
-                            <dd
-                                className={classNames({
-                                    'manual-trader__profit': contract.profit > 0,
-                                    'manual-trader__loss': contract.profit < 0,
-                                })}
-                            >
-                                {`${contract.profit >= 0 ? '+' : ''}${contract.profit.toFixed(2)} ${contract.currency}`}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt>
-                                <Localize i18n_default_text='Status' />
-                            </dt>
-                            <dd>{contract.status}</dd>
-                        </div>
-                    </dl>
-                    {status === 'open' && contract.is_valid_to_sell && (
-                        <button type='button' className='manual-trader__sell' onClick={store.sell}>
-                            <Localize i18n_default_text='Sell at {{price}}' values={{ price: contract.bid_price }} />
-                        </button>
-                    )}
-                </>
-            )}
-            {message && <p className={`manual-trader__message manual-trader__message--${message_kind}`}>{message}</p>}
-        </section>
-    );
-});
+// Latest buy/settle/error message, like DTrader's purchase toasts.
+const TradeMessage = observer(() =>
+    store.message ? (
+        <p
+            className={`manual-trader__message manual-trader__message--${store.message_kind}`}
+            role='status'
+            aria-live='polite'
+        >
+            {store.message}
+        </p>
+    ) : null
+);
 
 const ManualTrader = observer(() => {
     const { client } = useStore();
@@ -155,8 +115,10 @@ const ManualTrader = observer(() => {
     const [barrier, setBarrier] = React.useState(5);
     const [price_barrier, setPriceBarrier] = React.useState('');
     const [is_confirm_open, setConfirmOpen] = React.useState(false);
+    const [view, setView] = React.useState<'trade' | 'positions'>('trade');
 
     const config = TRADE_TYPES[trade_type];
+    const symbolName = (code: string) => symbols.find(item => item.symbol === code)?.display_name ?? code;
     const contracts = useContractsFor(symbol);
     const rules = getTradeTypeRules(contracts.entries, trade_type);
     const units = rules?.units ?? (['t'] as TDurationUnit[]);
@@ -229,7 +191,6 @@ const ManualTrader = observer(() => {
     else if (!store.account)
         disabled_reason = localize('No active {{type}} options account found.', { type: store.account_type });
     else if (store.status === 'buying') disabled_reason = localize('A trade is being placed…');
-    else if (store.is_busy) disabled_reason = localize('Close your open trade first. One trade at a time.');
     else if (!stake_ok) disabled_reason = localize('Enter a valid stake.');
     else if (contracts.error) disabled_reason = contracts.error;
     else if (!contracts.is_loading && !rules)
@@ -247,183 +208,209 @@ const ManualTrader = observer(() => {
     return (
         <div className='manual-trader'>
             <div className='manual-trader__body'>
+                <AppTabs
+                    stacked={false}
+                    active={view}
+                    onChange={setView}
+                    tabs={[
+                        { key: 'trade', icon: 'bolt', label: localize('Trade') },
+                        {
+                            key: 'positions',
+                            icon: 'clipboard',
+                            label: store.open_positions.length
+                                ? localize('Positions ({{count}})', { count: store.open_positions.length })
+                                : localize('Positions'),
+                        },
+                    ]}
+                />
                 <TradingLogin />
+                <TradeMessage />
 
-                <section className='manual-trader__card'>
-                    <div className='manual-trader__row'>
-                        <div className='manual-trader__segmented' role='radiogroup' aria-label={localize('Account')}>
-                            {(['demo', 'real'] as const).map(type => (
-                                <button
-                                    key={type}
-                                    type='button'
-                                    role='radio'
-                                    aria-checked={store.account_type === type}
-                                    className={classNames({ 'is-active': store.account_type === type })}
-                                    disabled={store.is_busy}
-                                    onClick={() => onAccountTypeChange(type)}
+                {view === 'positions' && <Positions symbolName={symbolName} />}
+                {view === 'trade' && (
+                    <>
+                        <section className='manual-trader__card'>
+                            <div className='manual-trader__row'>
+                                <div
+                                    className='manual-trader__segmented'
+                                    role='radiogroup'
+                                    aria-label={localize('Account')}
                                 >
-                                    {type === 'demo' ? localize('Demo') : localize('Real')}
-                                </button>
-                            ))}
-                        </div>
-                        {store.account_type === 'real' && (
-                            <span className='manual-trader__real-badge'>
-                                <Localize i18n_default_text='Real money' />
-                            </span>
-                        )}
-                    </div>
-
-                    <div className='manual-trader__types' role='tablist' aria-label={localize('Trade type')}>
-                        {TRADE_TYPE_ORDER.filter(
-                            type =>
-                                contracts.is_loading ||
-                                !contracts.available.length ||
-                                contracts.available.includes(type)
-                        ).map(type => (
-                            <button
-                                key={type}
-                                type='button'
-                                role='tab'
-                                aria-selected={trade_type === type}
-                                className={classNames('manual-trader__type', {
-                                    'manual-trader__type--active': trade_type === type,
-                                })}
-                                disabled={contracts.is_loading}
-                                onClick={() => setTradeType(type)}
-                            >
-                                <AppIcon name={TRADE_TYPES[type].icon} size={16} />
-                                <span>{TRADE_TYPES[type].label}</span>
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className='manual-trader__fields'>
-                        <div className='manual-trader__field'>
-                            <span>
-                                <Localize i18n_default_text='Market' />
-                            </span>
-                            <MarketPicker
-                                symbols={symbols}
-                                value={symbol}
-                                onChange={setSymbol}
-                                disabled={store.is_busy}
-                            />
-                        </div>
-
-                        <label className='manual-trader__field'>
-                            <span>
-                                <Localize i18n_default_text='Duration' />
-                            </span>
-                            <span className='manual-trader__inline'>
-                                <input
-                                    type='number'
-                                    min={limits.min}
-                                    max={limits.max}
-                                    value={duration}
-                                    onChange={e =>
-                                        setDuration(clamp(Number(e.target.value) || limits.min, limits.min, limits.max))
-                                    }
-                                />
-                                <select
-                                    value={duration_unit}
-                                    onChange={e => setDurationUnit(e.target.value as TDurationUnit)}
-                                    disabled={units.length < 2}
-                                >
-                                    {units.map(unit => (
-                                        <option key={unit} value={unit}>
-                                            {DURATION_LIMITS[unit].label}
-                                        </option>
+                                    {(['demo', 'real'] as const).map(type => (
+                                        <button
+                                            key={type}
+                                            type='button'
+                                            role='radio'
+                                            aria-checked={store.account_type === type}
+                                            className={classNames({ 'is-active': store.account_type === type })}
+                                            disabled={store.is_busy}
+                                            onClick={() => onAccountTypeChange(type)}
+                                        >
+                                            {type === 'demo' ? localize('Demo') : localize('Real')}
+                                        </button>
                                     ))}
-                                </select>
-                            </span>
-                        </label>
+                                </div>
+                                {store.account_type === 'real' && (
+                                    <span className='manual-trader__real-badge'>
+                                        <Localize i18n_default_text='Real money' />
+                                    </span>
+                                )}
+                            </div>
 
-                        {config.barrier === 'price' && (
-                            <label className='manual-trader__field'>
-                                <span>
-                                    <Localize i18n_default_text='Barrier' />
-                                </span>
-                                <input
-                                    type='text'
-                                    inputMode='decimal'
-                                    value={price_barrier}
-                                    placeholder={suggested_barrier}
-                                    onChange={e => setPriceBarrier(e.target.value)}
-                                />
-                            </label>
-                        )}
+                            <div className='manual-trader__types' role='tablist' aria-label={localize('Trade type')}>
+                                {TRADE_TYPE_ORDER.filter(
+                                    type =>
+                                        contracts.is_loading ||
+                                        !contracts.available.length ||
+                                        contracts.available.includes(type)
+                                ).map(type => (
+                                    <button
+                                        key={type}
+                                        type='button'
+                                        role='tab'
+                                        aria-selected={trade_type === type}
+                                        className={classNames('manual-trader__type', {
+                                            'manual-trader__type--active': trade_type === type,
+                                        })}
+                                        disabled={contracts.is_loading}
+                                        onClick={() => setTradeType(type)}
+                                    >
+                                        <AppIcon name={TRADE_TYPES[type].icon} size={16} />
+                                        <span>{TRADE_TYPES[type].label}</span>
+                                    </button>
+                                ))}
+                            </div>
 
-                        {config.barrier === 'digit' && (
-                            <label className='manual-trader__field'>
-                                <span>
-                                    <Localize i18n_default_text='Last digit prediction' />
-                                </span>
-                                <select value={barrier} onChange={e => setBarrier(Number(e.target.value))}>
-                                    {Array.from({ length: 10 }, (_, digit) => (
-                                        <option key={digit} value={digit}>
-                                            {digit}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                        )}
-
-                        <label className='manual-trader__field'>
-                            <span>
-                                <Localize
-                                    i18n_default_text='Stake ({{currency}}), max {{max}}'
-                                    values={{ currency, max: STAKE_LIMITS.MAX }}
-                                />
-                            </span>
-                            <input
-                                type='number'
-                                min={STAKE_LIMITS.MIN}
-                                max={STAKE_LIMITS.MAX}
-                                step='0.01'
-                                value={stake_input}
-                                aria-invalid={!stake_ok}
-                                onChange={e => setStakeInput(e.target.value)}
-                            />
-                            {!stake_ok && (
-                                <span className='manual-trader__error'>
-                                    <Localize
-                                        i18n_default_text='Stake must be between {{min}} and {{max}}.'
-                                        values={{ min: STAKE_LIMITS.MIN, max: STAKE_LIMITS.MAX }}
+                            <div className='manual-trader__fields'>
+                                <div className='manual-trader__field'>
+                                    <span>
+                                        <Localize i18n_default_text='Market' />
+                                    </span>
+                                    <MarketPicker
+                                        symbols={symbols}
+                                        value={symbol}
+                                        onChange={setSymbol}
+                                        disabled={store.is_busy}
                                     />
-                                </span>
-                            )}
-                        </label>
-                    </div>
-                </section>
+                                </div>
 
-                <div className='manual-trader__quotes'>
-                    {config.contracts.map((contract_type, index) => {
-                        const range = getBarrierRange(contract_type);
-                        const barrier_invalid =
-                            config.barrier === 'digit' && (barrier < range.min || barrier > range.max);
-                        return (
-                            <QuoteCard
-                                key={`${trade_type}-${contract_type}`}
-                                label={config.contract_labels[index]}
-                                contract_type={contract_type}
-                                params={barrier_invalid ? null : buildParams(contract_type)}
-                                stake={stake_ok ? stake : 0}
-                                currency={currency}
-                                can_trade={!store.needs_real_confirmation}
-                                disabled_reason={
-                                    barrier_invalid
-                                        ? localize('{{label}} {{digit}} cannot win. Pick another digit.', {
-                                              label: config.contract_labels[index],
-                                              digit: barrier,
-                                          })
-                                        : disabled_reason
-                                }
-                            />
-                        );
-                    })}
-                </div>
+                                <label className='manual-trader__field'>
+                                    <span>
+                                        <Localize i18n_default_text='Duration' />
+                                    </span>
+                                    <span className='manual-trader__inline'>
+                                        <input
+                                            type='number'
+                                            min={limits.min}
+                                            max={limits.max}
+                                            value={duration}
+                                            onChange={e =>
+                                                setDuration(
+                                                    clamp(Number(e.target.value) || limits.min, limits.min, limits.max)
+                                                )
+                                            }
+                                        />
+                                        <select
+                                            value={duration_unit}
+                                            onChange={e => setDurationUnit(e.target.value as TDurationUnit)}
+                                            disabled={units.length < 2}
+                                        >
+                                            {units.map(unit => (
+                                                <option key={unit} value={unit}>
+                                                    {DURATION_LIMITS[unit].label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </span>
+                                </label>
 
-                <OpenTrade />
+                                {config.barrier === 'price' && (
+                                    <label className='manual-trader__field'>
+                                        <span>
+                                            <Localize i18n_default_text='Barrier' />
+                                        </span>
+                                        <input
+                                            type='text'
+                                            inputMode='decimal'
+                                            value={price_barrier}
+                                            placeholder={suggested_barrier}
+                                            onChange={e => setPriceBarrier(e.target.value)}
+                                        />
+                                    </label>
+                                )}
+
+                                {config.barrier === 'digit' && (
+                                    <label className='manual-trader__field'>
+                                        <span>
+                                            <Localize i18n_default_text='Last digit prediction' />
+                                        </span>
+                                        <select value={barrier} onChange={e => setBarrier(Number(e.target.value))}>
+                                            {Array.from({ length: 10 }, (_, digit) => (
+                                                <option key={digit} value={digit}>
+                                                    {digit}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                )}
+
+                                <label className='manual-trader__field'>
+                                    <span>
+                                        <Localize
+                                            i18n_default_text='Stake ({{currency}}), max {{max}}'
+                                            values={{ currency, max: STAKE_LIMITS.MAX }}
+                                        />
+                                    </span>
+                                    <input
+                                        type='number'
+                                        min={STAKE_LIMITS.MIN}
+                                        max={STAKE_LIMITS.MAX}
+                                        step='0.01'
+                                        value={stake_input}
+                                        aria-invalid={!stake_ok}
+                                        onChange={e => setStakeInput(e.target.value)}
+                                    />
+                                    {!stake_ok && (
+                                        <span className='manual-trader__error'>
+                                            <Localize
+                                                i18n_default_text='Stake must be between {{min}} and {{max}}.'
+                                                values={{ min: STAKE_LIMITS.MIN, max: STAKE_LIMITS.MAX }}
+                                            />
+                                        </span>
+                                    )}
+                                </label>
+                            </div>
+                        </section>
+
+                        <div className='manual-trader__quotes'>
+                            {config.contracts.map((contract_type, index) => {
+                                const range = getBarrierRange(contract_type);
+                                const barrier_invalid =
+                                    config.barrier === 'digit' && (barrier < range.min || barrier > range.max);
+                                return (
+                                    <QuoteCard
+                                        key={`${trade_type}-${contract_type}`}
+                                        label={config.contract_labels[index]}
+                                        contract_type={contract_type}
+                                        params={barrier_invalid ? null : buildParams(contract_type)}
+                                        stake={stake_ok ? stake : 0}
+                                        currency={currency}
+                                        can_trade={!store.needs_real_confirmation}
+                                        display_name={symbolName(symbol)}
+                                        disabled_reason={
+                                            barrier_invalid
+                                                ? localize('{{label}} {{digit}} cannot win. Pick another digit.', {
+                                                      label: config.contract_labels[index],
+                                                      digit: barrier,
+                                                  })
+                                                : disabled_reason
+                                        }
+                                    />
+                                );
+                            })}
+                        </div>
+                    </>
+                )}
             </div>
 
             <Dialog
