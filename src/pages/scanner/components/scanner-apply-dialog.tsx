@@ -31,9 +31,7 @@ const ScannerApplyDialog = observer(() => {
         >
             <div className='scanner-apply-dialog'>
                 <Text as='p' size='xs' color='prominent'>
-                    {localize(
-                        'Scanner signals are based on past tick patterns and can change in an instant. Before you continue, please:'
-                    )}
+                    {localize('Signals use past ticks and can change fast. Please:')}
                 </Text>
                 <ul className='scanner-apply-dialog__checklist'>
                     <li>{localize('Re-check the live analysis — confirm the pattern still holds')}</li>

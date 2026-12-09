@@ -384,7 +384,7 @@ const ManualTrader = observer(() => {
                 portal_element_id='modal_root'
                 login={() => {}}
             >
-                <Localize i18n_default_text='Trades on your real account use real money, and you can lose your whole stake on every trade. Nothing is bought until you click Buy.' />
+                <Localize i18n_default_text='Real money. You can lose your whole stake.' />
             </Dialog>
         </div>
     );

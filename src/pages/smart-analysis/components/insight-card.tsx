@@ -82,7 +82,7 @@ const renderTip = (tip: TInsightTip, key: number) => {
                 <li key={key}>
                     <AppIcon name='bolt' className='icon-text__icon' color='var(--status-warning)' />
                     <Localize
-                        i18n_default_text='Last <0>{{len}}</0> digits were all <1>{{parity}}</1> — consider entering {{parity}} now'
+                        i18n_default_text='Last <0>{{len}}</0> digits were all <1>{{parity}}</1> — {{parity}} signal'
                         values={{ len: tip.len, parity: tip.parity }}
                         components={[<strong key={0} />, <strong key={1} />]}
                     />
