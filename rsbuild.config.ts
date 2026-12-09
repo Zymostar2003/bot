@@ -46,6 +46,8 @@ export default defineConfig({
                 // Public OAuth client settings for the new Deriv API login (not secrets; must match the Deriv dashboard).
                 DERIV_OAUTH_CLIENT_ID: JSON.stringify(process.env.DERIV_OAUTH_CLIENT_ID),
                 DERIV_OAUTH_REDIRECT_URI: JSON.stringify(process.env.DERIV_OAUTH_REDIRECT_URI),
+                // Address of the separately deployed DTrader site shown in the DTrader tab.
+                DTRADER_URL: JSON.stringify(process.env.DTRADER_URL),
             },
         },
         alias: {

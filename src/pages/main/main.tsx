@@ -61,6 +61,7 @@ const Agent = lazy(() => import('../agent'));
 const CopyTrading = lazy(() => import('../copy-trading'));
 const AnalysisTool = lazy(() => import('../analysis-tool'));
 const ManualTrader = lazy(() => import('../manual-trader'));
+const DTrader = lazy(() => import('../dtrader'));
 const RiskCalculator = lazy(() => import('../risk-calculator'));
 
 const AppWrapper = observer(() => {
@@ -115,6 +116,7 @@ const AppWrapper = observer(() => {
         'copy_trading',
         'analysis_tool',
         'manual_trader',
+        'dtrader',
         'risk_calculator',
     ];
     const { isDesktop } = useDevice();
@@ -626,6 +628,25 @@ const AppWrapper = observer(() => {
                                     }
                                 >
                                     <ManualTrader />
+                                </Suspense>
+                            </div>
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon
+                                            height='24px'
+                                            width='24px'
+                                            fill='var(--tab-icon-dtrader)'
+                                        />
+                                        <Localize i18n_default_text='DTrader' />
+                                    </>
+                                }
+                                id='id-dtrader'
+                            >
+                                <Suspense
+                                    fallback={<ChunkLoader message={localize('Please wait, loading DTrader...')} />}
+                                >
+                                    <DTrader />
                                 </Suspense>
                             </div>
                             <div
