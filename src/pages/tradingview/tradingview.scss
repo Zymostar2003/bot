@@ -27,9 +27,20 @@
         height: calc(100vh - 11rem);
     }
 
+    // charts.deriv.com draws its own "deriv" logo bar above the chart toolbar. It's a
+    // cross-origin iframe, so the bar can't be hidden from here: instead the iframe is shifted
+    // up by the bar's height and the overflow is clipped, so the toolbar meets the tab bar.
+    // Measured at ~79px on a phone; adjust --tradingview-header-offset if Deriv changes it.
+    --tradingview-header-offset: 7.8rem;
+
+    position: relative;
+    overflow: hidden;
+
     iframe {
+        position: absolute;
+        inset: calc(-1 * var(--tradingview-header-offset)) 0 0;
         width: 100%;
-        height: 100%;
+        height: calc(100% + var(--tradingview-header-offset)) !important;
         border: none;
         display: block;
     }
