@@ -1,9 +1,8 @@
 /**
  * @define digit-distribution
  */
-$digit-most: #2a6ff0;
-$digit-least: #e5484d;
-$digit-current: #f5a524;
+$digit-most: #10b981;
+$digit-least: #ef4444;
 
 .digit-distribution {
     background: var(--general-main-1);
@@ -66,85 +65,9 @@ $digit-current: #f5a524;
     }
 
     &__digits {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        grid-template-columns: repeat(10, minmax(0, 1fr));
-        gap: 0.8rem;
-
-        @media (width <= 640px) {
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            row-gap: 1.6rem;
+        @media (width > 640px) {
+            grid-template-columns: repeat(10, minmax(0, 1fr));
         }
-    }
-
-    &__digit {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.4rem;
-    }
-
-    &__circle {
-        box-sizing: border-box;
-        width: 100%;
-        max-width: 6.4rem;
-        aspect-ratio: 1;
-        border-radius: 50%;
-        border: 3px solid var(--general-section-1);
-        background: var(--general-main-1);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        transition:
-            border-color 0.2s,
-            background-color 0.2s;
-    }
-
-    &__number {
-        font-size: 1.8rem;
-        font-weight: bold;
-        color: var(--text-prominent);
-    }
-
-    &__percentage {
-        font-size: 1.1rem;
-        color: var(--text-less-prominent);
-        font-variant-numeric: tabular-nums;
-    }
-
-    &__digit--most &__circle {
-        background: $digit-most;
-        border-color: $digit-most;
-    }
-
-    &__digit--least &__circle {
-        background: $digit-least;
-        border-color: $digit-least;
-    }
-
-    &__digit--most &__number,
-    &__digit--most &__percentage,
-    &__digit--least &__number,
-    &__digit--least &__percentage {
-        color: #fff;
-    }
-
-    &__digit--current &__circle {
-        box-shadow: 0 0 0 3px $digit-current;
-    }
-
-    &__arrow {
-        width: 0;
-        height: 0;
-        border-inline: 0.6rem solid transparent;
-        border-bottom: 0.8rem solid transparent;
-    }
-
-    &__digit--current &__arrow {
-        border-bottom-color: $digit-current;
     }
 
     &__legend {
@@ -171,15 +94,19 @@ $digit-current: #f5a524;
         }
 
         &--most:before {
-            background: $digit-most;
+            box-shadow: inset 0 0 0 2px $digit-most;
         }
 
         &--least:before {
-            background: $digit-least;
+            box-shadow: inset 0 0 0 2px $digit-least;
         }
 
         &--current:before {
-            box-shadow: 0 0 0 2px $digit-current;
+            width: 0;
+            height: 0;
+            border-radius: 0;
+            border-inline: 0.5rem solid transparent;
+            border-top: 0.8rem solid $digit-least;
         }
     }
 }

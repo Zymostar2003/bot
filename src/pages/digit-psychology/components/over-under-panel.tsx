@@ -2,12 +2,12 @@ import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
+import DigitCircle, { getDigitExtremes, getDigitTone } from '@/components/shared/digit-circle';
 import { useStore } from '@/hooks/useStore';
 import DigitStrip from '@/pages/signal-engine/components/digit-strip';
 import RunMeter from '@/pages/signal-engine/components/run-meter';
 import { Localize } from '@deriv-com/translations';
 import BarrierSelector from './barrier-selector';
-import DigitHeatGrid from './digit-heat-grid';
 
 // Faithful port of renderOU's activeRoom===0 branch (reference: index-335-black-bars.html,
 // lines 14093-14200). Rooms 1/2 (`if(false){...}` at lines 14202/14234) are dead code in the
@@ -39,6 +39,7 @@ const OverUnderPanel = observer(() => {
     const { p1000, cur, canEnter, overDigits, underDigits, overPct, underPct } = ou_gating;
     const last = full_history[full_history.length - 1];
     const is_over = cur > active_barrier;
+    const extremes = getDigitExtremes(p1000.map(d => d.pct));
 
     return (
         <div className='digit-psychology-ou-panel'>
@@ -76,11 +77,11 @@ const OverUnderPanel = observer(() => {
                 active_barrier={active_barrier}
                 active_dir={active_dir}
                 p1000={p1000}
+                full_history={full_history}
+                current_digit={cur}
                 onSelectBarrier={setActiveBarrier}
                 onSelectDir={setActiveDir}
             />
-
-            <DigitHeatGrid p1000={p1000} full_history={full_history} highlight_digit={active_barrier} />
 
             <div
                 className={classNames('digit-psychology-ou-group', 'digit-psychology-ou-group--over', {
@@ -94,17 +95,15 @@ const OverUnderPanel = observer(() => {
                         values={{ barrier: active_barrier }}
                     />
                 </div>
-                <div className='digit-psychology-ou-group__digits'>
+                <div className='digit-circle-grid digit-psychology-ou-group__digits'>
                     {overDigits.map(d => (
-                        <div
+                        <DigitCircle
                             key={d}
-                            className={classNames('digit-psychology-ou-group__digit', {
-                                'digit-psychology-ou-group__digit--strong': p1000[d].pct >= 10,
-                            })}
-                        >
-                            <span className='digit-psychology-ou-group__digit-num'>{d}</span>
-                            <span>{p1000[d].pct.toFixed(1)}%</span>
-                        </div>
+                            digit={d}
+                            pct={p1000[d].pct}
+                            tone={getDigitTone(d, extremes)}
+                            is_current={d === cur}
+                        />
                     ))}
                 </div>
                 <div className='digit-psychology-ou-group__total'>
@@ -150,21 +149,15 @@ const OverUnderPanel = observer(() => {
                         values={{ barrier: active_barrier }}
                     />
                 </div>
-                <div className='digit-psychology-ou-group__digits'>
+                <div className='digit-circle-grid digit-psychology-ou-group__digits'>
                     {underDigits.map(d => (
-                        <div
+                        <DigitCircle
                             key={d}
-                            className={classNames(
-                                'digit-psychology-ou-group__digit',
-                                'digit-psychology-ou-group__digit--under',
-                                {
-                                    'digit-psychology-ou-group__digit--strong': p1000[d].pct >= 10,
-                                }
-                            )}
-                        >
-                            <span className='digit-psychology-ou-group__digit-num'>{d}</span>
-                            <span>{p1000[d].pct.toFixed(1)}%</span>
-                        </div>
+                            digit={d}
+                            pct={p1000[d].pct}
+                            tone={getDigitTone(d, extremes)}
+                            is_current={d === cur}
+                        />
                     ))}
                 </div>
                 <div className='digit-psychology-ou-group__total'>

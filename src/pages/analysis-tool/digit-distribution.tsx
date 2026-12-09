@@ -1,5 +1,5 @@
 import React from 'react';
-import classNames from 'classnames';
+import DigitCircle from '@/components/shared/digit-circle';
 import { Localize, localize } from '@deriv-com/translations';
 import { ANALYSIS_WINDOW, clampWindowSize, computeDigitStats, getExtremes } from './digit-utils';
 import './digit-distribution.scss';
@@ -57,25 +57,17 @@ const DigitDistribution = ({ digits, symbolName, price, windowSize, onWindowSize
                 />
             </h3>
 
-            <ol className='digit-distribution__digits'>
+            <div className='digit-circle-grid digit-distribution__digits'>
                 {stats.percentages.map((percentage, digit) => (
-                    <li
+                    <DigitCircle
                         key={digit}
-                        className={classNames('digit-distribution__digit', {
-                            'digit-distribution__digit--most': most.includes(digit),
-                            'digit-distribution__digit--least': least.includes(digit),
-                            'digit-distribution__digit--current': digit === current_digit,
-                        })}
-                        aria-current={digit === current_digit ? 'true' : undefined}
-                    >
-                        <span className='digit-distribution__circle'>
-                            <span className='digit-distribution__number'>{digit}</span>
-                            <span className='digit-distribution__percentage'>{percentage.toFixed(1)}%</span>
-                        </span>
-                        <span className='digit-distribution__arrow' aria-hidden />
-                    </li>
+                        digit={digit}
+                        pct={percentage}
+                        tone={most.includes(digit) ? 'most' : least.includes(digit) ? 'least' : 'none'}
+                        is_current={digit === current_digit}
+                    />
                 ))}
-            </ol>
+            </div>
 
             <ul className='digit-distribution__legend'>
                 <li className='digit-distribution__legend-item digit-distribution__legend-item--most'>

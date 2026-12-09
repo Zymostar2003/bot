@@ -1,0 +1,104 @@
+/**
+ * @define digit-circle
+ */
+$disc: #4b5563;
+$most: #10b981;
+$least: #ef4444;
+$selected: #f59e0b;
+
+.digit-circle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+
+    &__pointer {
+        width: 0;
+        height: 0;
+        margin-bottom: 0.2rem;
+        border-inline: 0.7rem solid transparent;
+        border-top: 1rem solid transparent;
+
+        &--on {
+            border-top-color: $least;
+        }
+    }
+
+    &__disc {
+        position: relative;
+        box-sizing: border-box;
+        flex: none;
+        width: min(100%, 6.4rem);
+        height: auto;
+        min-height: 0;
+        aspect-ratio: 1;
+        overflow: hidden;
+        margin: 0;
+        padding: 0;
+        border-radius: 50%;
+        border: 0.3rem solid transparent;
+        background: $disc;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        font: inherit;
+        line-height: 1.1;
+        transition:
+            border-color 0.2s,
+            box-shadow 0.2s;
+
+        &--most {
+            border-color: $most;
+        }
+
+        &--least {
+            border-color: $least;
+        }
+
+        &--selected {
+            box-shadow: 0 0 0 0.3rem $selected;
+        }
+    }
+
+    button#{&}__disc {
+        cursor: pointer;
+    }
+
+    &__digit {
+        font-size: 2rem;
+        font-weight: bold;
+        color: #fff;
+    }
+
+    &__pct {
+        font-size: 1.1rem;
+        font-weight: bold;
+        color: #cbd5e1;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__trend {
+        position: absolute;
+        top: 0.4rem;
+        right: 0.6rem;
+        font-size: 0.8rem;
+        line-height: 1;
+
+        &--up {
+            color: $most;
+        }
+
+        &--down {
+            color: $least;
+        }
+    }
+}
+
+// Grid of circles: 5 per row on phones, 10 on wide screens.
+.digit-circle-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.6rem 1rem;
+}
