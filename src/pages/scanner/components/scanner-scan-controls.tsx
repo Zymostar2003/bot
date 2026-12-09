@@ -12,7 +12,8 @@ import ScannerSettings from './scanner-settings';
 // (v1 always scans once) so there is no "repeat in Ns…" state here.
 const ScannerScanControls = observer(() => {
     const scanner_store = useScannerStore();
-    const { is_scanning, progress, progress_text, scan, stop } = scanner_store;
+    const { is_scanning, progress, progress_text, scan, stop, status, status_label, sound_enabled, toggleSound } =
+        scanner_store;
 
     return (
         <div className='scanner__scan-controls'>
@@ -26,14 +27,26 @@ const ScannerScanControls = observer(() => {
                     <AppIcon name={is_scanning ? 'stop' : 'bolt'} size={16} />
                     <span>{is_scanning ? localize('Stop Scan') : localize('Scan All Assets')}</span>
                 </button>
+                <button
+                    type='button'
+                    className='scanner__sound-toggle'
+                    onClick={toggleSound}
+                    aria-pressed={sound_enabled}
+                    aria-label={localize('Toggle scanner sound')}
+                >
+                    <AppIcon name={sound_enabled ? 'sound-on' : 'sound-off'} size={18} />
+                </button>
             </div>
             <div className='scanner__progress'>
                 <div className='scanner__progress-track'>
                     <div className='scanner__progress-fill' style={{ width: `${progress}%` }} />
                 </div>
-                <span className='scanner__progress-text'>
-                    {progress_text || <Localize i18n_default_text='Ready to scan' />}
-                </span>
+                <div className='scanner__progress-meta'>
+                    <span className='scanner__progress-text'>
+                        {progress_text || <Localize i18n_default_text='Ready to scan' />}
+                    </span>
+                    <span className={classNames('scanner__badge', `scanner__badge--${status}`)}>{status_label}</span>
+                </div>
             </div>
         </div>
     );

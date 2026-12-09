@@ -35,53 +35,10 @@
         height: calc(100vh - 11rem);
     }
 
-    // Horizontal tab row (Risk/Calc/Report) — same pattern as Scanner's own contract-type
-    // filter tabs (scanner.scss's __tabs), since Tools' 3 sub-panels are siblings of equal
-    // weight rather than a sidebar+content split.
+    // Shared AppTabs bar (components/shared/app-tabs), inset to line up with the cards.
     &__tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.6rem;
-        flex-shrink: 0;
-        padding: 1.6rem;
-        padding-bottom: 0;
-        box-sizing: border-box;
-
-        // Fill the centered page column (see the .tools desktop block above) so the tab row lines
-        // up with the cards.
-        max-width: none;
-        margin-inline: auto;
-    }
-
-    &__tab {
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-        background: var(--general-section-1);
-        border: 1.5px solid var(--border-normal);
-        border-radius: 1rem;
-        padding: 0.8rem 1.2rem;
-        cursor: pointer;
-        transition: all 0.3s ease;
-
-        &-icon {
-            font-size: var(--text-size-s);
-        }
-
-        &-label {
-            font-size: var(--text-size-xs);
-            font-weight: bold;
-            color: var(--text-less-prominent);
-        }
-
-        &--active {
-            border-color: var(--button-primary-default);
-            background: var(--button-primary-light-default);
-
-            .tools__tab-label {
-                color: var(--button-primary-default);
-            }
-        }
+        width: auto;
+        margin: 0.8rem 1.6rem 0;
     }
 
     // padding-bottom clears dbot's global fixed mobile Run/Stop bar — same rationale as

@@ -108,55 +108,12 @@ $digit-psychology-collapse-width: 1024px;
         padding-bottom: 7.6rem;
     }
 
+    // Shared AppTabs bar (components/shared/app-tabs); shares the row with the asset picker
+    // once the sidebar collapses.
     &__tabs {
-        display: flex;
-        flex-direction: column;
-        gap: 0.6rem;
-
         @media (max-width: #{$digit-psychology-collapse-width}) {
-            flex-direction: row;
-            flex-wrap: wrap;
-            flex: 1;
-            min-width: 20rem;
-        }
-    }
-
-    &__tab {
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-        gap: 0.8rem;
-        width: 100%;
-        background: var(--general-section-1);
-        border: 1.5px solid var(--border-normal);
-        border-radius: 1rem;
-        padding: 1rem;
-        cursor: pointer;
-        transition: all 0.3s ease;
-
-        @media (max-width: #{$digit-psychology-collapse-width}) {
-            flex: 1 1 10rem;
+            flex: 1 1 20rem;
             width: auto;
-            justify-content: center;
-        }
-
-        &-icon {
-            font-size: var(--text-size-m);
-        }
-
-        &-label {
-            font-size: var(--text-size-xs);
-            font-weight: bold;
-            color: var(--text-less-prominent);
-        }
-
-        &--active {
-            border-color: var(--digit-psychology-tab-accent);
-            background: var(--general-section-2);
-
-            .digit-psychology__tab-label {
-                color: var(--digit-psychology-tab-accent);
-            }
         }
     }
 }

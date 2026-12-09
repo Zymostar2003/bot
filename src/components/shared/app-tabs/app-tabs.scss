@@ -1,0 +1,91 @@
+@use 'components/shared/styles/mixins' as *;
+
+/**
+ * @define app-tabs
+ */
+.app-tabs {
+    --app-tabs-blue: var(--status-info);
+
+    display: grid;
+    grid-template-columns: repeat(var(--app-tabs-count), minmax(max-content, 1fr));
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--border-normal);
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+
+    &__tab {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.6rem;
+        min-width: 0;
+        padding: 0.8rem 1rem;
+        background: none;
+        border: none;
+        color: var(--text-less-prominent);
+        cursor: pointer;
+        transition: color 0.2s ease;
+
+        // Underline marker, sitting on the bar's hairline.
+        &:after {
+            content: '';
+            position: absolute;
+            inset: auto 0.4rem -1px;
+            height: 0.2rem;
+            border-radius: 0.2rem 0.2rem 0 0;
+            background: transparent;
+            transition: background 0.2s ease;
+        }
+
+        &:hover {
+            color: var(--text-general);
+        }
+
+        &--active {
+            color: var(--app-tabs-blue);
+
+            &:after {
+                background: var(--app-tabs-blue);
+            }
+        }
+    }
+
+    &__icon {
+        color: var(--app-tabs-blue);
+        opacity: 0.75;
+
+        .app-tabs__tab--active & {
+            opacity: 1;
+        }
+    }
+
+    &__label {
+        font-size: var(--text-size-xs);
+        font-weight: bold;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    // Phones: icon above label, small type, so every tab fits on one row.
+    &--stacked &__tab {
+        @include mobile-or-tablet-screen {
+            flex-direction: column;
+            justify-content: flex-end;
+            gap: 0.3rem;
+            padding: 0.6rem 0.2rem 0.8rem;
+        }
+    }
+
+    &--stacked &__label {
+        @include mobile-or-tablet-screen {
+            font-size: 1.1rem;
+        }
+    }
+}

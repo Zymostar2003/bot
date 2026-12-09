@@ -1,10 +1,9 @@
 import React from 'react';
-import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
-import { AppIcon, TAppIconName } from '@/components/shared/app-icon';
+import AppTabs, { TAppTab } from '@/components/shared/app-tabs';
 import SelectNative from '@/components/shared_ui/select-native';
 import { useStore } from '@/hooks/useStore';
-import { Localize, localize } from '@deriv-com/translations';
+import { localize } from '@deriv-com/translations';
 import EvenOddPanel from './components/even-odd-panel';
 import OverUnderPanel from './components/over-under-panel';
 import './digit-psychology.scss';
@@ -20,14 +19,10 @@ import './digit-psychology.scss';
 // switches made here are visible in Signal Engine too, and vice versa, which is the correct
 // behaviour, not a side effect to work around: both are reading live data for the same
 // selected market.
-const TABS: { key: 'ou' | 'eo'; icon: TAppIconName; label: React.ReactNode; accent: string }[] = [
-    {
-        key: 'ou',
-        icon: 'arrows-up-down',
-        label: <Localize i18n_default_text='Over/Under' />,
-        accent: 'var(--status-danger)',
-    },
-    { key: 'eo', icon: 'hash', label: <Localize i18n_default_text='Even/Odd' />, accent: 'var(--status-warning)' },
+// Labels are built on render so they follow the current language.
+const getTabs = (): TAppTab<'ou' | 'eo'>[] => [
+    { key: 'ou', icon: 'arrows-up-down', label: localize('Over/Under') },
+    { key: 'eo', icon: 'hash', label: localize('Even/Odd') },
 ];
 
 const DigitPsychology = observer(() => {
@@ -46,24 +41,13 @@ const DigitPsychology = observer(() => {
                         placeholder={localize('Asset')}
                         onChange={e => setSymbol(e.target.value)}
                     />
-                    <div className='digit-psychology__tabs' role='tablist'>
-                        {TABS.map(tab => (
-                            <button
-                                key={tab.key}
-                                type='button'
-                                role='tab'
-                                aria-selected={active_tab === tab.key}
-                                className={classNames('digit-psychology__tab', {
-                                    'digit-psychology__tab--active': active_tab === tab.key,
-                                })}
-                                style={{ '--digit-psychology-tab-accent': tab.accent } as React.CSSProperties}
-                                onClick={() => setActiveTab(tab.key)}
-                            >
-                                <AppIcon name={tab.icon} size={18} className='digit-psychology__tab-icon' />
-                                <span className='digit-psychology__tab-label'>{tab.label}</span>
-                            </button>
-                        ))}
-                    </div>
+                    <AppTabs
+                        className='digit-psychology__tabs'
+                        tabs={getTabs()}
+                        active={active_tab}
+                        onChange={setActiveTab}
+                        stacked={false}
+                    />
                 </aside>
                 <main className='digit-psychology__main'>
                     {active_tab === 'ou' && <OverUnderPanel />}

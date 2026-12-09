@@ -32,42 +32,13 @@
         height: calc(100vh - 11rem);
     }
 
-    // Capped and centered the same as __tabs/__settings/__scan-controls/__results below
-    // (600px, matching Smart Analysis/Agent) — this sits outside __body, so without its own
-    // cap it spanned the full 1100px outer shell while everything inside __body was narrower,
-    // same mismatch Agent's header had.
-    &__header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-shrink: 0;
-        padding: 1.6rem;
-        border-bottom: 1px solid var(--border-normal);
-        box-sizing: border-box;
-        width: 100%;
-        max-width: 60rem;
-        margin-inline: auto;
-    }
-
-    &__header-titles {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-    }
-
-    &__header-title {
-        font-size: var(--text-size-m);
-        font-weight: bold;
-        color: var(--text-prominent);
-    }
-
-    // Same pattern as .signal-engine__sound-toggle (signal-engine.scss).
+    // Icon-only sound toggle at the end of the scan row, same height as the scan button.
     &__sound-toggle {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 3.6rem;
-        height: 3.6rem;
+        width: 4rem;
+        height: 4rem;
         padding: 0;
         background: var(--general-section-1);
         border: 1px solid var(--border-normal);
@@ -131,79 +102,10 @@
     // icon+label button pattern established by Signal Engine's own tab switcher
     // (.signal-engine__tab, src/pages/signal-engine/signal-engine.scss) as a horizontal row
     // instead of a sidebar column, since Scanner is a full overlay, not a two-column page.
-    // One-row segmented control: five equal segments, SVG icon above a short label, so the
-    // filter row takes a single line even on a 360px phone.
+    // The shared AppTabs bar (components/shared/app-tabs) capped to the page column.
     &__tabs {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 0.4rem;
-        padding: 0.4rem;
-        flex-shrink: 0;
-        box-sizing: border-box;
-        width: 100%;
         max-width: 60rem;
         margin-inline: auto;
-        background: var(--general-section-1);
-        border: 1px solid var(--border-normal);
-        border-radius: 1.2rem;
-    }
-
-    &__tab {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.4rem;
-        min-width: 0;
-        padding: 0.8rem 0.4rem;
-        background: transparent;
-        border: 1px solid transparent;
-        border-radius: 0.8rem;
-        color: var(--text-less-prominent);
-        cursor: pointer;
-        transition:
-            background 0.2s ease,
-            color 0.2s ease,
-            border-color 0.2s ease;
-
-        &-icon {
-            flex-shrink: 0;
-        }
-
-        &-label {
-            max-width: 100%;
-            font-size: 1.1rem;
-            font-weight: bold;
-            line-height: 1.2;
-            text-align: center;
-            overflow-wrap: normal;
-        }
-
-        &:hover:not(&--active) {
-            color: var(--text-general);
-        }
-
-        &--active {
-            color: var(--scanner-tab-accent);
-            background: var(--general-main-1);
-            border-color: var(--scanner-tab-accent);
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-        }
-
-        @include desktop-screen {
-            flex-direction: row;
-            gap: 0.6rem;
-
-            &-label {
-                font-size: var(--text-size-xs);
-                white-space: nowrap;
-
-                // Room for full labels here: drop the slash break hints used on phones.
-                wbr {
-                    display: none;
-                }
-            }
-        }
     }
 
     &__settings {
@@ -246,7 +148,7 @@
     // Ticks field and scan button share one row; the button takes the remaining width.
     &__toolbar {
         display: grid;
-        grid-template-columns: 12rem minmax(0, 1fr);
+        grid-template-columns: 12rem minmax(0, 1fr) auto;
         align-items: end;
         gap: 0.8rem;
     }
@@ -290,6 +192,13 @@
         border-radius: 0.4rem;
         background: var(--status-success);
         transition: width 0.3s ease;
+    }
+
+    &__progress-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.8rem;
     }
 
     &__progress-text {
