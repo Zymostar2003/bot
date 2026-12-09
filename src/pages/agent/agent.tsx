@@ -1,8 +1,7 @@
 import React from 'react';
-import { AppIcon } from '@/components/shared/app-icon';
 import SelectNative from '@/components/shared_ui/select-native';
 import { api_base } from '@/external/bot-skeleton';
-import { DerivStream, fetchHistoryBatch } from '@/utils/deriv-websocket';
+import { DerivStream } from '@/utils/deriv-websocket';
 import { SCAN_ASSETS } from '@/utils/scanner/constants';
 import { Localize, localize } from '@deriv-com/translations';
 import './agent.scss';
@@ -24,7 +23,6 @@ const TICK_OPTIONS = [
 ];
 
 const ANALYZE_N = 50; // trailing window the on-page Last-50 analyzer summarises
-const SCAN_WINDOW = 500; // deeper window the "Send Agent" scan scores each asset over
 
 const WINDOW = 20; // minimum ticks before the heatmap / prediction model are meaningful
 const FETCH_COUNT = 1100; // history depth pulled up front (covers the 1000-tick view + window)
@@ -124,69 +122,6 @@ const analyzeLast = (
     };
 };
 
-// --- Agent scan: best side to trade per contract type ------------------------------------------
-// For a window of digits, finds the strongest side for each contract family by how far the observed
-// win-rate beats its random baseline (the "edge"):
-//   • Even/Odd     — the more frequent parity (baseline 50%).
-//   • Over/Under   — the barrier + side whose observed rate most beats its baseline
-//                    (Over N baseline = (9-N)/10, Under N baseline = N/10).
-//   • Matches/Differs — Matches on the hottest digit (baseline 10%) vs Differs on the coldest
-//                    digit (baseline 90%), whichever edge is larger.
-
-const SIDE_COLOR: Record<string, string> = {
-    Even: '#22c55e',
-    Odd: '#f59e0b',
-    Over: '#3b82f6',
-    Under: '#ef4444',
-    Matches: '#14b8a6',
-    Differs: '#8a97a8',
-};
-
-type TRec = {
-    eo: { side: string; win: number; edge: number };
-    ou: { side: string; barrier: number; win: number; edge: number };
-    md: { side: string; digit: number; win: number; edge: number };
-    best: number;
-};
-
-const recommendTrade = (ds: number[]): TRec | null => {
-    if (ds.length < 10) return null;
-    const freq = digitPct(ds);
-
-    // Even / Odd
-    const even = freq.reduce((s, p, d) => (d % 2 === 0 ? s + p : s), 0);
-    const odd = 100 - even;
-    const eo = even >= odd ? { side: 'Even', win: even, edge: even - 50 } : { side: 'Odd', win: odd, edge: odd - 50 };
-
-    // Over / Under — scan every barrier, keep the strongest edge.
-    let ou = { side: 'Over', barrier: 5, win: 0, edge: -Infinity };
-    for (let n = 1; n <= 8; n++) {
-        const over = freq.reduce((s, p, d) => (d > n ? s + p : s), 0);
-        const under = freq.reduce((s, p, d) => (d < n ? s + p : s), 0);
-        const overEdge = over - (9 - n) * 10; // baseline (9-n)/10
-        const underEdge = under - n * 10; // baseline n/10
-        if (overEdge > ou.edge) ou = { side: 'Over', barrier: n, win: over, edge: overEdge };
-        if (underEdge > ou.edge) ou = { side: 'Under', barrier: n, win: under, edge: underEdge };
-    }
-
-    // Matches / Differs
-    let hot = 0;
-    let cold = 0;
-    freq.forEach((p, d) => {
-        if (p > freq[hot]) hot = d;
-        if (p < freq[cold]) cold = d;
-    });
-    const matchEdge = freq[hot] - 10;
-    const differsWin = 100 - freq[cold];
-    const differsEdge = differsWin - 90;
-    const md =
-        matchEdge >= differsEdge
-            ? { side: 'Matches', digit: hot, win: freq[hot], edge: matchEdge }
-            : { side: 'Differs', digit: cold, win: differsWin, edge: differsEdge };
-
-    return { eo, ou, md, best: Math.max(eo.edge, ou.edge, md.edge) };
-};
-
 // --- Prediction model -------------------------------------------------------------------------
 // The "4 most likely next digits" come from blending three signals rather than raw frequency:
 //   1. recency-weighted frequency — recent ticks count more (exponential half-life decay),
@@ -265,11 +200,6 @@ const Agent = () => {
     const [tick_count, setTickCount] = React.useState(120);
     const [barrier, setBarrier] = React.useState(5);
     const [digits, setDigits] = React.useState<number[]>([]);
-    const [scanning, setScanning] = React.useState(false);
-    const [scan_progress, setScanProgress] = React.useState(0);
-    const [scan_results, setScanResults] = React.useState<
-        { asset: (typeof SCAN_ASSETS)[number]; rec: TRec | null }[] | null
-    >(null);
 
     // Subscribes to the symbol's live ticks (conflict-proof, see file header). Re-runs on symbol
     // change and on reconnect.
@@ -302,80 +232,6 @@ const Agent = () => {
 
     // Last-50 analyzer across Even/Odd, Over/Under and Matches/Differs (see analyzeLast).
     const analyzer = React.useMemo(() => analyzeLast(digits, ANALYZE_N, barrier), [digits, barrier]);
-
-    // "Send Agent" — scan every synthetic asset's last ANALYZE_N digits and rank the best side to
-    // trade per contract family (see recommendTrade). Uses parallel batch history fetcher.
-    const runAgentScan = React.useCallback(async () => {
-        if (scanning) return;
-        setScanning(true);
-        setScanProgress(0);
-        setScanResults(null);
-        try {
-            const historyMap = await fetchHistoryBatch(
-                SCAN_ASSETS.map(a => a.v),
-                SCAN_WINDOW + 20,
-                {
-                    onProgress: received => {
-                        setScanProgress(received);
-                    },
-                }
-            );
-
-            const pipOf = (s: string) => (api_base.pip_sizes as Record<string, number>)?.[s] ?? 2;
-            const out: { asset: (typeof SCAN_ASSETS)[number]; rec: TRec | null }[] = [];
-            for (const asset of SCAN_ASSETS) {
-                const ticks = historyMap.get(asset.v) ?? [];
-                const pip = pipOf(asset.v);
-                const ds = ticks.map(t => lastDigitOf(t.quote, pip)).slice(-SCAN_WINDOW);
-                out.push({ asset, rec: ds.length >= 10 ? recommendTrade(ds) : null });
-            }
-            out.sort((a, b) => (b.rec?.best ?? -Infinity) - (a.rec?.best ?? -Infinity));
-            setScanResults(out);
-        } finally {
-            setScanning(false);
-        }
-    }, [scanning]);
-
-    // Short WebAudio "blip" — no asset file (CSP-safe). The scan gesture unlocks the context.
-    const audio_ref = React.useRef<AudioContext | null>(null);
-    const beep = React.useCallback(() => {
-        try {
-            const AC =
-                window.AudioContext ||
-                (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-            if (!AC) return;
-            let ctx = audio_ref.current;
-            if (!ctx) {
-                ctx = new AC();
-                audio_ref.current = ctx;
-            }
-            if (ctx.state === 'suspended') ctx.resume();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.value = 880;
-            gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.01);
-            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
-            osc.connect(gain).connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.13);
-        } catch {
-            /* audio unavailable — silent */
-        }
-    }, []);
-
-    // Scanning sound while a scan runs: blip every 0.25s for two beeps, then a 1s pause, repeating
-    // (a 6-tick cycle at 250ms — beeps on ticks 0,1; the next four are the 1s silence) until done.
-    React.useEffect(() => {
-        if (!scanning) return undefined;
-        let i = 0;
-        const id = setInterval(() => {
-            if (i % 6 < 2) beep();
-            i += 1;
-        }, 250);
-        return () => clearInterval(id);
-    }, [scanning, beep]);
 
     // Each digit's share (%) over the last 1000 ticks — this is the "strength" that drives the trail's
     // vertical position and is shown in brackets on each label.
@@ -441,10 +297,6 @@ const Agent = () => {
     return (
         <div className='agent'>
             <div className='agent__header'>
-                <span className='agent__title'>
-                    <AppIcon name='bot' className='icon-text__icon' />
-                    <Localize i18n_default_text='Agent — Live Digit Flow' />
-                </span>
                 <SelectNative
                     className='agent__select'
                     list_items={ASSET_OPTIONS}
@@ -469,87 +321,9 @@ const Agent = () => {
                     placeholder={localize('Barrier')}
                     onChange={e => setBarrier(Number(e.target.value))}
                 />
-                <button className='agent__send' onClick={runAgentScan} disabled={scanning} type='button'>
-                    {scanning ? (
-                        <Localize
-                            i18n_default_text='Scanning {{n}}/{{t}}…'
-                            values={{ n: scan_progress, t: SCAN_ASSETS.length }}
-                        />
-                    ) : (
-                        <Localize i18n_default_text='Send Agent' />
-                    )}
-                </button>
             </div>
 
             <div className='agent__body'>
-                {scan_results && (
-                    <div className='agent-scan'>
-                        <div className='agent-scan__head'>
-                            <span className='agent-scan__title'>
-                                <Localize i18n_default_text='AGENT SCAN · BEST SIDE PER ASSET (LAST 500)' />
-                            </span>
-                            <button
-                                className='agent-scan__close'
-                                onClick={() => setScanResults(null)}
-                                type='button'
-                                aria-label={localize('Close')}
-                            >
-                                ×
-                            </button>
-                        </div>
-                        <div className='agent-scan__table'>
-                            <div className='agent-scan__row agent-scan__row--head'>
-                                <span>
-                                    <Localize i18n_default_text='Asset' />
-                                </span>
-                                <span>
-                                    <Localize i18n_default_text='Even / Odd' />
-                                </span>
-                                <span>
-                                    <Localize i18n_default_text='Over / Under' />
-                                </span>
-                                <span>
-                                    <Localize i18n_default_text='Matches / Differs' />
-                                </span>
-                            </div>
-                            {scan_results.map(({ asset, rec }) => (
-                                <div className='agent-scan__row' key={asset.v}>
-                                    <span className='agent-scan__asset'>{asset.l}</span>
-                                    {rec ? (
-                                        <>
-                                            <span
-                                                className={`agent-scan__cell${rec.best === rec.eo.edge ? ' agent-scan__cell--best' : ''}`}
-                                                style={{ color: SIDE_COLOR[rec.eo.side] }}
-                                            >
-                                                {rec.eo.side} · {rec.eo.win.toFixed(0)}%
-                                            </span>
-                                            <span
-                                                className={`agent-scan__cell${rec.best === rec.ou.edge ? ' agent-scan__cell--best' : ''}`}
-                                                style={{ color: SIDE_COLOR[rec.ou.side] }}
-                                            >
-                                                {rec.ou.side} {rec.ou.barrier} · {rec.ou.win.toFixed(0)}%
-                                            </span>
-                                            <span
-                                                className={`agent-scan__cell${rec.best === rec.md.edge ? ' agent-scan__cell--best' : ''}`}
-                                                style={{ color: SIDE_COLOR[rec.md.side] }}
-                                            >
-                                                {rec.md.side} {rec.md.digit} · {rec.md.win.toFixed(0)}%
-                                            </span>
-                                        </>
-                                    ) : (
-                                        <span className='agent-scan__cell agent-scan__cell--empty'>
-                                            <Localize i18n_default_text='no data' />
-                                        </span>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                        <div className='agent-scan__note'>
-                            <Localize i18n_default_text='Ranked best → least. ★ marks each asset’s strongest edge; edge is vs a random baseline over the last 500 ticks. Synthetic indices are random — treat as short-term bias, not a guarantee.' />
-                        </div>
-                    </div>
-                )}
-
                 {!ready && (
                     <div className='agent-loading'>
                         <Localize i18n_default_text='Connecting to live ticks…' />
