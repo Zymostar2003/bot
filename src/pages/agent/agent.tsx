@@ -15,16 +15,13 @@ import './agent.scss';
 // works whether or not the symbol is already subscribed elsewhere.
 
 const ASSET_OPTIONS = SCAN_ASSETS.map(a => ({ text: a.l, value: a.v }));
-const BARRIER_OPTIONS = Array.from({ length: 9 }, (_, i) => ({ text: String(i + 1), value: String(i + 1) }));
 const TICK_OPTIONS = [
     { text: localize('120 ticks'), value: '120' },
     { text: localize('500 ticks'), value: '500' },
     { text: localize('1000 ticks'), value: '1000' },
 ];
 
-const ANALYZE_N = 50; // trailing window the on-page Last-50 analyzer summarises
-
-const WINDOW = 20; // minimum ticks before the heatmap / prediction model are meaningful
+const WINDOW = 20; // minimum ticks before the digit trail is shown
 const FETCH_COUNT = 1100; // history depth pulled up front (covers the 1000-tick view + window)
 const MAX_BUFFER = 1200; // digits kept in memory
 
@@ -40,8 +37,6 @@ const DVB_PAD = 24; // vertical breathing room so the strength line never touche
 
 const lastDigitOf = (price: number, pip: number): number => parseInt(Number(price).toFixed(pip).slice(-1), 10);
 
-type THeatCell = { digit: number; pct: number; shift: number };
-
 // Per-digit frequency (%) over an array of digits.
 const digitPct = (arr: number[]): number[] => {
     const counts = new Array(10).fill(0);
@@ -52,153 +47,9 @@ const digitPct = (arr: number[]): number[] => {
     return counts.map(c => (c / n) * 100);
 };
 
-// Heatmap of digit frequencies over the window, plus each digit's "shift": its share in the more
-// recent half of the window minus its share in the older half — i.e. how that digit's individual
-// percentage is trending (positive = showing up more lately, negative = fading).
-const computeHeatmap = (digits: number[], count: number): THeatCell[] => {
-    const win = digits.slice(-count);
-    const N = win.length;
-    const freq = digitPct(win);
-    const half = Math.floor(N / 2);
-    const older = digitPct(win.slice(0, half));
-    const recent = digitPct(win.slice(half));
-    return freq.map((pct, d) => ({ digit: d, pct, shift: recent[d] - older[d] }));
-};
-
-// --- Last-50 analyzer -------------------------------------------------------------------------
-// Summarises how the last ANALYZE_N digits moved, across the three digit-contract views:
-//   • Even / Odd     — parity of each digit
-//   • Over / Under   — each digit vs the barrier (equal to the barrier counts as neither)
-//   • Matches/Differs — a "difference": did the digit repeat the previous one, or change?
-// Each view also reports the current run at the end of the window (side + length).
-
-type TSide = { label: string; val: number };
-type TView = { a: TSide; b: TSide; denom: number; run: { side: string; len: number } };
-
-// Length of the trailing run in `arr` under classifier `key` (how many in a row match the newest).
-const runEnd = <T,>(arr: T[], key: (x: T) => string): { side: string; len: number } => {
-    if (!arr.length) return { side: '', len: 0 };
-    const side = key(arr[arr.length - 1]);
-    let len = 0;
-    for (let i = arr.length - 1; i >= 0 && key(arr[i]) === side; i--) len += 1;
-    return { side, len };
-};
-
-const analyzeLast = (
-    digits: number[],
-    n: number,
-    barrier: number
-): { evenodd: TView; overunder: TView; matchdiff: TView } => {
-    const win = digits.slice(-n);
-    const len = win.length;
-    const even = win.filter(d => d % 2 === 0).length;
-    const over = win.filter(d => d > barrier).length;
-    const under = win.filter(d => d < barrier).length;
-
-    // Transitions (the "differences"): match = repeated the previous digit, differ = changed.
-    const trans: string[] = [];
-    for (let i = 1; i < len; i++) trans.push(win[i] === win[i - 1] ? 'match' : 'differ');
-    const matches = trans.filter(t => t === 'match').length;
-
-    return {
-        evenodd: {
-            a: { label: 'Even', val: even },
-            b: { label: 'Odd', val: len - even },
-            denom: len,
-            run: runEnd(win, d => (d % 2 === 0 ? 'Even' : 'Odd')),
-        },
-        overunder: {
-            a: { label: `Over ${barrier}`, val: over },
-            b: { label: `Under ${barrier}`, val: under },
-            denom: len,
-            run: runEnd(win, d => (d > barrier ? 'Over' : d < barrier ? 'Under' : 'Equal')),
-        },
-        matchdiff: {
-            a: { label: 'Matches', val: matches },
-            b: { label: 'Differs', val: trans.length - matches },
-            denom: trans.length,
-            run: runEnd(trans, t => (t === 'match' ? 'Matches' : 'Differs')),
-        },
-    };
-};
-
-// --- Prediction model -------------------------------------------------------------------------
-// The "4 most likely next digits" come from blending three signals rather than raw frequency:
-//   1. recency-weighted frequency — recent ticks count more (exponential half-life decay),
-//   2. a first-order Markov transition — P(next digit | the digit that just landed),
-//   3. momentum — a small bump for digits whose share is trending up (the heatmap shift).
-// The Markov signal is trusted in proportion to how many samples back it, so a sparsely-seen
-// "last digit" falls back to the frequency model instead of chasing noise.
-
-// Recency-weighted digit distribution over the window (sums to 1). Half-life scales with the window.
-const weightedDigitDist = (digits: number[], count: number): number[] => {
-    const win = digits.slice(-count);
-    const n = win.length;
-    const halfLife = Math.max(8, count / 6);
-    const w = new Array(10).fill(0);
-    let total = 0;
-    win.forEach((d, i) => {
-        if (d < 0 || d > 9) return;
-        const weight = Math.pow(0.5, (n - 1 - i) / halfLife); // i = n-1 is the newest tick
-        w[d] += weight;
-        total += weight;
-    });
-    return w.map(x => (total ? x / total : 0.1));
-};
-
-// First-order Markov transition P(next | current === last), with the sample count backing it.
-const transitionDist = (digits: number[], last: number, count: number): { probs: number[]; samples: number } => {
-    const win = digits.slice(-count);
-    const counts = new Array(10).fill(0);
-    let samples = 0;
-    for (let i = 1; i < win.length; i++) {
-        if (win[i - 1] === last) {
-            counts[win[i]] += 1;
-            samples += 1;
-        }
-    }
-    return { probs: counts.map(c => (samples ? c / samples : 0.1)), samples };
-};
-
-type TModel = { ranked: number[]; probs: number[]; confidence: number };
-
-// Blends the three signals into a per-digit probability, ranks them, and derives a confidence score
-// (how much the top-4 probability mass beats a blind 40% baseline — 4 of 10 digits picked at random).
-const predictNext = (digits: number[], heat: THeatCell[], count: number): TModel => {
-    const empty: TModel = { ranked: [], probs: new Array(10).fill(0), confidence: 0 };
-    if (digits.length < WINDOW) return empty;
-    const last = digits[digits.length - 1];
-    const freq = weightedDigitDist(digits, count);
-    const { probs: trans, samples } = transitionDist(digits, last, count);
-    const transWeight = samples / (samples + 10); // trust Markov more as its evidence grows
-
-    const scores = new Array(10).fill(0).map((_, d) => {
-        const blended = (1 - transWeight) * freq[d] + transWeight * trans[d];
-        const momentum = Math.max(0, heat[d]?.shift ?? 0) / 100; // reward digits trending up
-        return Math.max(0, blended + momentum * 0.15);
-    });
-    const sum = scores.reduce((a, b) => a + b, 0) || 1;
-    const probs = scores.map(s => s / sum);
-    const ranked = probs
-        .map((p, d) => ({ p, d }))
-        .sort((a, b) => b.p - a.p)
-        .map(x => x.d);
-    const top4Mass = ranked.slice(0, 4).reduce((a, d) => a + probs[d], 0);
-    const confidence = Math.max(0, Math.min(1, (top4Mass - 0.4) / 0.6));
-    return { ranked: ranked.slice(0, 4), probs, confidence };
-};
-
-// Blue (least frequent) → red (most frequent) across the current digit spread.
-const heatColor = (pct: number, min: number, max: number): string => {
-    const t = max > min ? (pct - min) / (max - min) : 0.5;
-    const hue = 210 - t * 210;
-    return `hsl(${hue.toFixed(0)}, 68%, 45%)`;
-};
-
 const Agent = () => {
     const [symbol, setSymbol] = React.useState(SCAN_ASSETS[0].v);
     const [tick_count, setTickCount] = React.useState(120);
-    const [barrier, setBarrier] = React.useState(5);
     const [digits, setDigits] = React.useState<number[]>([]);
 
     // Subscribes to the symbol's live ticks (conflict-proof, see file header). Re-runs on symbol
@@ -221,17 +72,6 @@ const Agent = () => {
             stream.destroy();
         };
     }, [symbol]);
-
-    const heatmap = React.useMemo(() => computeHeatmap(digits, tick_count), [digits, tick_count]);
-    const heat_min = Math.min(...heatmap.map(c => c.pct));
-    const heat_max = Math.max(...heatmap.map(c => c.pct));
-    // Blended recency + Markov + momentum model (see predictNext). `predictions` = the 4 most likely
-    // next digits; `model.confidence` = how strong that edge is over a blind pick.
-    const model = React.useMemo(() => predictNext(digits, heatmap, tick_count), [digits, heatmap, tick_count]);
-    const predictions = model.ranked;
-
-    // Last-50 analyzer across Even/Odd, Over/Under and Matches/Differs (see analyzeLast).
-    const analyzer = React.useMemo(() => analyzeLast(digits, ANALYZE_N, barrier), [digits, barrier]);
 
     // Each digit's share (%) over the last 1000 ticks — this is the "strength" that drives the trail's
     // vertical position and is shown in brackets on each label.
@@ -292,7 +132,6 @@ const Agent = () => {
         if (near_right) el.scrollLeft = el.scrollWidth;
     }, [digit_view]);
     const ready = digits.length >= WINDOW;
-    const last_digit = digits.length ? digits[digits.length - 1] : null;
 
     return (
         <div className='agent'>
@@ -312,14 +151,6 @@ const Agent = () => {
                     should_show_empty_option={false}
                     placeholder={localize('Ticks')}
                     onChange={e => setTickCount(Number(e.target.value))}
-                />
-                <SelectNative
-                    className='agent__select agent__select--small'
-                    list_items={BARRIER_OPTIONS}
-                    value={String(barrier)}
-                    should_show_empty_option={false}
-                    placeholder={localize('Barrier')}
-                    onChange={e => setBarrier(Number(e.target.value))}
                 />
             </div>
 
@@ -389,165 +220,6 @@ const Agent = () => {
                         </span>
                     </div>
                 )}
-
-                {ready && (
-                    <div className='agent-analyzer'>
-                        <span className='agent-analyzer__title'>
-                            <Localize i18n_default_text='LAST 50 · % DIFFERENCE (BIAS)' />
-                        </span>
-                        <div className='agent-analyzer__grid'>
-                            {[
-                                { view: analyzer.evenodd, colors: ['#22c55e', '#f59e0b'] },
-                                { view: analyzer.overunder, colors: ['#3b82f6', '#ef4444'] },
-                                { view: analyzer.matchdiff, colors: ['#14b8a6', '#8a97a8'] },
-                            ].map(({ view, colors }, ci) => {
-                                const sum = view.a.val + view.b.val || 1;
-                                const aw = (view.a.val / sum) * 100;
-                                const pa = view.denom ? (view.a.val / view.denom) * 100 : 0;
-                                const pb = view.denom ? (view.b.val / view.denom) * 100 : 0;
-                                // The headline: the percentage-point gap between the two sides, and
-                                // which side it leans to.
-                                const diff = pa - pb;
-                                const lead =
-                                    diff >= 0
-                                        ? { label: view.a.label, color: colors[0] }
-                                        : { label: view.b.label, color: colors[1] };
-                                return (
-                                    <div className='agent-analyzer__card' key={ci}>
-                                        <div className='agent-analyzer__diff' style={{ color: lead.color }}>
-                                            <span className='agent-analyzer__diff-val'>
-                                                {diff >= 0 ? '+' : '−'}
-                                                {Math.abs(diff).toFixed(1)}%
-                                            </span>
-                                            <span className='agent-analyzer__diff-lead'>{lead.label}</span>
-                                        </div>
-                                        <div className='agent-analyzer__bar'>
-                                            <span
-                                                className='agent-analyzer__bar-seg'
-                                                style={{ width: `${aw.toFixed(1)}%`, background: colors[0] }}
-                                            />
-                                            <span
-                                                className='agent-analyzer__bar-seg'
-                                                style={{ width: `${(100 - aw).toFixed(1)}%`, background: colors[1] }}
-                                            />
-                                        </div>
-                                        <div className='agent-analyzer__row'>
-                                            <span className='agent-analyzer__side' style={{ color: colors[0] }}>
-                                                {view.a.label} {pa.toFixed(1)}%
-                                            </span>
-                                            <span
-                                                className='agent-analyzer__side agent-analyzer__side--b'
-                                                style={{ color: colors[1] }}
-                                            >
-                                                {view.b.label} {pb.toFixed(1)}%
-                                            </span>
-                                        </div>
-                                        <div className='agent-analyzer__streak'>
-                                            <Localize i18n_default_text='Now' />: <b>{view.run.side || '—'}</b> ×
-                                            {view.run.len}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
-                )}
-
-                <div className='agent-legend'>
-                    {ready && (
-                        <div className='agent-legend__conf'>
-                            <span className='agent-legend__conf-label'>
-                                <Localize i18n_default_text='AI confidence' />
-                            </span>
-                            <span className='agent-legend__conf-bar'>
-                                <span
-                                    className='agent-legend__conf-fill'
-                                    style={{ width: `${(model.confidence * 100).toFixed(0)}%` }}
-                                />
-                            </span>
-                            <span className='agent-legend__conf-value'>{(model.confidence * 100).toFixed(0)}%</span>
-                        </div>
-                    )}
-                    <div className='agent-legend__digit'>
-                        <span className='agent-legend__digit-label'>
-                            <Localize i18n_default_text='Last digit' />
-                        </span>
-                        <span
-                            className='agent-legend__digit-value'
-                            style={{
-                                color: last_digit === null ? undefined : last_digit % 2 === 0 ? '#22c55e' : '#f59e0b',
-                            }}
-                        >
-                            {last_digit === null ? '—' : last_digit}
-                        </span>
-                    </div>
-                </div>
-
-                {ready && (
-                    <div className='agent-heat-wrap'>
-                        <div className='agent-cursor'>
-                            {last_digit !== null && (
-                                <span
-                                    className='agent-cursor__marker'
-                                    style={{ '--i': last_digit } as React.CSSProperties}
-                                >
-                                    ▼
-                                </span>
-                            )}
-                        </div>
-                        <div className='agent-heatmap'>
-                            {heatmap.map(cell => {
-                                const up = cell.shift > 0.05;
-                                const down = cell.shift < -0.05;
-                                const shift_class = up
-                                    ? 'agent-heatmap__shift agent-heatmap__shift--up'
-                                    : down
-                                      ? 'agent-heatmap__shift agent-heatmap__shift--down'
-                                      : 'agent-heatmap__shift';
-                                const is_last = cell.digit === last_digit;
-                                const is_pred = predictions.includes(cell.digit);
-                                return (
-                                    <div
-                                        key={cell.digit}
-                                        className='agent-heatmap__cell'
-                                        style={{ background: heatColor(cell.pct, heat_min, heat_max) }}
-                                    >
-                                        <span
-                                            className={`agent-heatmap__cell-cursor${is_last ? ' agent-heatmap__cell-cursor--on' : ''}`}
-                                        >
-                                            ▼
-                                        </span>
-                                        <span className='agent-heatmap__digit'>{cell.digit}</span>
-                                        <span className='agent-heatmap__pct'>{cell.pct.toFixed(1)}%</span>
-                                        <span className={shift_class}>
-                                            {up ? '▲' : down ? '▼' : '–'} {Math.abs(cell.shift).toFixed(1)}
-                                        </span>
-                                        <span
-                                            className={`agent-heatmap__cell-arrow${is_pred ? ' agent-heatmap__cell-arrow--on' : ''}`}
-                                        >
-                                            ▲
-                                        </span>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        <div className='agent-arrows'>
-                            {predictions.map(d => (
-                                <span
-                                    key={d}
-                                    className='agent-arrows__marker'
-                                    style={{ '--i': d } as React.CSSProperties}
-                                >
-                                    ▲
-                                </span>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                <div className='agent__hint'>
-                    <Localize i18n_default_text='Digit trail: the line’s height is each digit’s strength (its share of the last 1000 ticks) — frequent digits ride high, rare ones low — with the Δ% between consecutive digits along the bottom. Heatmap: each digit’s frequency (blue → red) with ▲/▼ its shift across the window. ▼ above marks where the last tick landed; ▲ below marks the 4 most likely next digits — from a model blending recency-weighted frequency, a Markov transition (what tends to follow the last digit) and momentum, with AI confidence showing its edge over a blind pick. These are random synthetic indices — patterns describe short-term statistics, not a guaranteed edge.' />
-                </div>
             </div>
         </div>
     );

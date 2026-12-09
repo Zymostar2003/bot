@@ -21,8 +21,12 @@
     // (otherwise the flex:1 graph collapses and the moving lines get squeezed).
     overflow-y: auto;
 
+    // Phones: stop above the pinned run panel (expand handle + Run bar), same sizing as the
+    // TradingView tab, so the bottom of the graph and its Δ% row stay visible.
     @include mobile-or-tablet-screen {
-        height: calc(100vh - 11rem);
+        height: calc(100vh - 20.4rem);
+        // stylelint-disable-next-line unit-allowed-list -- dvh tracks the visible area as the address bar shows/hides
+        height: calc(100dvh - 20.4rem);
     }
 
     // Cap the content width so cards never span the whole screen in fullscreen / on wide monitors;
@@ -82,13 +86,6 @@
         max-width: var(--agent-max-width);
         margin-inline: auto;
     }
-
-    &__hint {
-        font-size: var(--text-size-xxs);
-        color: var(--text-less-prominent);
-        line-height: 1.6;
-        flex-shrink: 0;
-    }
 }
 
 // Shown while ticks are still loading (replaces the old band graph's loading state).
@@ -107,13 +104,13 @@
 
 // Digit-trail panel: a line whose height is the digit (0 bottom … 9 top). The digit number rides
 // along the line at each tick's point (not a fixed axis), coloured green/amber by even/odd. Scrolls
-// horizontally through history; kept short so it never dominates the tab.
+// horizontally through history. It is the only panel on the tab, so it fills the space left
+// under the selectors (never below 30rem; the tab scrolls on very short screens).
 .agent-digits {
     position: relative;
     display: flex;
-    flex-shrink: 0;
+    flex: 1 0 30rem;
     min-height: 30rem;
-    max-height: 36rem;
     box-sizing: border-box;
     background: var(--general-section-1);
     border: 1px solid var(--border-normal);
@@ -258,302 +255,5 @@
         letter-spacing: 0.08rem;
         color: var(--text-less-prominent);
         pointer-events: none;
-    }
-}
-
-// Last-50 analyzer: three split-bar cards (Even/Odd, Over/Under, Matches/Differs) summarising how
-// the recent digits moved. Each bar shows the a-vs-b dominance; the row below gives counts + %, and
-// the streak line the current run.
-.agent-analyzer {
-    display: flex;
-    flex-direction: column;
-    gap: 0.8rem;
-    flex-shrink: 0;
-    padding: 1rem 1.2rem;
-    border: 1px solid var(--border-normal);
-    border-radius: 1.2rem;
-    background: var(--general-section-1);
-
-    &__title {
-        font-size: var(--text-size-xxxs);
-        font-weight: bold;
-        letter-spacing: 0.08rem;
-        color: var(--text-less-prominent);
-    }
-
-    &__grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 1.2rem;
-
-        @include mobile-or-tablet-screen {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    &__card {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-        min-width: 0;
-    }
-
-    // Headline: the percentage-point difference (bias) between the two sides.
-    &__diff {
-        display: flex;
-        align-items: baseline;
-        gap: 0.5rem;
-    }
-
-    &__diff-val {
-        font-size: var(--text-size-l);
-        font-weight: bold;
-        font-variant-numeric: tabular-nums;
-        line-height: 1;
-    }
-
-    &__diff-lead {
-        font-size: var(--text-size-xxs);
-        font-weight: bold;
-        text-transform: uppercase;
-        letter-spacing: 0.04rem;
-    }
-
-    &__bar {
-        display: flex;
-        height: 1rem;
-        border-radius: 0.5rem;
-        overflow: hidden;
-        background: color-mix(in srgb, var(--text-less-prominent) 20%, transparent);
-    }
-
-    &__bar-seg {
-        height: 100%;
-        transition: width 0.4s ease;
-
-        &:first-child {
-            border-radius: 0.5rem 0 0 0.5rem;
-        }
-
-        &:last-child {
-            border-radius: 0 0.5rem 0.5rem 0;
-        }
-    }
-
-    &__row {
-        display: flex;
-        justify-content: space-between;
-        gap: 0.6rem;
-    }
-
-    &__side {
-        font-size: var(--text-size-xxs);
-        font-weight: bold;
-        font-variant-numeric: tabular-nums;
-
-        &--b {
-            text-align: right;
-        }
-    }
-
-    &__streak {
-        font-size: var(--text-size-xxs);
-        color: var(--text-less-prominent);
-        font-variant-numeric: tabular-nums;
-
-        b {
-            color: var(--text-general);
-        }
-    }
-}
-
-// Cursor (▼, above) + prediction arrows (▲, below) share the heatmap's 10-column geometry so a
-// marker for digit i lands dead-centre over cell i. --gap MUST match .agent-heatmap's gap.
-.agent-heat-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    flex-shrink: 0;
-}
-
-.agent-cursor,
-.agent-arrows {
-    position: relative;
-    height: 1.5rem;
-
-    // On narrow screens the heatmap wraps to two rows, so these single-row glide tracks can't
-    // align with the 2nd row — the per-cell markers (.agent-heatmap__cell-cursor/-arrow) take over.
-    @include mobile-or-tablet-screen {
-        display: none;
-    }
-}
-
-.agent-cursor__marker,
-.agent-arrows__marker {
-    --gap: 0.4rem;
-
-    position: absolute;
-    left: calc(((100% - 9 * var(--gap)) / 10) * (var(--i) + 0.5) + var(--gap) * var(--i));
-    transform: translateX(-50%);
-    font-size: var(--text-size-s);
-    line-height: 1.5rem;
-    transition: left 0.3s ease;
-}
-
-.agent-cursor__marker {
-    top: 0;
-    color: var(--text-prominent);
-    text-shadow: 0 0 4px rgb(0 0 0 / 35%);
-}
-
-.agent-arrows__marker {
-    bottom: 0;
-    color: #fbbf24;
-}
-
-.agent-heatmap {
-    display: grid;
-    grid-template-columns: repeat(10, minmax(0, 1fr));
-    gap: 0.4rem;
-    flex-shrink: 0;
-
-    @include mobile-or-tablet-screen {
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
-
-    &__cell {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.15rem;
-        min-width: 0;
-        padding: 0.5rem 0.2rem;
-        border-radius: 0.6rem;
-        color: #fff;
-    }
-
-    &__digit {
-        font-size: var(--text-size-xs);
-        font-weight: bold;
-        line-height: 1;
-    }
-
-    &__pct {
-        font-size: var(--text-size-xxs);
-        font-weight: bold;
-        font-variant-numeric: tabular-nums;
-    }
-
-    &__shift {
-        font-size: var(--text-size-xxxs);
-        font-weight: bold;
-        font-variant-numeric: tabular-nums;
-        padding: 0.05rem 0.35rem;
-        border-radius: 0.6rem;
-        background: rgb(0 0 0 / 28%);
-
-        &--up {
-            color: #bbf7d0;
-        }
-
-        &--down {
-            color: #fecaca;
-        }
-    }
-
-    // Per-cell cursor (▼) / prediction arrow (▲) — used on narrow screens where the heatmap wraps
-    // to two rows and the single-row glide tracks can't line up with the 2nd row. Hidden on desktop
-    // (the .agent-cursor / .agent-arrows glide tracks handle that there).
-    &__cell-cursor,
-    &__cell-arrow {
-        display: none;
-        opacity: 0;
-        font-size: var(--text-size-xs);
-        line-height: 1.1;
-
-        @include mobile-or-tablet-screen {
-            display: block;
-        }
-    }
-
-    &__cell-cursor--on {
-        opacity: 1;
-        color: #fff;
-        text-shadow: 0 0 4px rgb(0 0 0 / 40%);
-    }
-
-    &__cell-arrow--on {
-        opacity: 1;
-        color: #fbbf24;
-    }
-}
-
-.agent-legend {
-    display: flex;
-    align-items: center;
-    gap: 1.4rem;
-    flex-wrap: wrap;
-    flex-shrink: 0;
-
-    // Model confidence meter (see predictNext in agent.tsx): how much edge the blended prediction
-    // has over a blind pick.
-    &__conf {
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-    }
-
-    &__conf-label {
-        font-size: var(--text-size-xxs);
-        color: var(--text-less-prominent);
-        text-transform: uppercase;
-        letter-spacing: 0.05rem;
-    }
-
-    &__conf-bar {
-        position: relative;
-        width: 6rem;
-        height: 0.5rem;
-        border-radius: 0.4rem;
-        background: color-mix(in srgb, var(--text-less-prominent) 25%, transparent);
-        overflow: hidden;
-    }
-
-    &__conf-fill {
-        display: block;
-        height: 100%;
-        border-radius: 0.4rem;
-        background: var(--tab-icon-agent, #3ddc84);
-        transition: width 0.4s ease;
-    }
-
-    &__conf-value {
-        font-size: var(--text-size-xxs);
-        font-weight: bold;
-        font-variant-numeric: tabular-nums;
-        color: var(--tab-icon-agent, #3ddc84);
-        min-width: 3rem;
-    }
-
-    &__digit {
-        margin-left: auto;
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-    }
-
-    &__digit-label {
-        font-size: var(--text-size-xxs);
-        color: var(--text-less-prominent);
-        text-transform: uppercase;
-        letter-spacing: 0.05rem;
-    }
-
-    &__digit-value {
-        font-size: var(--text-size-xl);
-        font-weight: bold;
-        font-variant-numeric: tabular-nums;
-        min-width: 2rem;
-        text-align: center;
     }
 }
