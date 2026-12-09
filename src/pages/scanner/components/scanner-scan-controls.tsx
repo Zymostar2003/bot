@@ -1,7 +1,10 @@
 import React from 'react';
+import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { Localize, localize } from '@deriv-com/translations';
 import { useScannerStore } from '../use-scanner-store';
+import { IconBolt, IconStop } from './scanner-icons';
+import ScannerSettings from './scanner-settings';
 
 // Faithful port of the scout-scan-btn / scout-stop-btn + #scout-prog-bar/#scout-prog-sym
 // (reference/index-335-black-bars.html, lines 17252 and setBar() calls throughout
@@ -13,9 +16,17 @@ const ScannerScanControls = observer(() => {
 
     return (
         <div className='scanner__scan-controls'>
-            <button type='button' className='scanner__scan-btn' onClick={is_scanning ? stop : scan}>
-                {is_scanning ? `⏹ ${localize('Stop Scan')}` : `⚡ ${localize('Scan All Assets')}`}
-            </button>
+            <div className='scanner__toolbar'>
+                <ScannerSettings />
+                <button
+                    type='button'
+                    className={classNames('scanner__scan-btn', { 'scanner__scan-btn--stop': is_scanning })}
+                    onClick={is_scanning ? stop : scan}
+                >
+                    {is_scanning ? <IconStop size={16} /> : <IconBolt size={16} />}
+                    <span>{is_scanning ? localize('Stop Scan') : localize('Scan All Assets')}</span>
+                </button>
+            </div>
             <div className='scanner__progress'>
                 <div className='scanner__progress-track'>
                     <div className='scanner__progress-fill' style={{ width: `${progress}%` }} />

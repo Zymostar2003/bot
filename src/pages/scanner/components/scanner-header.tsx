@@ -3,6 +3,7 @@ import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { localize } from '@deriv-com/translations';
 import { useScannerStore } from '../use-scanner-store';
+import { IconSoundOff, IconSoundOn } from './scanner-icons';
 
 // Faithful port of the scout-status-badge's states (reference/index-335-black-bars.html —
 // setBadge calls at lines 16848, 16942, 17093-onward). The reference's own close button is
@@ -11,7 +12,7 @@ import { useScannerStore } from '../use-scanner-store';
 // stays on ScannerStore unused by this component but is left intact per task scope.
 //
 // Sound toggle mirrors Signal Engine's own header button exactly (signal-engine.tsx) —
-// same 🔊/🔇 icon-only pattern, same sound_enabled/toggleSound store shape.
+// same icon-only pattern, same sound_enabled/toggleSound store shape.
 const ScannerHeader = observer(() => {
     const scanner_store = useScannerStore();
     const { status, status_label, sound_enabled, toggleSound } = scanner_store;
@@ -29,7 +30,7 @@ const ScannerHeader = observer(() => {
                 aria-pressed={sound_enabled}
                 aria-label={localize('Toggle scanner sound')}
             >
-                {sound_enabled ? '🔊' : '🔇'}
+                {sound_enabled ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
             </button>
         </div>
     );

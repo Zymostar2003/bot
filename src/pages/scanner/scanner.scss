@@ -63,13 +63,28 @@
 
     // Same pattern as .signal-engine__sound-toggle (signal-engine.scss).
     &__sound-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 3.6rem;
+        height: 3.6rem;
+        padding: 0;
         background: var(--general-section-1);
         border: 1px solid var(--border-normal);
         border-radius: 0.8rem;
-        padding: 0.4rem 0.8rem;
+        color: var(--text-less-prominent);
         cursor: pointer;
-        font-size: var(--text-size-m);
-        line-height: 1;
+        transition:
+            color 0.2s ease,
+            border-color 0.2s ease;
+
+        &[aria-pressed='true'] {
+            color: var(--text-prominent);
+        }
+
+        &:hover {
+            border-color: var(--text-less-prominent);
+        }
     }
 
     // Faithful port of the scout-status-badge colour states (reference: setBadge's
@@ -116,67 +131,98 @@
     // icon+label button pattern established by Signal Engine's own tab switcher
     // (.signal-engine__tab, src/pages/signal-engine/signal-engine.scss) as a horizontal row
     // instead of a sidebar column, since Scanner is a full overlay, not a two-column page.
+    // One-row segmented control: five equal segments, SVG icon above a short label, so the
+    // filter row takes a single line even on a 360px phone.
     &__tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.6rem;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.4rem;
+        padding: 0.4rem;
         flex-shrink: 0;
         box-sizing: border-box;
         width: 100%;
         max-width: 60rem;
         margin-inline: auto;
+        background: var(--general-section-1);
+        border: 1px solid var(--border-normal);
+        border-radius: 1.2rem;
     }
 
     &__tab {
         display: flex;
+        flex-direction: column;
         align-items: center;
-        gap: 0.6rem;
-        background: var(--general-section-1);
-        border: 1.5px solid var(--border-normal);
-        border-radius: 1rem;
-        padding: 0.8rem 1.2rem;
+        justify-content: center;
+        gap: 0.4rem;
+        min-width: 0;
+        padding: 0.8rem 0.4rem;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 0.8rem;
+        color: var(--text-less-prominent);
         cursor: pointer;
-        transition: all 0.3s ease;
+        transition:
+            background 0.2s ease,
+            color 0.2s ease,
+            border-color 0.2s ease;
 
         &-icon {
-            font-size: var(--text-size-s);
+            flex-shrink: 0;
         }
 
         &-label {
-            font-size: var(--text-size-xs);
+            max-width: 100%;
+            font-size: 1.1rem;
             font-weight: bold;
-            color: var(--text-less-prominent);
+            line-height: 1.2;
+            text-align: center;
+            overflow-wrap: normal;
+        }
+
+        &:hover:not(&--active) {
+            color: var(--text-general);
         }
 
         &--active {
+            color: var(--scanner-tab-accent);
+            background: var(--general-main-1);
             border-color: var(--scanner-tab-accent);
-            background: var(--general-section-2);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
 
-            .scanner__tab-label {
-                color: var(--scanner-tab-accent);
+        @include desktop-screen {
+            flex-direction: row;
+            gap: 0.6rem;
+
+            &-label {
+                font-size: var(--text-size-xs);
+                white-space: nowrap;
+
+                // Room for full labels here: drop the slash break hints used on phones.
+                wbr {
+                    display: none;
+                }
             }
         }
     }
 
     &__settings {
         display: flex;
-        align-items: center;
-        gap: 0.8rem;
+        flex-direction: column;
+        gap: 0.4rem;
         flex-shrink: 0;
-        box-sizing: border-box;
-        width: 100%;
-        max-width: 60rem;
-        margin-inline: auto;
     }
 
     &__settings-label {
-        font-size: var(--text-size-xs);
+        font-size: var(--text-size-xxs);
         color: var(--text-less-prominent);
+        white-space: nowrap;
     }
 
     &__settings-input {
-        width: 8rem;
-        height: 3.2rem;
+        box-sizing: border-box;
+        width: 100%;
+        height: 4rem;
         border-radius: 0.8rem;
         border: 1px solid var(--border-normal);
         background: var(--general-section-1);
@@ -197,16 +243,33 @@
     }
 
     // Faithful port of .scout-scan-btn (reference line 17252).
+    // Ticks field and scan button share one row; the button takes the remaining width.
+    &__toolbar {
+        display: grid;
+        grid-template-columns: 12rem minmax(0, 1fr);
+        align-items: end;
+        gap: 0.8rem;
+    }
+
     &__scan-btn {
-        align-self: flex-start;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.8rem;
+        height: 4rem;
+        padding: 0 1.6rem;
         background: linear-gradient(135deg, var(--status-success), var(--status-info));
         color: var(--text-colored-background);
         border: none;
-        border-radius: 1rem;
-        padding: 1rem 2rem;
+        border-radius: 0.8rem;
         font-size: var(--text-size-xs);
         font-weight: bold;
+        white-space: nowrap;
         cursor: pointer;
+
+        &--stop {
+            background: var(--status-danger);
+        }
     }
 
     &__progress {
@@ -420,6 +483,10 @@
     // Find Entry Point (new capability — see entry-point.ts's header comment).
     &__find-entry {
         flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.6rem;
         background: var(--status-warning-transparent);
         color: var(--status-warning);
         border: 1.5px solid var(--status-warning);

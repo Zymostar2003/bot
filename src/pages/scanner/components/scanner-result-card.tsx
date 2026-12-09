@@ -1,6 +1,7 @@
 import React from 'react';
 import { TScanResult } from '@/utils/scanner/types';
 import { Localize } from '@deriv-com/translations';
+import { IconCrosshair } from './scanner-icons';
 import ScannerScoreBar from './scanner-score-bar';
 
 type TScannerResultCardProps = {
@@ -60,7 +61,8 @@ const ScannerResultCard = ({ result, onApply, onDismiss, onFindEntry }: TScanner
                     <Localize i18n_default_text='Apply' />
                 </button>
                 <button type='button' className='scanner-result-card__find-entry' onClick={() => onFindEntry(result)}>
-                    <Localize i18n_default_text='🎯 Find Entry Point' />
+                    <IconCrosshair size={14} />
+                    <Localize i18n_default_text='Find Entry Point' />
                 </button>
                 <button type='button' className='scanner-result-card__dismiss' onClick={() => onDismiss(result)}>
                     <Localize i18n_default_text='Dismiss' />
