@@ -1,6 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 
@@ -36,7 +37,7 @@ const ConcentrationCard = observer(() => {
         <div className='smart-analysis-concentration'>
             <div className='smart-analysis-concentration__header'>
                 <span className='smart-analysis-concentration__title'>
-                    {'📊 '}
+                    <AppIcon name='bar-chart' className='icon-text__icon' />
                     <Localize i18n_default_text='Tick Concentration (last 100)' />
                 </span>
                 <span className={classNames('smart-analysis-concentration__spread', spread_class)}>{spread_label}</span>
@@ -61,24 +62,31 @@ const ConcentrationCard = observer(() => {
             </div>
 
             <div className='smart-analysis-concentration__summary'>
+                <AppIcon name='flame' className='icon-text__icon' color='var(--status-warning)' />
                 <Localize
-                    i18n_default_text='🔥 Hottest: <0>digit {{hot_digit}}</0> ({{hot_pct}}%)  •  ❄️ Coldest: <1>digit {{cold_digit}}</1> ({{cold_pct}}%)'
+                    i18n_default_text='Hottest: <0>digit {{hot_digit}}</0> ({{hot_pct}}%)'
                     values={{
                         hot_digit: concentration.hottest_digit,
                         hot_pct: concentration.hottest_pct.toFixed(0),
+                    }}
+                    components={[<strong key={0} className='smart-analysis-concentration__hot' />]}
+                />
+                {'  •  '}
+                <AppIcon name='snowflake' className='icon-text__icon' color='var(--status-info)' />
+                <Localize
+                    i18n_default_text='Coldest: <0>digit {{cold_digit}}</0> ({{cold_pct}}%)'
+                    values={{
                         cold_digit: concentration.coldest_digit,
                         cold_pct: concentration.coldest_pct.toFixed(0),
                     }}
-                    components={[
-                        <strong key={0} className='smart-analysis-concentration__hot' />,
-                        <strong key={1} className='smart-analysis-concentration__cold' />,
-                    ]}
+                    components={[<strong key={0} className='smart-analysis-concentration__cold' />]}
                 />
             </div>
 
             <div className='smart-analysis-concentration__trap'>
                 <div className='smart-analysis-concentration__trap-title'>
-                    <Localize i18n_default_text='⚠️ MIND THE TRAP' />
+                    <AppIcon name='warning' className='icon-text__icon' color='var(--status-warning)' />
+                    <Localize i18n_default_text='MIND THE TRAP' />
                 </div>
                 <div className='smart-analysis-concentration__trap-text'>
                     {concentration.spread === 'high' ? (

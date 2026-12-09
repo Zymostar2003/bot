@@ -1,9 +1,9 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { Localize, localize } from '@deriv-com/translations';
 import { useScannerStore } from '../use-scanner-store';
-import { IconBolt, IconStop } from './scanner-icons';
 import ScannerSettings from './scanner-settings';
 
 // Faithful port of the scout-scan-btn / scout-stop-btn + #scout-prog-bar/#scout-prog-sym
@@ -23,7 +23,7 @@ const ScannerScanControls = observer(() => {
                     className={classNames('scanner__scan-btn', { 'scanner__scan-btn--stop': is_scanning })}
                     onClick={is_scanning ? stop : scan}
                 >
-                    {is_scanning ? <IconStop size={16} /> : <IconBolt size={16} />}
+                    <AppIcon name={is_scanning ? 'stop' : 'bolt'} size={16} />
                     <span>{is_scanning ? localize('Stop Scan') : localize('Scan All Assets')}</span>
                 </button>
             </div>

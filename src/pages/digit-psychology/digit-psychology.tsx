@@ -1,6 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon, TAppIconName } from '@/components/shared/app-icon';
 import SelectNative from '@/components/shared_ui/select-native';
 import { useStore } from '@/hooks/useStore';
 import { Localize, localize } from '@deriv-com/translations';
@@ -19,9 +20,14 @@ import './digit-psychology.scss';
 // switches made here are visible in Signal Engine too, and vice versa, which is the correct
 // behaviour, not a side effect to work around: both are reading live data for the same
 // selected market.
-const TABS: { key: 'ou' | 'eo'; icon: string; label: React.ReactNode; accent: string }[] = [
-    { key: 'ou', icon: '🔼', label: <Localize i18n_default_text='Over/Under' />, accent: 'var(--status-danger)' },
-    { key: 'eo', icon: '🔢', label: <Localize i18n_default_text='Even/Odd' />, accent: 'var(--status-warning)' },
+const TABS: { key: 'ou' | 'eo'; icon: TAppIconName; label: React.ReactNode; accent: string }[] = [
+    {
+        key: 'ou',
+        icon: 'arrows-up-down',
+        label: <Localize i18n_default_text='Over/Under' />,
+        accent: 'var(--status-danger)',
+    },
+    { key: 'eo', icon: 'hash', label: <Localize i18n_default_text='Even/Odd' />, accent: 'var(--status-warning)' },
 ];
 
 const DigitPsychology = observer(() => {
@@ -53,7 +59,7 @@ const DigitPsychology = observer(() => {
                                 style={{ '--digit-psychology-tab-accent': tab.accent } as React.CSSProperties}
                                 onClick={() => setActiveTab(tab.key)}
                             >
-                                <span className='digit-psychology__tab-icon'>{tab.icon}</span>
+                                <AppIcon name={tab.icon} size={18} className='digit-psychology__tab-icon' />
                                 <span className='digit-psychology__tab-label'>{tab.label}</span>
                             </button>
                         ))}

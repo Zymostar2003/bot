@@ -408,7 +408,7 @@ export default class SignalEngineStore {
         const next = [...this.chart_markers, marker];
         this.chart_markers = next.length > MAX_CHART_MARKERS ? next.slice(-MAX_CHART_MARKERS) : next;
         // eslint-disable-next-line no-console
-        console.log('[CROSS]', `${signal === 'BUY' ? '🟢▲' : '🔴▼'} PULSE × GRAVITON ${signal} @ ${price.toFixed(2)}`);
+        console.log('[CROSS]', `${signal === 'BUY' ? '▲' : '▼'} PULSE × GRAVITON ${signal} @ ${price.toFixed(2)}`);
     };
 
     // ── WebSocket wiring (from step a, unchanged) ──

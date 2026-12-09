@@ -1,9 +1,9 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { localize } from '@deriv-com/translations';
 import { useScannerStore } from '../use-scanner-store';
-import { IconSoundOff, IconSoundOn } from './scanner-icons';
 
 // Faithful port of the scout-status-badge's states (reference/index-335-black-bars.html —
 // setBadge calls at lines 16848, 16942, 17093-onward). The reference's own close button is
@@ -30,7 +30,7 @@ const ScannerHeader = observer(() => {
                 aria-pressed={sound_enabled}
                 aria-label={localize('Toggle scanner sound')}
             >
-                {sound_enabled ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
+                <AppIcon name={sound_enabled ? 'sound-on' : 'sound-off'} size={18} />
             </button>
         </div>
     );

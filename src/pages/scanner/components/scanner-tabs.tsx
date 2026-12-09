@@ -1,10 +1,10 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon, TAppIconName } from '@/components/shared/app-icon';
 import { TScannerFilterTab } from '@/utils/scanner/types';
 import { localize } from '@deriv-com/translations';
 import { useScannerStore } from '../use-scanner-store';
-import { IconAll, IconEvenOdd, IconMatchDiffer, IconOverUnder, IconRiseFall } from './scanner-icons';
 
 // Filter-tab switcher — reuses the icon+label button visual pattern established by Signal
 // Engine's own tab switcher (src/pages/signal-engine/signal-engine.tsx's TABS array +
@@ -14,30 +14,30 @@ import { IconAll, IconEvenOdd, IconMatchDiffer, IconOverUnder, IconRiseFall } fr
 // 22981-22990) — see FILTER_TAB_CONTRACT_TYPES.
 type TTab = {
     key: TScannerFilterTab;
-    Icon: (props: { size?: number; className?: string }) => React.ReactElement;
+    icon: TAppIconName;
     label: string;
     accent: string;
 };
 
 // Built on render so labels follow the current language.
 const getTabs = (): TTab[] => [
-    { key: 'all', Icon: IconAll, label: localize('All'), accent: 'var(--text-prominent)' },
-    { key: 'eo', Icon: IconEvenOdd, label: localize('Even/Odd'), accent: 'var(--status-warning)' },
+    { key: 'all', icon: 'all', label: localize('All'), accent: 'var(--text-prominent)' },
+    { key: 'eo', icon: 'hash', label: localize('Even/Odd'), accent: 'var(--status-warning)' },
     {
         key: 'ou',
-        Icon: IconOverUnder,
+        icon: 'arrows-up-down',
         label: localize('Over/Under'),
         accent: 'var(--status-danger)',
     },
     {
         key: 'rf',
-        Icon: IconRiseFall,
+        icon: 'trend-up',
         label: localize('Rise/Fall'),
         accent: 'var(--status-success)',
     },
     {
         key: 'md',
-        Icon: IconMatchDiffer,
+        icon: 'target',
         label: localize('Match/Differ'),
         accent: 'var(--status-info)',
     },
@@ -72,7 +72,7 @@ const ScannerTabs = observer(() => {
                     style={{ '--scanner-tab-accent': tab.accent } as React.CSSProperties}
                     onClick={() => setActiveTab(tab.key)}
                 >
-                    <tab.Icon size={18} className='scanner__tab-icon' />
+                    <AppIcon name={tab.icon} size={18} className='scanner__tab-icon' />
                     <span className='scanner__tab-label'>{withSlashBreaks(tab.label)}</span>
                 </button>
             ))}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import classNames from 'classnames';
+import { AppIcon, TAppIconName } from '@/components/shared/app-icon';
 import { Localize } from '@deriv-com/translations';
 import CalcPanel from './components/calc-panel';
 import ReportPanel from './components/report-panel';
@@ -18,10 +19,10 @@ type TToolsTab = 'risk' | 'calc' | 'report';
 // opening a third duplicate subscription for a symbol picker nothing else needs. Calc is
 // fully self-contained (a pure balance -> stake/TP/SL calculator) and doesn't touch
 // signal_engine at all.
-const TABS: { key: TToolsTab; icon: string; label: React.ReactNode }[] = [
-    { key: 'risk', icon: '🛡️', label: <Localize i18n_default_text='Risk' /> },
-    { key: 'calc', icon: '🧮', label: <Localize i18n_default_text='Calc' /> },
-    { key: 'report', icon: '📋', label: <Localize i18n_default_text='Report' /> },
+const TABS: { key: TToolsTab; icon: TAppIconName; label: React.ReactNode }[] = [
+    { key: 'risk', icon: 'shield', label: <Localize i18n_default_text='Risk' /> },
+    { key: 'calc', icon: 'calculator', label: <Localize i18n_default_text='Calc' /> },
+    { key: 'report', icon: 'clipboard', label: <Localize i18n_default_text='Report' /> },
 ];
 
 const Tools = () => {
@@ -39,7 +40,7 @@ const Tools = () => {
                         className={classNames('tools__tab', { 'tools__tab--active': active_tab === tab.key })}
                         onClick={() => setActiveTab(tab.key)}
                     >
-                        <span className='tools__tab-icon'>{tab.icon}</span>
+                        <AppIcon name={tab.icon} size={18} className='tools__tab-icon' />
                         <span className='tools__tab-label'>{tab.label}</span>
                     </button>
                 ))}

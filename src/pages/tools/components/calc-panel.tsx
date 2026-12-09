@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import classNames from 'classnames';
+import { AppIcon } from '@/components/shared/app-icon';
 import { calcFromBalance } from '@/utils/tools/calc';
 import { Localize } from '@deriv-com/translations';
 
@@ -58,7 +59,7 @@ const CalcPanel = () => {
             <div className='tools-calc-panel__results'>
                 <div className='tools-calc-panel__result-row'>
                     <span>
-                        {'💰 '}
+                        <AppIcon name='coins' className='icon-text__icon' />
                         <Localize i18n_default_text='Stake:' />
                     </span>
                     <span className='tools-calc-panel__result-value tools-calc-panel__result-value--success'>
@@ -67,14 +68,14 @@ const CalcPanel = () => {
                 </div>
                 <div className='tools-calc-panel__result-row'>
                     <span>
-                        {'📈 '}
+                        <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
                         <Localize i18n_default_text='Martingale Size:' />
                     </span>
                     <span className='tools-calc-panel__result-value'>x{result.martingale}</span>
                 </div>
                 <div className='tools-calc-panel__result-row'>
                     <span>
-                        {'⬆️ '}
+                        <AppIcon name='arrow-up-circle' className='icon-text__icon' />
                         <Localize i18n_default_text='Take Profit:' />
                     </span>
                     <span className='tools-calc-panel__result-value tools-calc-panel__result-value--success'>
@@ -83,7 +84,7 @@ const CalcPanel = () => {
                 </div>
                 <div className='tools-calc-panel__result-row tools-calc-panel__result-row--last'>
                     <span>
-                        {'⬇️ '}
+                        <AppIcon name='arrow-down-circle' className='icon-text__icon' />
                         <Localize i18n_default_text='Stop Loss:' />
                     </span>
                     <span className='tools-calc-panel__result-value tools-calc-panel__result-value--danger'>

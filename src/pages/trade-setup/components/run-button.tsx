@@ -1,5 +1,6 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 
@@ -14,7 +15,8 @@ const RunButton = observer(() => {
 
     return (
         <button type='button' className='trade-setup__run-btn' onClick={trade_setup.runBot}>
-            <Localize i18n_default_text='▶ Run Bot' />
+            <AppIcon name='play' className='icon-text__icon' />
+            <Localize i18n_default_text='Run Bot' />
         </button>
     );
 });

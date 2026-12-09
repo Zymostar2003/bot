@@ -28,7 +28,7 @@ export function buildAiAnalysis(result: TScanResult): TAiAnalysis {
     } else if (quality === 'SIGNAL') {
         decision = `Entry ready — conditions met on ${assetLabel}. Score of ${score} is solid but not peak — consider waiting for pullback entry before placing trade.`;
     } else {
-        decision = `Watch only — conditions partially met on ${assetLabel}. Do not enter until live monitor shows ✅ STRONG status.`;
+        decision = `Watch only — conditions partially met on ${assetLabel}. Do not enter until live monitor shows STRONG status.`;
     }
 
     let watch: string;

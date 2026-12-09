@@ -1,6 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import DigitStrip from '@/pages/signal-engine/components/digit-strip';
 import RunMeter from '@/pages/signal-engine/components/run-meter';
@@ -51,7 +52,17 @@ const EvenOddPanel = observer(() => {
                     {last.digit}
                 </span>
                 <span className='digit-psychology-live-row__verdict'>
-                    {is_even ? <Localize i18n_default_text='🟢 EVEN' /> : <Localize i18n_default_text='🟠 ODD' />}{' '}
+                    {is_even ? (
+                        <>
+                            <AppIcon name='dot' className='icon-text__icon' color='var(--status-success)' />
+                            <Localize i18n_default_text='EVEN' />
+                        </>
+                    ) : (
+                        <>
+                            <AppIcon name='dot' className='icon-text__icon' color='var(--status-warning)' />
+                            <Localize i18n_default_text='ODD' />
+                        </>
+                    )}{' '}
                     <Localize i18n_default_text='digit {{digit}}' values={{ digit: last.digit }} />
                 </span>
             </div>
@@ -117,7 +128,14 @@ const EvenOddPanel = observer(() => {
                     </span>
                     <span>
                         {evenReady ? (
-                            <Localize i18n_default_text='✅ STRONG' />
+                            <>
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
+                                <Localize i18n_default_text='STRONG' />
+                            </>
                         ) : (
                             <Localize i18n_default_text='Needs 3+ at 10%' />
                         )}
@@ -129,14 +147,22 @@ const EvenOddPanel = observer(() => {
                     })}
                 >
                     <div className='digit-psychology-signal-box__title'>
+                        <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
                         <Localize
-                            i18n_default_text='📈 EVEN ENTRY: {{count}}/3 in a row'
+                            i18n_default_text='EVEN ENTRY: {{count}}/3 in a row'
                             values={{ count: eoStreak.even }}
                         />
                     </div>
                     <div className='digit-psychology-signal-box__desc'>
                         {evenReady && eoStreak.even >= 3 ? (
-                            <Localize i18n_default_text='✅ Enter EVEN now — 3+ even digits hit AND percentages are strong.' />
+                            <>
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
+                                <Localize i18n_default_text='Enter EVEN now — 3+ even digits hit AND percentages are strong.' />
+                            </>
                         ) : evenReady ? (
                             <Localize
                                 i18n_default_text='Wait for {{count}}/3 even digits in a row, then enter.'
@@ -182,7 +208,14 @@ const EvenOddPanel = observer(() => {
                     </span>
                     <span>
                         {oddReady ? (
-                            <Localize i18n_default_text='✅ STRONG' />
+                            <>
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
+                                <Localize i18n_default_text='STRONG' />
+                            </>
                         ) : (
                             <Localize i18n_default_text='Needs 3+ at 10%' />
                         )}
@@ -194,14 +227,22 @@ const EvenOddPanel = observer(() => {
                     })}
                 >
                     <div className='digit-psychology-signal-box__title'>
+                        <AppIcon name='dot' className='icon-text__icon' color='var(--status-warning)' />
                         <Localize
-                            i18n_default_text='🟠 ODD ENTRY: {{count}}/3 in a row'
+                            i18n_default_text='ODD ENTRY: {{count}}/3 in a row'
                             values={{ count: eoStreak.odd }}
                         />
                     </div>
                     <div className='digit-psychology-signal-box__desc'>
                         {oddReady && eoStreak.odd >= 3 ? (
-                            <Localize i18n_default_text='✅ Enter ODD now — 3+ odd digits hit AND percentages are strong.' />
+                            <>
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
+                                <Localize i18n_default_text='Enter ODD now — 3+ odd digits hit AND percentages are strong.' />
+                            </>
                         ) : oddReady ? (
                             <Localize
                                 i18n_default_text='Wait for {{count}}/3 odd digits in a row, then enter.'

@@ -1,5 +1,6 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import { Localize, localize } from '@deriv-com/translations';
 import CopyTradingConfirmDialog from './components/copy-trading-confirm-dialog';
@@ -57,7 +58,8 @@ const CopyTrading = observer(() => {
         <div className='copy-trading'>
             <div className='copy-trading__header'>
                 <span className='copy-trading__title'>
-                    <Localize i18n_default_text='🤝 Copy Trading' />
+                    <AppIcon name='users' className='icon-text__icon' />
+                    <Localize i18n_default_text='Copy Trading' />
                 </span>
                 <button
                     type='button'

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AppIcon } from '@/components/shared/app-icon';
 import Modal from '@/components/shared_ui/modal';
 import { Localize, useTranslations } from '@deriv-com/translations';
 
@@ -15,7 +16,7 @@ export const RiskDisclaimerModal = ({ is_open, onClose }: TRiskDisclaimerModal) 
             className='risk-disclaimer-modal'
             is_open={is_open}
             toggleModal={onClose}
-            title={localize('⚠️ Risk Disclaimer')}
+            title={localize('Risk Disclaimer')}
             width='min(52rem, calc(100vw - 3.2rem))'
             should_close_on_click_outside
         >
@@ -50,7 +51,7 @@ const RiskDisclaimer = ({ onClick }: TRiskDisclaimer) => {
     return (
         <>
             <button type='button' className='app-footer__risk-disclaimer' onClick={onClick ?? (() => setIsOpen(true))}>
-                <span aria-hidden='true'>⚠️</span>
+                <AppIcon name='warning' />
                 <Localize i18n_default_text='Risk Disclaimer' />
             </button>
             {!onClick && <RiskDisclaimerModal is_open={is_open} onClose={() => setIsOpen(false)} />}

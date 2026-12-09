@@ -1,5 +1,6 @@
 import React from 'react';
 import classNames from 'classnames';
+import { AppIcon } from '@/components/shared/app-icon';
 import { Localize } from '@deriv-com/translations';
 
 type TRunMeterProps = {
@@ -27,7 +28,7 @@ const RunMeter = ({ runs, score, variant }: TRunMeterProps) => {
                   ? 'STRONG'
                   : runs === 6
                     ? 'VERY STRONG'
-                    : 'MAX POWER 🔥';
+                    : 'MAX POWER';
     const barVariant = score >= 80 ? variant : score >= 55 ? 'warning' : 'muted';
 
     return (
@@ -56,6 +57,13 @@ const RunMeter = ({ runs, score, variant }: TRunMeterProps) => {
                 <span className='signal-engine-run-meter__label'>
                     {runs} <Localize i18n_default_text='Run' />
                     {runs !== 1 ? 's' : ''} — {label}
+                    {runs > 6 && (
+                        <AppIcon
+                            name='flame'
+                            className='signal-engine-run-meter__flame'
+                            color='var(--status-warning)'
+                        />
+                    )}
                 </span>
                 <span className='signal-engine-run-meter__score'>
                     <Localize i18n_default_text='Score' />: {score}/100

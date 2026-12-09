@@ -1,6 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import DigitStrip from '@/pages/signal-engine/components/digit-strip';
 import RunMeter from '@/pages/signal-engine/components/run-meter';
@@ -87,8 +88,9 @@ const OverUnderPanel = observer(() => {
                 })}
             >
                 <div className='digit-psychology-ou-group__header'>
+                    <AppIcon name='arrow-up-circle' className='icon-text__icon' />
                     <Localize
-                        i18n_default_text='🔼 OVER {{barrier}} GROUP (digits > {{barrier}})'
+                        i18n_default_text='OVER {{barrier}} GROUP (digits > {{barrier}})'
                         values={{ barrier: active_barrier }}
                     />
                 </div>
@@ -116,7 +118,11 @@ const OverUnderPanel = observer(() => {
                     >
                         {canEnter ? (
                             <div className='digit-psychology-signal-box__title'>
-                                {'✅ '}
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
                                 <Localize
                                     i18n_default_text='ENTER OVER {{barrier}}'
                                     values={{ barrier: active_barrier }}
@@ -124,7 +130,7 @@ const OverUnderPanel = observer(() => {
                             </div>
                         ) : (
                             <div className='digit-psychology-signal-box__desc'>
-                                {'⏳ '}
+                                <AppIcon name='hourglass' className='icon-text__icon' />
                                 <Localize i18n_default_text='Watching for OVER entry' />
                             </div>
                         )}
@@ -138,8 +144,9 @@ const OverUnderPanel = observer(() => {
                 })}
             >
                 <div className='digit-psychology-ou-group__header'>
+                    <AppIcon name='arrow-down-circle' className='icon-text__icon' />
                     <Localize
-                        i18n_default_text='🔽 UNDER {{barrier}} GROUP (digits ≤ {{barrier}})'
+                        i18n_default_text='UNDER {{barrier}} GROUP (digits ≤ {{barrier}})'
                         values={{ barrier: active_barrier }}
                     />
                 </div>
@@ -171,7 +178,11 @@ const OverUnderPanel = observer(() => {
                     >
                         {canEnter ? (
                             <div className='digit-psychology-signal-box__title'>
-                                {'✅ '}
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
                                 <Localize
                                     i18n_default_text='ENTER UNDER {{barrier}}'
                                     values={{ barrier: active_barrier }}
@@ -179,7 +190,7 @@ const OverUnderPanel = observer(() => {
                             </div>
                         ) : (
                             <div className='digit-psychology-signal-box__desc'>
-                                {'⏳ '}
+                                <AppIcon name='hourglass' className='icon-text__icon' />
                                 <Localize i18n_default_text='Watching for UNDER entry' />
                             </div>
                         )}

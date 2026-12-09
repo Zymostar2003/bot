@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppIcon } from '@/components/shared/app-icon';
 import SelectNative from '@/components/shared_ui/select-native';
 import { api_base } from '@/external/bot-skeleton';
 import { DerivStream, fetchHistoryBatch } from '@/utils/deriv-websocket';
@@ -441,7 +442,8 @@ const Agent = () => {
         <div className='agent'>
             <div className='agent__header'>
                 <span className='agent__title'>
-                    <Localize i18n_default_text='🤖 Agent — Live Digit Flow' />
+                    <AppIcon name='bot' className='icon-text__icon' />
+                    <Localize i18n_default_text='Agent — Live Digit Flow' />
                 </span>
                 <SelectNative
                     className='agent__select'

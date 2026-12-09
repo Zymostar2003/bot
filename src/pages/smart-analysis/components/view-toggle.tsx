@@ -1,6 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 
@@ -21,7 +22,7 @@ const ViewToggle = observer(() => {
                 })}
                 onClick={() => setActiveView('digits')}
             >
-                {'📊 '}
+                <AppIcon name='bar-chart' className='icon-text__icon' />
                 <Localize i18n_default_text='Digit Stats' />
             </button>
             <button
@@ -33,7 +34,7 @@ const ViewToggle = observer(() => {
                 })}
                 onClick={() => setActiveView('worm')}
             >
-                {'📈 '}
+                <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
                 <Localize i18n_default_text='Last 50' />
             </button>
         </div>
