@@ -1,10 +1,10 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import Dialog from '@/components/shared_ui/dialog';
 import { useStore } from '@/hooks/useStore';
 import { Localize, localize } from '@deriv-com/translations';
-import useSyntheticSymbols from '../analysis-tool/use-synthetic-symbols';
 import {
     buildProposalParams,
     clamp,
@@ -14,10 +14,13 @@ import {
     STAKE_LIMITS,
     TContractType,
     TDurationUnit,
+    TRADE_TYPE_ORDER,
     TRADE_TYPES,
     TTradeType,
 } from './contract-config';
 import { manual_trader_store as store } from './manual-trader-store';
+import { getExpiryKind, getTradeTypeRules, useActiveSymbols, useContractsFor } from './market-data';
+import MarketPicker from './market-picker';
 import TradingLogin from './trading-login';
 import useProposal from './use-proposal';
 import './manual-trader.scss';
@@ -143,19 +146,25 @@ const OpenTrade = observer(() => {
 
 const ManualTrader = observer(() => {
     const { client } = useStore();
-    const symbols = useSyntheticSymbols();
+    const symbols = useActiveSymbols();
     const [trade_type, setTradeType] = React.useState<TTradeType>('rise_fall');
     const [symbol, setSymbol] = React.useState(DEFAULT_SYMBOL);
     const [stake_input, setStakeInput] = React.useState(String(STAKE_LIMITS.DEFAULT));
     const [duration, setDuration] = React.useState(5);
     const [duration_unit, setDurationUnit] = React.useState<TDurationUnit>('t');
     const [barrier, setBarrier] = React.useState(5);
+    const [price_barrier, setPriceBarrier] = React.useState('');
     const [is_confirm_open, setConfirmOpen] = React.useState(false);
 
     const config = TRADE_TYPES[trade_type];
+    const contracts = useContractsFor(symbol);
+    const rules = getTradeTypeRules(contracts.entries, trade_type);
+    const units = rules?.units ?? (['t'] as TDurationUnit[]);
     const stake = Number(stake_input);
     const stake_ok = isStakeValid(stake);
-    const limits = DURATION_LIMITS[duration_unit];
+    const limits = rules?.limits[duration_unit] ?? DURATION_LIMITS[duration_unit];
+    const expiry_kind = getExpiryKind(duration_unit);
+    const suggested_barrier = rules?.barriers[expiry_kind] ?? '';
     const currency = store.account?.currency || (client.is_logged_in && client.currency) || 'USD';
 
     // Even/Odd buttons on the Analysis Tool hand over a symbol and trade type; never a purchase.
@@ -167,20 +176,36 @@ const ManualTrader = observer(() => {
         }
     }, [store.prefill]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Like DTrader: only trade types the market offers, and only durations it allows.
     React.useEffect(() => {
-        if (!config.units.includes(duration_unit)) setDurationUnit(config.units[0]);
-    }, [config, duration_unit]);
+        if (!contracts.is_loading && contracts.available.length && !contracts.available.includes(trade_type))
+            setTradeType(contracts.available[0]);
+    }, [contracts.is_loading, contracts.available.join(), trade_type]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    React.useEffect(() => {
+        if (!units.includes(duration_unit)) setDurationUnit(units[0]);
+    }, [units.join(), duration_unit]); // eslint-disable-line react-hooks/exhaustive-deps
 
     React.useEffect(() => {
         setDuration(value => clamp(value, limits.min, limits.max));
-    }, [limits]);
+    }, [limits.min, limits.max]);
+
+    // A new market, trade type or expiry starts from the barrier contracts_for suggests.
+    React.useEffect(() => {
+        setPriceBarrier(suggested_barrier);
+    }, [symbol, trade_type, expiry_kind, suggested_barrier]);
 
     React.useEffect(() => {
-        if (symbols.length && !symbols.some(item => item.symbol === symbol)) setSymbol(symbols[0].symbol);
+        const current = symbols.find(item => item.symbol === symbol);
+        if (symbols.length && (!current || !current.is_open)) {
+            const first_open = symbols.find(item => item.is_open);
+            if (first_open && first_open.symbol !== symbol) setSymbol(first_open.symbol);
+        }
     }, [symbols, symbol]);
 
     const buildParams = (contract_type: TContractType) => {
-        if (!stake_ok || !config.units.includes(duration_unit)) return null;
+        if (!stake_ok || !rules || !units.includes(duration_unit)) return null;
+        if (config.barrier === 'price' && !price_barrier.trim()) return null;
         const range = getBarrierRange(contract_type);
         return buildProposalParams({
             stake,
@@ -189,7 +214,12 @@ const ManualTrader = observer(() => {
             duration: clamp(duration, limits.min, limits.max),
             duration_unit,
             symbol,
-            barrier: clamp(barrier, range.min, range.max),
+            barrier:
+                config.barrier === 'digit'
+                    ? clamp(barrier, range.min, range.max)
+                    : config.barrier === 'price'
+                      ? price_barrier.trim()
+                      : '',
         });
     };
 
@@ -201,6 +231,10 @@ const ManualTrader = observer(() => {
     else if (store.status === 'buying') disabled_reason = localize('A trade is being placed…');
     else if (store.is_busy) disabled_reason = localize('Close your open trade first. One trade at a time.');
     else if (!stake_ok) disabled_reason = localize('Enter a valid stake.');
+    else if (contracts.error) disabled_reason = contracts.error;
+    else if (!contracts.is_loading && !rules)
+        disabled_reason = localize('{{type}} is not offered on this market.', { type: config.label });
+    else if (config.barrier === 'price' && !price_barrier.trim()) disabled_reason = localize('Enter a barrier.');
 
     const onAccountTypeChange = (type: 'demo' | 'real') => {
         if (type === 'real' && store.needs_real_confirmation) {
@@ -239,34 +273,42 @@ const ManualTrader = observer(() => {
                         )}
                     </div>
 
-                    <div className='manual-trader__segmented' role='tablist' aria-label={localize('Trade type')}>
-                        {(Object.keys(TRADE_TYPES) as TTradeType[]).map(type => (
+                    <div className='manual-trader__types' role='tablist' aria-label={localize('Trade type')}>
+                        {TRADE_TYPE_ORDER.filter(
+                            type =>
+                                contracts.is_loading ||
+                                !contracts.available.length ||
+                                contracts.available.includes(type)
+                        ).map(type => (
                             <button
                                 key={type}
                                 type='button'
                                 role='tab'
                                 aria-selected={trade_type === type}
-                                className={classNames({ 'is-active': trade_type === type })}
+                                className={classNames('manual-trader__type', {
+                                    'manual-trader__type--active': trade_type === type,
+                                })}
+                                disabled={contracts.is_loading}
                                 onClick={() => setTradeType(type)}
                             >
-                                {TRADE_TYPES[type].label}
+                                <AppIcon name={TRADE_TYPES[type].icon} size={16} />
+                                <span>{TRADE_TYPES[type].label}</span>
                             </button>
                         ))}
                     </div>
 
                     <div className='manual-trader__fields'>
-                        <label className='manual-trader__field'>
+                        <div className='manual-trader__field'>
                             <span>
                                 <Localize i18n_default_text='Market' />
                             </span>
-                            <select value={symbol} onChange={e => setSymbol(e.target.value)} disabled={!symbols.length}>
-                                {(symbols.length ? symbols : [{ symbol, display_name: symbol }]).map(item => (
-                                    <option key={item.symbol} value={item.symbol}>
-                                        {item.display_name}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
+                            <MarketPicker
+                                symbols={symbols}
+                                value={symbol}
+                                onChange={setSymbol}
+                                disabled={store.is_busy}
+                            />
+                        </div>
 
                         <label className='manual-trader__field'>
                             <span>
@@ -285,9 +327,9 @@ const ManualTrader = observer(() => {
                                 <select
                                     value={duration_unit}
                                     onChange={e => setDurationUnit(e.target.value as TDurationUnit)}
-                                    disabled={config.units.length < 2}
+                                    disabled={units.length < 2}
                                 >
-                                    {config.units.map(unit => (
+                                    {units.map(unit => (
                                         <option key={unit} value={unit}>
                                             {DURATION_LIMITS[unit].label}
                                         </option>
@@ -296,7 +338,22 @@ const ManualTrader = observer(() => {
                             </span>
                         </label>
 
-                        {config.has_barrier && (
+                        {config.barrier === 'price' && (
+                            <label className='manual-trader__field'>
+                                <span>
+                                    <Localize i18n_default_text='Barrier' />
+                                </span>
+                                <input
+                                    type='text'
+                                    inputMode='decimal'
+                                    value={price_barrier}
+                                    placeholder={suggested_barrier}
+                                    onChange={e => setPriceBarrier(e.target.value)}
+                                />
+                            </label>
+                        )}
+
+                        {config.barrier === 'digit' && (
                             <label className='manual-trader__field'>
                                 <span>
                                     <Localize i18n_default_text='Last digit prediction' />
@@ -342,7 +399,8 @@ const ManualTrader = observer(() => {
                 <div className='manual-trader__quotes'>
                     {config.contracts.map((contract_type, index) => {
                         const range = getBarrierRange(contract_type);
-                        const barrier_invalid = config.has_barrier && (barrier < range.min || barrier > range.max);
+                        const barrier_invalid =
+                            config.barrier === 'digit' && (barrier < range.min || barrier > range.max);
                         return (
                             <QuoteCard
                                 key={`${trade_type}-${contract_type}`}
