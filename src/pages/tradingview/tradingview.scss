@@ -23,8 +23,15 @@
         @include dbot-centered-content;
     }
 
+    // On phones the run panel (expand handle + Run bar) is pinned over the bottom of the page.
+    // An iframe can't take padding the way the scrolling tabs do, so the panel stops above it:
+    // the visible viewport (dvh, which excludes the browser's address bar) minus the header and
+    // tab bar above (~9.7rem) and the run panel below (~10.4rem). vh is the fallback for
+    // browsers without dvh.
     @include mobile-or-tablet-screen {
-        height: calc(100vh - 11rem);
+        height: calc(100vh - 20.4rem);
+        // stylelint-disable-next-line unit-allowed-list -- dvh tracks the visible area as the address bar shows/hides
+        height: calc(100dvh - 20.4rem);
     }
 
     // charts.deriv.com draws its own "deriv" logo bar above the chart toolbar. It's a
