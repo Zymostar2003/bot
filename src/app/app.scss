@@ -1,11 +1,13 @@
 .bot {
-    --bot-content-height: calc(100vh - 140px);
+    // --main-tabs-extra-height: how much taller the desktop tab header (wrapped tab bar + Run
+    // strip) is than a single row; set by main.tsx, unset (0) on mobile/tablet.
+    --bot-content-height: calc(100vh - 140px - var(--main-tabs-extra-height, 0px));
     --bot-content-width: calc(100vw - 366px);
-    --drawer-content-height: calc(100vh - 394px);
-    --drawer-content-height-no-stat: calc(100vh - 233px);
-    --drawer-scroll-height: calc(100vh - 365px);
+    --drawer-content-height: calc(100vh - 394px - var(--main-tabs-extra-height, 0px));
+    --drawer-content-height-no-stat: calc(100vh - 233px - var(--main-tabs-extra-height, 0px));
+    --drawer-scroll-height: calc(100vh - 365px - var(--main-tabs-extra-height, 0px));
     --drawer-content-height-mobile: calc(100% - 233px);
-    --tab-content-height: calc(100vh - 16.6rem);
+    --tab-content-height: calc(100vh - 16.6rem - var(--main-tabs-extra-height, 0px));
     --tab-content-height-mobile: calc(100vh - 12.6rem);
     --zindex-drawer: 5;
     --zindex-modal: 6;

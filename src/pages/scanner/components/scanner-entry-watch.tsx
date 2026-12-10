@@ -1,5 +1,6 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
+import { AppIcon, TAppIconName } from '@/components/shared/app-icon';
 import { isConfirmTick, isPullbackTick } from '@/utils/scanner/entry-point';
 import { Localize } from '@deriv-com/translations';
 import DigitStrip from '../../signal-engine/components/digit-strip';
@@ -11,11 +12,11 @@ import { useScannerStore } from '../use-scanner-store';
 // scanner.scss below, same per-page-bundle rationale as scanner-live-digits.tsx's own
 // duplicated heat-grid styling) to show the last 12 live ticks, colored by what phase of the
 // pullback/confirm state machine each one represents.
-const PHASE_LABEL: Record<string, string> = {
-    waiting: '⏳ Waiting for pullback…',
-    pullback: '↩️ Pullback in progress…',
-    digit_hunt: '🎯 Hunting entry digit…',
-    found: '⚡ Entry found!',
+const PHASE_LABEL: Record<string, { icon: TAppIconName; text: string; color?: string }> = {
+    waiting: { icon: 'hourglass', text: 'Waiting for pullback…' },
+    pullback: { icon: 'undo', text: 'Pullback in progress…' },
+    digit_hunt: { icon: 'target', text: 'Hunting entry digit…' },
+    found: { icon: 'bolt', text: 'Entry found!', color: 'var(--status-warning)' },
 };
 
 const ScannerEntryWatch = observer(() => {
@@ -24,13 +25,15 @@ const ScannerEntryWatch = observer(() => {
 
     if (!entry_watch) return null;
     const { result, phase, pullbacks, entry_digit, recent_ticks } = entry_watch;
+    const phase_label = PHASE_LABEL[phase] ?? PHASE_LABEL.waiting;
 
     return (
         <div className='scanner-entry-watch'>
             <div className='scanner-entry-watch__header'>
                 <span className='scanner-entry-watch__title'>
+                    <AppIcon name='target' className='icon-text__icon' />
                     <Localize
-                        i18n_default_text='🎯 Finding entry — {{asset}} {{ct}}'
+                        i18n_default_text='Finding entry — {{asset}} {{ct}}'
                         values={{ asset: result.assetLabel, ct: result.ctLabel }}
                     />
                 </span>
@@ -38,7 +41,10 @@ const ScannerEntryWatch = observer(() => {
                     <Localize i18n_default_text='Cancel' />
                 </button>
             </div>
-            <div className='scanner-entry-watch__phase'>{PHASE_LABEL[phase] ?? PHASE_LABEL.waiting}</div>
+            <div className='scanner-entry-watch__phase'>
+                <AppIcon name={phase_label.icon} className='icon-text__icon' color={phase_label.color} />
+                {phase_label.text}
+            </div>
             <div className='scanner-entry-watch__desc'>{entry_watch_description}</div>
             {phase === 'pullback' && (
                 <div className='scanner-entry-watch__progress'>

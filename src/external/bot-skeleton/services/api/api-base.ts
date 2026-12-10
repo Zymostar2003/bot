@@ -176,6 +176,8 @@ class APIBase {
                     }
                 } else {
                     console.error('Authorization error:', error);
+                    // The public endpoint can't authorize (UnknownMethod); still load market data for the session.
+                    if (!this.has_active_symbols) this.active_symbols_promise = this.getActiveSymbols();
                 }
                 setIsAuthorizing(false);
                 return error;
@@ -207,6 +209,7 @@ class APIBase {
             this.is_authorized = false;
             clearAuthData();
             setIsAuthorized(false);
+            if (!this.has_active_symbols) this.active_symbols_promise = this.getActiveSymbols();
             globalObserver.emit('Error', e);
         } finally {
             setIsAuthorizing(false);

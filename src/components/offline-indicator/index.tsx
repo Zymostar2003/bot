@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useOnlineStatus } from '@/hooks/useOfflineDetection';
 import { localize } from '@deriv-com/translations';
 import './OfflineIndicator.scss';
@@ -28,7 +29,9 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
     return (
         <div className={indicatorClass}>
             <div className='offline-indicator__content'>
-                <div className='offline-indicator__icon'>{isOnline ? '🟢' : '🔴'}</div>
+                <div className='offline-indicator__icon'>
+                    <AppIcon name='dot' color={isOnline ? 'var(--status-success)' : 'var(--status-danger)'} />
+                </div>
                 <span className='offline-indicator__text'>
                     {isOnline ? localize('Online') : localize('Offline - Limited functionality available')}
                 </span>

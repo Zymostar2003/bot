@@ -28,23 +28,24 @@ describe('MenuContent Component', () => {
         });
     });
 
-    it('renders PlatformSwitcher and MenuItem components correctly', () => {
+    it('renders PlatformSwitcher and only the Dark theme item', () => {
         render(<MenuContent />, { wrapper });
         expect(screen.getByText(/Mock Platform Switcher/)).toBeInTheDocument();
-        expect(screen.getByText(/Trader's Hub/)).toBeInTheDocument();
-        expect(screen.getByText(/Deriv.com/)).toBeInTheDocument();
+        expect(screen.getByText(/Dark theme/)).toBeInTheDocument();
+        expect(screen.queryByText(/Trader's Hub/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Deriv.com/)).not.toBeInTheDocument();
     });
 
     it('adjusts text size for mobile devices', () => {
         render(<MenuContent />, { wrapper });
-        const text = screen.getByText(/Trader's Hub/);
+        const text = screen.getByText(/Dark theme/);
         expect(text).toHaveClass('derivs-text__size--md');
     });
 
     it('adjusts text size for desktop devices', () => {
         (useDevice as jest.Mock).mockReturnValue({ isDesktop: true });
         render(<MenuContent />, { wrapper });
-        const text = screen.getByText(/Trader's Hub/);
+        const text = screen.getByText(/Dark theme/);
         expect(text).toHaveClass('derivs-text__size--sm');
     });
 });

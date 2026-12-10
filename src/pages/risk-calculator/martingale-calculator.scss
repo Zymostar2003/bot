@@ -1,0 +1,268 @@
+/**
+ * @define martingale-calculator
+ */
+.martingale-calculator {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+
+    &__card {
+        background: var(--general-main-1);
+        border: 1px solid var(--general-section-1);
+        border-radius: 0.8rem;
+        padding: 1.6rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.2rem;
+        overflow-x: auto;
+    }
+
+    &__title {
+        margin: 0;
+        font-size: 1.6rem;
+        font-weight: bold;
+        color: var(--text-prominent);
+    }
+
+    &__fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+        gap: 1.2rem;
+    }
+
+    &__field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        font-size: 1.2rem;
+        color: var(--text-less-prominent);
+    }
+
+    &__input {
+        display: flex;
+        align-items: center;
+        border: 1px solid var(--border-normal);
+        border-radius: 0.4rem;
+        background: var(--general-main-1);
+
+        &:has(input[aria-invalid='true']) {
+            border-color: var(--status-danger);
+        }
+
+        input {
+            flex: 1;
+            min-width: 0;
+            padding: 0.8rem;
+            border: 0;
+            background: transparent;
+            color: var(--text-prominent);
+            font-size: 1.4rem;
+        }
+    }
+
+    &__suffix {
+        padding-inline: 0.8rem;
+        color: var(--text-less-prominent);
+        font-size: 1.4rem;
+    }
+
+    &__error {
+        color: var(--text-loss-danger);
+    }
+
+    &__summary {
+        margin: 0;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.2rem;
+
+        @media (width <= 640px) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        div {
+            background: var(--general-main-1);
+            border: 1px solid var(--general-section-1);
+            border-radius: 0.8rem;
+            padding: 1.6rem;
+        }
+
+        dt {
+            font-size: 1.2rem;
+            color: var(--text-less-prominent);
+        }
+
+        dd {
+            margin: 0.4rem 0 0;
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--text-prominent);
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
+    &__summary &__profit {
+        color: var(--text-profit-success);
+    }
+
+    &__summary &__loss {
+        color: var(--text-loss-danger);
+    }
+
+    &__warning {
+        margin: 0;
+        padding: 1.2rem;
+        border-radius: 0.8rem;
+        border-left: 4px solid var(--status-warning);
+        background: var(--status-warning-transparent);
+        color: var(--text-prominent);
+        font-size: 1.4rem;
+
+        &--high {
+            border-left-color: var(--status-danger);
+        }
+    }
+
+    &__table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 1.4rem;
+        font-variant-numeric: tabular-nums;
+
+        th,
+        td {
+            padding: 0.8rem;
+            text-align: right;
+            border-bottom: 1px solid var(--general-section-1);
+        }
+
+        th:first-child,
+        td:first-child {
+            text-align: left;
+        }
+
+        th {
+            font-size: 1.2rem;
+            font-weight: normal;
+            color: var(--text-less-prominent);
+        }
+
+        td {
+            color: var(--text-prominent);
+        }
+    }
+
+    &__apply {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.2rem;
+    }
+
+    &__button {
+        padding: 1rem 1.6rem;
+        border: 0;
+        border-radius: 0.4rem;
+        background: var(--text-prominent);
+        color: var(--general-main-1);
+        font-size: 1.4rem;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    &__hint {
+        font-size: 1.2rem;
+        color: var(--text-less-prominent);
+    }
+
+    &__currency-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.2rem;
+    }
+
+    &__segmented {
+        display: inline-flex;
+        gap: 0.4rem;
+        padding: 0.4rem;
+        border-radius: 0.6rem;
+        background: var(--general-section-1);
+
+        button {
+            padding: 0.6rem 1.4rem;
+            border: 0;
+            border-radius: 0.4rem;
+            background: transparent;
+            color: var(--text-general);
+            font-size: 1.4rem;
+            cursor: pointer;
+
+            &.is-active {
+                background: var(--general-main-1);
+                color: var(--text-prominent);
+                font-weight: bold;
+            }
+        }
+    }
+
+    &__rate {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        font-size: 1.4rem;
+        color: var(--text-general);
+
+        input {
+            width: 10rem;
+            padding: 0.6rem 0.8rem;
+            border: 1px solid var(--border-normal);
+            border-radius: 0.4rem;
+            background: var(--general-main-1);
+            color: var(--text-prominent);
+            font-size: 1.4rem;
+
+            &[aria-invalid='true'] {
+                border-color: var(--status-danger);
+            }
+        }
+    }
+
+    &__alt {
+        display: block;
+        font-size: 1.2rem;
+        font-weight: normal;
+        color: var(--text-less-prominent);
+    }
+
+    &__button:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+
+    &__auto {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.2rem;
+    }
+
+    &__input--small {
+        width: 10rem;
+    }
+
+    &__input input[readonly] {
+        color: var(--text-less-prominent);
+        cursor: default;
+    }
+
+    &__link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--text-info-blue);
+        font-size: 1.4rem;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+}

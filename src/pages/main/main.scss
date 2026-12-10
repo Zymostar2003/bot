@@ -13,25 +13,6 @@
     font-size: 1.6rem;
 }
 
-.tabs-shadow {
-    position: absolute;
-    top: 8px;
-    height: 40px;
-    width: 64px;
-    z-index: 1;
-    pointer-events: none;
-
-    &--left {
-        left: 0;
-        background: linear-gradient(-88.07deg, transparent 1.63%, #059669 50.02%);
-    }
-
-    &--right {
-        right: 0;
-        background: linear-gradient(88.07deg, transparent 1.63%, #059669 50.02%);
-    }
-}
-
 .main {
     display: flex;
     overflow: hidden;
@@ -86,13 +67,14 @@
             grid-template-columns: minmax(0, 1fr);
 
             // Per-tab icon identity colors — distinct, non-semantic accents so each
-            // dashboard tab is recognizable at a glance instead of uniform grey.
-            --tab-icon-dashboard: #4c82fb;
-            --tab-icon-bot-builder: #8c6dff;
+            // dashboard tab is recognizable at a glance instead of uniform grey. The blue ones
+            // are light tints so they stay visible on the blue tab bar.
+            --tab-icon-dashboard: #7dd3fc;
+            --tab-icon-bot-builder: #c4b5fd;
             --tab-icon-deltaprime-bots: #d4a017;
             --tab-icon-charts: #26c6c6;
             --tab-icon-tutorials: #ffa23a;
-            --tab-icon-tradingview: #3b5bfe;
+            --tab-icon-tradingview: #c7d2fe;
             --tab-icon-signal-engine: #22c55e;
             --tab-icon-smart-analysis: #c450e0;
             --tab-icon-scanner: #ffc53d;
@@ -101,7 +83,10 @@
             --tab-icon-tools: #8a97a8;
             --tab-icon-agent: #3ddc84;
             --tab-icon-copy-trading: #a3e635;
-            --tab-icon-dtrader: #14b8a6;
+            --tab-icon-analysis-tool: #a5f3fc;
+            --tab-icon-manual-trader: #00a86b;
+            --tab-icon-dtrader: #fdba74;
+            --tab-icon-risk-calculator: #f5a524;
 
             // LegacyGuide1pxIcon (Tutorials) is colored via .icon-general-fill-g-path's
             // `g path { fill: var(--text-general) }` rule rather than its own fill prop —
@@ -111,57 +96,38 @@
             }
 
             &__active-line {
-                background-color: #6ee7b7;
+                background-color: #93c5fd;
                 transition: none;
+
+                // On desktop the tabs wrap onto two rows, but this line is positioned for a
+                // single row and would land under the wrong row. The active tab keeps its dark
+                // background (&__active) as the marker.
+                @include desktop-screen {
+                    display: none;
+                }
             }
 
             &__active {
-                background: #065f46;
+                background: #1e3a8a;
                 color: #fff;
             }
 
             &__list {
-                // A trading-terminal nav bar stays a fixed dark, professional green regardless of
+                // A trading-terminal nav bar stays a fixed professional blue regardless of
                 // the app's own light/dark theme toggle — so the active-tab highlight and all tab
                 // label text below are pinned to this same palette instead of following
                 // --general-main-1/--text-prominent.
-                background: linear-gradient(180deg, #059669 0%, #047857 100%);
-                border-bottom: 1px solid #10b981;
+                background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+                border-bottom: 1px solid #3b82f6;
                 justify-content: start;
                 box-sizing: border-box;
 
-                // .main__run-strategy-wrapper (the Run/Stop button + its contract-stage
-                // animation text — "Bot is not running" is a full sentence, wider than a
-                // simple icon — pinned top-right, position: absolute, z-index: 2) on desktop/
-                // full screen. max-width caps the row itself to roughly its first 7 tabs'
-                // worth of width (108rem is an estimate of their combined natural width) — but
-                // a flat 108rem alone can still land the row's own right edge under the button
-                // on narrower desktop widths, since 108rem doesn't know how much room is
-                // actually available before the button starts. min() takes whichever is
-                // smaller: 108rem, or the container's own width minus an 18rem clearance for
-                // the button — so the row's right edge always stops short of it, on any
-                // desktop width, and overflow-x: auto makes tabs past that point (including
-                // the last one) reachable by scrolling within whatever room is actually left.
                 @include desktop-screen {
-                    // The bar is capped to stop short of the right edge so it never runs under
-                    // .main__run-strategy-wrapper (the top-right "Bot is not running" button) —
-                    // that keeps the button clear and on top instead of the scrolling tab strip
-                    // repainting over it. The button ("Bot is not running" — a full sentence) is
-                    // wide, so reserve 34rem (18rem left the last tabs tucked under it; 26rem
-                    // still left ~2cm of the bar's edge overlapping the button).
-                    max-width: min(108rem, calc(100% - 34rem));
-
-                    // Trailing scroll overrun so the last tabs (Agent, Copy Trading) can still be
-                    // scrolled fully into view within the capped bar rather than staying off-edge.
-                    padding-inline-end: 24rem;
-                    overflow-x: auto;
-                    overflow-y: hidden;
-                    scrollbar-width: none;
-                    -ms-overflow-style: none;
-
-                    &::-webkit-scrollbar {
-                        display: none;
-                    }
+                    // The blue bar spans the full page width and every tab stays visible: tabs
+                    // wrap onto more rows instead of hiding behind a horizontal scroll. The
+                    // Run controls live in their own strip below the bar (.main__run-bar), so
+                    // the bar no longer reserves room for them.
+                    flex-wrap: wrap;
                 }
 
                 @include mobile-or-tablet-screen {
@@ -181,7 +147,9 @@
                             @include mobile-or-tablet-screen {
                                 width: 100%;
                                 overflow-x: auto;
-                                padding: 0.8rem 1.6rem 0;
+
+                                // No inset: the blue bar runs edge to edge on phones.
+                                padding: 0;
                             }
                         }
                     }
@@ -273,9 +241,86 @@
         }
     }
 
+    // Desktop strip directly below the blue tab bar (rendered through Tabs' list_footer)
+    // holding the Run/Stop button and the bot's status, right-aligned.
+    &__run-bar {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        padding: 0.8rem 1.6rem;
+        background: var(--general-section-1);
+        border-bottom: 1px solid var(--general-section-3, var(--border-normal));
+        border-end-start-radius: 1rem;
+        border-end-end-radius: 1rem;
+
+        .toolbar__section {
+            display: flex;
+        }
+
+        .animation {
+            &__wrapper {
+                height: 4.4rem;
+                border-radius: 1rem;
+                overflow: hidden;
+                box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+            }
+
+            &__button#db-animation {
+                &__run-button,
+                &__stop-button {
+                    min-width: 11rem;
+                    padding: 0 2rem;
+                    border-radius: 0 !important;
+                    font-size: 1.4rem;
+                    font-weight: 700;
+                    letter-spacing: 0.02em;
+                }
+
+                &__run-button {
+                    background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+
+                    &:hover:not(:disabled) {
+                        background: linear-gradient(180deg, #059669 0%, #047857 100%) !important;
+                    }
+                }
+
+                &__stop-button {
+                    background-color: var(--button-primary-default);
+                }
+            }
+
+            &__container {
+                min-width: 22rem;
+                padding: 0.6rem 1.6rem;
+                border: none;
+                border-radius: 0;
+                background-color: var(--general-main-1);
+            }
+
+            &__text {
+                margin-bottom: 0.4rem;
+            }
+        }
+
+        .run__button_wrapper {
+            display: flex;
+            align-items: center;
+            height: 100%;
+            background-color: var(--general-main-1);
+            padding-inline-start: 0.8rem;
+
+            > div {
+                height: 100%;
+            }
+        }
+    }
+
+    // Now holds only the run panel drawer (Summary / Transactions / Journal); the Run button
+    // moved to .main__run-bar. Start it where the tab content starts, below the tab bar and
+    // the Run strip, the same offset .bot-builder uses.
     &__run-strategy-wrapper {
         inset-inline-end: 1.6rem;
-        top: 1.6rem;
+        top: calc(6.6rem + var(--main-tabs-extra-height, 0px));
         z-index: 2;
 
         @include desktop-screen {
@@ -468,9 +513,86 @@
         }
     }
 
+    // Desktop strip directly below the blue tab bar (rendered through Tabs' list_footer)
+    // holding the Run/Stop button and the bot's status, right-aligned.
+    &__run-bar {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        padding: 0.8rem 1.6rem;
+        background: var(--general-section-1);
+        border-bottom: 1px solid var(--general-section-3, var(--border-normal));
+        border-end-start-radius: 1rem;
+        border-end-end-radius: 1rem;
+
+        .toolbar__section {
+            display: flex;
+        }
+
+        .animation {
+            &__wrapper {
+                height: 4.4rem;
+                border-radius: 1rem;
+                overflow: hidden;
+                box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+            }
+
+            &__button#db-animation {
+                &__run-button,
+                &__stop-button {
+                    min-width: 11rem;
+                    padding: 0 2rem;
+                    border-radius: 0 !important;
+                    font-size: 1.4rem;
+                    font-weight: 700;
+                    letter-spacing: 0.02em;
+                }
+
+                &__run-button {
+                    background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+
+                    &:hover:not(:disabled) {
+                        background: linear-gradient(180deg, #059669 0%, #047857 100%) !important;
+                    }
+                }
+
+                &__stop-button {
+                    background-color: var(--button-primary-default);
+                }
+            }
+
+            &__container {
+                min-width: 22rem;
+                padding: 0.6rem 1.6rem;
+                border: none;
+                border-radius: 0;
+                background-color: var(--general-main-1);
+            }
+
+            &__text {
+                margin-bottom: 0.4rem;
+            }
+        }
+
+        .run__button_wrapper {
+            display: flex;
+            align-items: center;
+            height: 100%;
+            background-color: var(--general-main-1);
+            padding-inline-start: 0.8rem;
+
+            > div {
+                height: 100%;
+            }
+        }
+    }
+
+    // Now holds only the run panel drawer (Summary / Transactions / Journal); the Run button
+    // moved to .main__run-bar. Start it where the tab content starts, below the tab bar and
+    // the Run strip, the same offset .bot-builder uses.
     &__run-strategy-wrapper {
         inset-inline-end: 1.6rem;
-        top: 1.6rem;
+        top: calc(6.6rem + var(--main-tabs-extra-height, 0px));
         z-index: 2;
 
         @include desktop-screen {
@@ -502,7 +624,7 @@
 
 .bot-builder {
     position: absolute;
-    top: 6.6rem;
+    top: calc(6.6rem + var(--main-tabs-extra-height, 0px));
     inset-inline-start: 1.6rem;
     z-index: -1;
     background: var(--general-main-1);

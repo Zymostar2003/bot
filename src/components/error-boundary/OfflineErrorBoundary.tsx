@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useOfflineDetection } from '@/hooks/useOfflineDetection';
 import { localize } from '@deriv-com/translations';
 
@@ -103,7 +104,9 @@ const DefaultOfflineErrorFallback: React.FC<{ error?: Error; resetError?: () => 
             }}
         >
             <div style={{ maxWidth: '500px' }}>
-                <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>{isOnline ? '⚠️' : '📱'}</div>
+                <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>
+                    <AppIcon name={isOnline ? 'warning' : 'phone'} size={56} />
+                </div>
 
                 <h1
                     style={{

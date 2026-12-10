@@ -1,5 +1,6 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import DigitStrip from '@/pages/signal-engine/components/digit-strip';
 import DualBar from '@/pages/signal-engine/components/dual-bar';
@@ -39,7 +40,7 @@ const ReportPanel = observer(() => {
         <div className='tools-report-panel'>
             <div className='tools-card tools-card--green'>
                 <div className='tools-card__title'>
-                    {'📋 '}
+                    <AppIcon name='clipboard' className='icon-text__icon' />
                     <Localize i18n_default_text='Market Snapshot — All Strategies' />
                 </div>
                 <div className='tools-snapshot-grid'>
@@ -76,7 +77,7 @@ const ReportPanel = observer(() => {
 
             <div className='tools-card'>
                 <div className='tools-card__title'>
-                    {'📊 '}
+                    <AppIcon name='bar-chart' className='icon-text__icon' />
                     <Localize i18n_default_text='Live Price Direction' />
                 </div>
                 <PriceBars ticks={full_history} />
@@ -92,7 +93,7 @@ const ReportPanel = observer(() => {
 
             <div className='tools-card'>
                 <div className='tools-card__title'>
-                    {'⚡ '}
+                    <AppIcon name='bolt' className='icon-text__icon' color='var(--status-warning)' />
                     <Localize i18n_default_text="What's Active Right Now" />
                 </div>
                 <div className='tools-stat-row'>
@@ -133,7 +134,7 @@ const ReportPanel = observer(() => {
                             values={{
                                 digit: report.cur,
                                 pct: report.curPct.toFixed(2),
-                                state: report.curStable ? 'FROZEN 🔒' : 'moving',
+                                state: report.curStable ? 'FROZEN' : 'moving',
                             }}
                         />
                     </span>
@@ -178,7 +179,7 @@ const ReportPanel = observer(() => {
 
             <div className='tools-card tools-card--orange'>
                 <div className='tools-card__title'>
-                    {'🎯 '}
+                    <AppIcon name='target' className='icon-text__icon' />
                     <Localize i18n_default_text='Best Trade Setup Right Now' />
                 </div>
                 <div className='tools-warning-row'>
@@ -194,7 +195,7 @@ const ReportPanel = observer(() => {
 
             <div className='tools-card tools-card--teal'>
                 <div className='tools-card__title'>
-                    {'💰 '}
+                    <AppIcon name='coins' className='icon-text__icon' />
                     <Localize i18n_default_text='Safe Risk Per Trade' />
                 </div>
                 <SimpleBar value={report.kelly} color='var(--status-info)' label='recommended risk size' />
@@ -213,7 +214,7 @@ const ReportPanel = observer(() => {
 
             <div className='tools-card tools-card--red'>
                 <div className='tools-card__title'>
-                    {'⛔ '}
+                    <AppIcon name='ban' className='icon-text__icon' color='var(--status-danger)' />
                     <Localize i18n_default_text='Avoid Right Now' />
                 </div>
                 <div className='tools-card__desc'>{report.avoidText}</div>
@@ -221,7 +222,7 @@ const ReportPanel = observer(() => {
 
             <div className='tools-card tools-card--purple'>
                 <div className='tools-card__title'>
-                    {'📈 '}
+                    <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
                     <Localize i18n_default_text='Beginner Path (CEOskit Week-by-Week)' />
                 </div>
                 <div className='tools-warning-row'>

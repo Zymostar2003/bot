@@ -1,6 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import { buildRiskAnalysis } from '@/utils/tools/risk';
 import { Localize } from '@deriv-com/translations';
@@ -38,7 +39,7 @@ const RiskPanel = observer(() => {
         <div className='tools-risk-panel'>
             <div className={classNames('tools-card', `tools-card--${risk.level.toLowerCase()}`)}>
                 <div className='tools-card__title'>
-                    {'🛡️ '}
+                    <AppIcon name='shield' className='icon-text__icon' />
                     <Localize i18n_default_text='Current Risk Level' />
                 </div>
                 <div className='tools-risk-score-row'>
@@ -59,7 +60,10 @@ const RiskPanel = observer(() => {
                             {risk.safe ? (
                                 <Localize i18n_default_text='✓ OK to trade' />
                             ) : (
-                                <Localize i18n_default_text='⚠ Trade with extra care' />
+                                <>
+                                    <AppIcon name='warning' className='icon-text__icon' color='var(--status-warning)' />
+                                    <Localize i18n_default_text='Trade with extra care' />
+                                </>
                             )}
                         </span>
                     </div>
@@ -68,7 +72,7 @@ const RiskPanel = observer(() => {
 
             <div className='tools-card'>
                 <div className='tools-card__title'>
-                    {'📊 '}
+                    <AppIcon name='bar-chart' className='icon-text__icon' />
                     <Localize i18n_default_text='Live Price Movement' />
                 </div>
                 <PriceBars ticks={full_history} />
@@ -116,7 +120,7 @@ const RiskPanel = observer(() => {
 
             <div className='tools-card tools-card--orange'>
                 <div className='tools-card__title'>
-                    {'⚠ '}
+                    <AppIcon name='warning' className='icon-text__icon' color='var(--status-warning)' />
                     <Localize i18n_default_text='Risk Factors Right Now' />
                 </div>
                 {risk.warnings.map((w, idx) => (
@@ -132,7 +136,7 @@ const RiskPanel = observer(() => {
 
             <div className='tools-card tools-card--teal'>
                 <div className='tools-card__title'>
-                    {'💰 '}
+                    <AppIcon name='coins' className='icon-text__icon' />
                     <Localize i18n_default_text='How Much to Risk Per Trade' />
                 </div>
                 <div className='tools-card__desc'>
@@ -157,7 +161,7 @@ const RiskPanel = observer(() => {
 
             <div className='tools-card tools-card--red'>
                 <div className='tools-card__title'>
-                    {'📋 '}
+                    <AppIcon name='clipboard' className='icon-text__icon' />
                     <Localize i18n_default_text='CEOskit Safety Rules (Always Follow)' />
                 </div>
                 <div className='tools-warning-row'>

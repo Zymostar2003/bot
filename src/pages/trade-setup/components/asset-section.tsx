@@ -11,8 +11,8 @@ import TradeSetupSection from './trade-setup-section';
 // tp-market-select) — category options limited to volatility/jump, see
 // TRADE_SETUP_CATEGORIES's comment in trade-setup-store.ts for why.
 const CATEGORY_OPTIONS: { value: TSaCategory; text: string }[] = [
-    { value: 'volatility', text: '📈 Volatility' },
-    { value: 'jump', text: '🚀 Jump Indices' },
+    { value: 'volatility', text: 'Volatility' },
+    { value: 'jump', text: 'Jump Indices' },
 ].filter(o => TRADE_SETUP_CATEGORIES.includes(o.value));
 
 const AssetSection = observer(() => {

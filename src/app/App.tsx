@@ -16,6 +16,7 @@ import './app-root.scss';
 
 const Layout = lazy(() => import('../components/layout'));
 const AppRoot = lazy(() => import('./app-root'));
+const OAuthCallback = lazy(() => import('@/pages/oauth-callback'));
 
 const { TRANSLATIONS_CDN_URL, R2_PROJECT_NAME, CROWDIN_BRANCH_NAME } = process.env;
 const i18nInstance = initializeI18n({
@@ -55,6 +56,8 @@ const router = createBrowserRouter(
             <Route index element={<AppRoot />} />
             <Route path='endpoint' element={<Endpoint />} />
             <Route path='callback' element={<CallbackPage />} />
+            {/* New Deriv API login (OAuth 2.0 + PKCE); the legacy login above stays as is. */}
+            <Route path='oauth/callback' element={<OAuthCallback />} />
         </Route>
     )
 );

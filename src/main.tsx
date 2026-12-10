@@ -1,5 +1,6 @@
 import ReactDOM from 'react-dom/client';
 import { AuthWrapper } from './app/AuthWrapper';
+import DevToolsGuard from './components/devtools-guard';
 import { AnalyticsInitializer } from './utils/analytics';
 import { registerPWA } from './utils/pwa-utils';
 import './styles/index.scss';
@@ -17,4 +18,9 @@ registerPWA()
         console.error('PWA service worker registration failed:', error);
     });
 
-ReactDOM.createRoot(document.getElementById('root')!).render(<AuthWrapper />);
+ReactDOM.createRoot(document.getElementById('root')!).render(
+    <>
+        <AuthWrapper />
+        <DevToolsGuard />
+    </>
+);

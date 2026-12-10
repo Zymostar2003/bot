@@ -29,6 +29,25 @@
         }
     }
 
+    &__risk-disclaimer {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin-inline-end: auto;
+        padding: 0.4rem 0.8rem;
+        border: none;
+        border-radius: 0.4rem;
+        background: none;
+        color: var(--text-prominent);
+        font-size: 1.2rem;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--general-hover);
+        }
+    }
+
     &__vertical-line {
         width: 0.1rem;
         height: 1.6rem;
@@ -103,5 +122,25 @@
 
     100% {
         opacity: 0.2;
+    }
+}
+
+.risk-disclaimer-modal__body {
+    padding: 0 2.4rem 2.4rem;
+    font-size: 1.4rem;
+    line-height: 2.2rem;
+    color: var(--text-general);
+
+    p {
+        margin-bottom: 1.2rem;
+    }
+
+    ul {
+        padding-inline-start: 2rem;
+        list-style: disc;
+    }
+
+    li {
+        margin-bottom: 0.8rem;
     }
 }

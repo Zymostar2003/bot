@@ -108,55 +108,12 @@ $digit-psychology-collapse-width: 1024px;
         padding-bottom: 7.6rem;
     }
 
+    // Shared AppTabs bar (components/shared/app-tabs); shares the row with the asset picker
+    // once the sidebar collapses.
     &__tabs {
-        display: flex;
-        flex-direction: column;
-        gap: 0.6rem;
-
         @media (max-width: #{$digit-psychology-collapse-width}) {
-            flex-direction: row;
-            flex-wrap: wrap;
-            flex: 1;
-            min-width: 20rem;
-        }
-    }
-
-    &__tab {
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-        gap: 0.8rem;
-        width: 100%;
-        background: var(--general-section-1);
-        border: 1.5px solid var(--border-normal);
-        border-radius: 1rem;
-        padding: 1rem;
-        cursor: pointer;
-        transition: all 0.3s ease;
-
-        @media (max-width: #{$digit-psychology-collapse-width}) {
-            flex: 1 1 10rem;
+            flex: 1 1 20rem;
             width: auto;
-            justify-content: center;
-        }
-
-        &-icon {
-            font-size: var(--text-size-m);
-        }
-
-        &-label {
-            font-size: var(--text-size-xs);
-            font-weight: bold;
-            color: var(--text-less-prominent);
-        }
-
-        &--active {
-            border-color: var(--digit-psychology-tab-accent);
-            background: var(--general-section-2);
-
-            .digit-psychology__tab-label {
-                color: var(--digit-psychology-tab-accent);
-            }
         }
     }
 }
@@ -383,83 +340,6 @@ $digit-psychology-collapse-width: 1024px;
             color: var(--status-danger);
         }
     }
-
-    &__grid {
-        display: grid;
-
-        // minmax(0, 1fr), not plain 1fr: a bare 1fr column's minimum width defaults to its
-        // content's min-content size, so the larger digit font below could force columns
-        // (and the whole grid) wider than the container instead of shrinking to fit.
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 0.5rem;
-    }
-
-    &__btn {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.2rem;
-        min-width: 0;
-        padding: 0.6rem 0.2rem;
-        border-radius: 0.8rem;
-        border: 1.5px solid var(--border-normal);
-        background: var(--general-section-1);
-        cursor: pointer;
-        transition: all 0.3s ease;
-
-        &--selected {
-            border-color: var(--status-warning);
-            background: rgba(255, 145, 0, 0.12);
-        }
-    }
-
-    &__digit {
-        font-size: calc(var(--text-size-xs) * 2.5);
-        font-weight: bold;
-        color: var(--text-general);
-    }
-
-    &__pct {
-        font-size: var(--text-size-xxxs);
-        color: var(--text-less-prominent);
-    }
-}
-
-// Faithful port of #ou-dgrid (reference: index-335-black-bars.html, lines 14150-14159).
-.digit-psychology-digit-heat-grid {
-    display: grid;
-
-    // minmax(0, 1fr) — same overflow fix as .digit-psychology-barrier-selector__grid above.
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0.5rem;
-
-    &__cell {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.2rem;
-        min-width: 0;
-        padding: 0.6rem 0.2rem;
-        border-radius: 0.8rem;
-        color: var(--text-colored-background);
-
-        &--highlighted {
-            border: 2px solid var(--text-colored-background);
-        }
-    }
-
-    &__digit {
-        font-size: calc(var(--text-size-xs) * 2.5);
-        font-weight: bold;
-    }
-
-    &__pct {
-        font-size: var(--text-size-xxxs);
-    }
-
-    &__arrow {
-        font-size: var(--text-size-xxxs);
-    }
 }
 
 // Faithful port of the OVER/UNDER group cards (reference: index-335-black-bars.html,
@@ -485,21 +365,10 @@ $digit-psychology-collapse-width: 1024px;
 }
 
 .digit-psychology-ou-group {
-    border: 2px solid var(--border-normal);
-    border-radius: 1.4rem;
-    padding: 1.2rem;
-    background: var(--general-section-1);
-    transition: all 0.4s ease;
-
-    &--over.digit-psychology-ou-group--active {
-        border-color: var(--status-success);
-        background: rgba(0, 200, 83, 0.05);
-    }
-
-    &--under.digit-psychology-ou-group--active {
-        border-color: var(--status-danger);
-        background: rgba(255, 82, 82, 0.05);
-    }
+    // Flat: no box, the circles sit on the page background.
+    padding: 0.8rem 0;
+    border-top: 1px solid var(--general-section-1);
+    transition: background 0.3s ease;
 
     &__header {
         font-size: var(--text-size-xxs);
@@ -515,37 +384,7 @@ $digit-psychology-collapse-width: 1024px;
     }
 
     &__digits {
-        display: flex;
-        gap: 0.4rem;
-        margin-bottom: 0.5rem;
-    }
-
-    &__digit {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.1rem;
-        padding: 0.4rem 0.2rem;
-        border-radius: 0.4rem;
-        background: var(--general-section-2);
-        font-size: var(--text-size-xxxs);
-        font-weight: bold;
-        color: var(--text-less-prominent);
-
-        &-num {
-            font-size: calc(var(--text-size-xxxs) * 2.5);
-        }
-
-        &--strong {
-            background: var(--status-success);
-            color: var(--text-colored-background);
-        }
-
-        &--under.digit-psychology-ou-group__digit--strong {
-            background: var(--status-danger);
-        }
+        margin-bottom: 0.6rem;
     }
 
     &__total {
@@ -613,10 +452,9 @@ $digit-psychology-collapse-width: 1024px;
 }
 
 .digit-psychology-eo-group {
-    border: 2px solid var(--border-normal);
-    border-radius: 1.4rem;
-    padding: 1.2rem;
-    background: var(--general-section-1);
+    // Flat: no box, the circles sit on the page background.
+    padding: 0.8rem 0;
+    border-top: 1px solid var(--general-section-1);
 
     &__header {
         font-size: var(--text-size-xxs);
@@ -628,8 +466,6 @@ $digit-psychology-collapse-width: 1024px;
     }
 
     &__cells {
-        display: flex;
-        gap: 0.4rem;
         margin-bottom: 0.6rem;
     }
 
@@ -639,53 +475,6 @@ $digit-psychology-collapse-width: 1024px;
         font-size: var(--text-size-xxxs);
         font-weight: bold;
         color: var(--text-less-prominent);
-    }
-}
-
-.digit-psychology-eo-cell {
-    flex: 1;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.2rem;
-    padding: 0.4rem 0.2rem;
-    border-radius: 0.6rem;
-    background: var(--general-section-2);
-    overflow: hidden;
-
-    &__digit {
-        font-size: calc(var(--text-size-xxs) * 2.5);
-        font-weight: bold;
-        color: var(--text-general);
-        z-index: 1;
-    }
-
-    &__pct {
-        font-size: var(--text-size-xxxs);
-        color: var(--text-less-prominent);
-        z-index: 1;
-    }
-
-    &__bar {
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        height: 0.3rem;
-        background: var(--border-normal);
-    }
-
-    &--strong &__bar {
-        background: var(--status-success);
-    }
-
-    &--odd.digit-psychology-eo-cell--strong &__bar {
-        background: var(--status-warning);
-    }
-
-    &--warm &__bar {
-        background: var(--status-warning);
     }
 }
 

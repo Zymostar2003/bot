@@ -5,6 +5,7 @@ import { LANGUAGES } from '@/utils/languages';
 import { useTranslations } from '@deriv-com/translations';
 import { Drawer, MobileLanguagesDrawer, useDevice } from '@deriv-com/ui';
 import NetworkStatus from './../../footer/NetworkStatus';
+import RiskDisclaimer, { RiskDisclaimerModal } from './../../footer/RiskDisclaimer';
 import ServerTime from './../../footer/ServerTime';
 import BackButton from './back-button';
 import MenuContent from './menu-content';
@@ -16,6 +17,7 @@ import './mobile-menu.scss';
 const MobileMenu = () => {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
+    const [isRiskDisclaimerOpen, setIsRiskDisclaimerOpen] = useState(false);
     const { currentLang = 'EN', localize, switchLanguage } = useTranslations();
     const { hideModal, isModalOpenFor, showModal } = useModalManager();
     const { isDesktop } = useDevice();
@@ -80,10 +82,18 @@ const MobileMenu = () => {
                 </Drawer.Content>
 
                 <Drawer.Footer className='mobile-menu__footer'>
+                    <RiskDisclaimer
+                        onClick={() => {
+                            closeDrawer();
+                            setIsRiskDisclaimerOpen(true);
+                        }}
+                    />
                     <ServerTime />
                     <NetworkStatus />
                 </Drawer.Footer>
             </Drawer>
+
+            <RiskDisclaimerModal is_open={isRiskDisclaimerOpen} onClose={() => setIsRiskDisclaimerOpen(false)} />
         </div>
     );
 };

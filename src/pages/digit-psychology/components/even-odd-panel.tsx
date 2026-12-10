@@ -1,6 +1,8 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
+import DigitCircle, { getDigitExtremes, getDigitTone } from '@/components/shared/digit-circle';
 import { useStore } from '@/hooks/useStore';
 import DigitStrip from '@/pages/signal-engine/components/digit-strip';
 import RunMeter from '@/pages/signal-engine/components/run-meter';
@@ -30,6 +32,7 @@ const EvenOddPanel = observer(() => {
     const { p1000, evenD, oddD, evenAbove10, oddAbove10, evenReady, oddReady, eoStreak, sig, conf } = eo_gating;
     const last = full_history[full_history.length - 1];
     const is_even = last.digit % 2 === 0;
+    const extremes = getDigitExtremes(p1000.map(x => x.pct));
     const need_streak = sig === 'EVEN' ? eoStreak.even : eoStreak.odd;
 
     return (
@@ -51,7 +54,17 @@ const EvenOddPanel = observer(() => {
                     {last.digit}
                 </span>
                 <span className='digit-psychology-live-row__verdict'>
-                    {is_even ? <Localize i18n_default_text='🟢 EVEN' /> : <Localize i18n_default_text='🟠 ODD' />}{' '}
+                    {is_even ? (
+                        <>
+                            <AppIcon name='dot' className='icon-text__icon' color='var(--status-success)' />
+                            <Localize i18n_default_text='EVEN' />
+                        </>
+                    ) : (
+                        <>
+                            <AppIcon name='dot' className='icon-text__icon' color='var(--status-warning)' />
+                            <Localize i18n_default_text='ODD' />
+                        </>
+                    )}{' '}
                     <Localize i18n_default_text='digit {{digit}}' values={{ digit: last.digit }} />
                 </span>
             </div>
@@ -88,28 +101,16 @@ const EvenOddPanel = observer(() => {
                 <div className='digit-psychology-eo-group__header'>
                     <Localize i18n_default_text='EVEN (0, 2, 4, 6, 8)' />
                 </div>
-                <div className='digit-psychology-eo-group__cells'>
-                    {evenD.map(d => {
-                        const pct = p1000[d].pct;
-                        const strong = pct >= 11;
-                        const warm = pct >= 9 && pct < 11;
-                        return (
-                            <div
-                                key={d}
-                                className={classNames('digit-psychology-eo-cell', {
-                                    'digit-psychology-eo-cell--strong': strong,
-                                    'digit-psychology-eo-cell--warm': warm,
-                                })}
-                            >
-                                <span className='digit-psychology-eo-cell__digit'>{d}</span>
-                                <span className='digit-psychology-eo-cell__pct'>{pct.toFixed(1)}%</span>
-                                <div
-                                    className='digit-psychology-eo-cell__bar'
-                                    style={{ width: `${Math.min(100, (pct / 15) * 100)}%` }}
-                                />
-                            </div>
-                        );
-                    })}
+                <div className='digit-circle-grid digit-psychology-eo-group__cells'>
+                    {evenD.map(d => (
+                        <DigitCircle
+                            key={d}
+                            digit={d}
+                            pct={p1000[d].pct}
+                            tone={getDigitTone(d, extremes)}
+                            is_current={d === last.digit}
+                        />
+                    ))}
                 </div>
                 <div className='digit-psychology-eo-group__status'>
                     <span>
@@ -117,7 +118,14 @@ const EvenOddPanel = observer(() => {
                     </span>
                     <span>
                         {evenReady ? (
-                            <Localize i18n_default_text='✅ STRONG' />
+                            <>
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
+                                <Localize i18n_default_text='STRONG' />
+                            </>
                         ) : (
                             <Localize i18n_default_text='Needs 3+ at 10%' />
                         )}
@@ -129,14 +137,22 @@ const EvenOddPanel = observer(() => {
                     })}
                 >
                     <div className='digit-psychology-signal-box__title'>
+                        <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
                         <Localize
-                            i18n_default_text='📈 EVEN ENTRY: {{count}}/3 in a row'
+                            i18n_default_text='EVEN ENTRY: {{count}}/3 in a row'
                             values={{ count: eoStreak.even }}
                         />
                     </div>
                     <div className='digit-psychology-signal-box__desc'>
                         {evenReady && eoStreak.even >= 3 ? (
-                            <Localize i18n_default_text='✅ Enter EVEN now — 3+ even digits hit AND percentages are strong.' />
+                            <>
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
+                                <Localize i18n_default_text='Enter EVEN now — 3+ even digits hit AND percentages are strong.' />
+                            </>
                         ) : evenReady ? (
                             <Localize
                                 i18n_default_text='Wait for {{count}}/3 even digits in a row, then enter.'
@@ -153,28 +169,16 @@ const EvenOddPanel = observer(() => {
                 <div className='digit-psychology-eo-group__header'>
                     <Localize i18n_default_text='ODD (1, 3, 5, 7, 9)' />
                 </div>
-                <div className='digit-psychology-eo-group__cells'>
-                    {oddD.map(d => {
-                        const pct = p1000[d].pct;
-                        const strong = pct >= 11;
-                        const warm = pct >= 9 && pct < 11;
-                        return (
-                            <div
-                                key={d}
-                                className={classNames('digit-psychology-eo-cell', 'digit-psychology-eo-cell--odd', {
-                                    'digit-psychology-eo-cell--strong': strong,
-                                    'digit-psychology-eo-cell--warm': warm,
-                                })}
-                            >
-                                <span className='digit-psychology-eo-cell__digit'>{d}</span>
-                                <span className='digit-psychology-eo-cell__pct'>{pct.toFixed(1)}%</span>
-                                <div
-                                    className='digit-psychology-eo-cell__bar'
-                                    style={{ width: `${Math.min(100, (pct / 15) * 100)}%` }}
-                                />
-                            </div>
-                        );
-                    })}
+                <div className='digit-circle-grid digit-psychology-eo-group__cells'>
+                    {oddD.map(d => (
+                        <DigitCircle
+                            key={d}
+                            digit={d}
+                            pct={p1000[d].pct}
+                            tone={getDigitTone(d, extremes)}
+                            is_current={d === last.digit}
+                        />
+                    ))}
                 </div>
                 <div className='digit-psychology-eo-group__status'>
                     <span>
@@ -182,7 +186,14 @@ const EvenOddPanel = observer(() => {
                     </span>
                     <span>
                         {oddReady ? (
-                            <Localize i18n_default_text='✅ STRONG' />
+                            <>
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
+                                <Localize i18n_default_text='STRONG' />
+                            </>
                         ) : (
                             <Localize i18n_default_text='Needs 3+ at 10%' />
                         )}
@@ -194,14 +205,22 @@ const EvenOddPanel = observer(() => {
                     })}
                 >
                     <div className='digit-psychology-signal-box__title'>
+                        <AppIcon name='dot' className='icon-text__icon' color='var(--status-warning)' />
                         <Localize
-                            i18n_default_text='🟠 ODD ENTRY: {{count}}/3 in a row'
+                            i18n_default_text='ODD ENTRY: {{count}}/3 in a row'
                             values={{ count: eoStreak.odd }}
                         />
                     </div>
                     <div className='digit-psychology-signal-box__desc'>
                         {oddReady && eoStreak.odd >= 3 ? (
-                            <Localize i18n_default_text='✅ Enter ODD now — 3+ odd digits hit AND percentages are strong.' />
+                            <>
+                                <AppIcon
+                                    name='check-circle'
+                                    className='icon-text__icon'
+                                    color='var(--status-success)'
+                                />
+                                <Localize i18n_default_text='Enter ODD now — 3+ odd digits hit AND percentages are strong.' />
+                            </>
                         ) : oddReady ? (
                             <Localize
                                 i18n_default_text='Wait for {{count}}/3 odd digits in a row, then enter.'

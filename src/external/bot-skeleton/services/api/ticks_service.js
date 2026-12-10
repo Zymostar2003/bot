@@ -94,7 +94,9 @@ export default class TicksService {
 
     monitor(options) {
         return new Promise((resolve, reject) => {
-            const { symbol, granularity, callback } = options;
+            // `quiet`: for UI listeners (e.g. the Analysis Tool) that must not emit bot lifecycle events, since
+            // 'bot.bot_ready' resets the run panel's running state.
+            const { symbol, granularity, callback, quiet } = options;
 
             const type = getType(granularity);
 
@@ -103,8 +105,10 @@ export default class TicksService {
                 .then(res => {
                     if (type === 'ticks') {
                         this.tickListeners = this.tickListeners.setIn([symbol, key], callback);
-                        globalObserver.emit('bot.bot_ready');
-                        api_base.toggleRunButton(false);
+                        if (!quiet) {
+                            globalObserver.emit('bot.bot_ready');
+                            api_base.toggleRunButton(false);
+                        }
                     } else {
                         this.ohlcListeners = this.ohlcListeners.setIn([symbol, Number(granularity), key], callback);
                     }
@@ -118,9 +122,11 @@ export default class TicksService {
                     resolve(key);
                 })
                 .catch(e => {
-                    globalObserver.emit('Error', e);
+                    if (!quiet) {
+                        globalObserver.emit('Error', e);
+                        api_base.toggleRunButton(false);
+                    }
                     this.ticks_history_promise = null;
-                    api_base.toggleRunButton(false);
                     reject(e);
                 });
         });
@@ -233,41 +239,33 @@ export default class TicksService {
     }
 
     requestStream(options) {
-        const { style } = options;
         const stringified_options = JSON.stringify(options);
 
-        if (style === 'ticks') {
-            if (this.ticks_history_promise?.stringified_options !== stringified_options) {
-                this.ticks_history_promise = {
-                    promise: this.requestPipSizes().then(() => this.requestTicks(options)),
-                    stringified_options,
-                };
-            }
-
-            return this.ticks_history_promise.promise;
+        if (!this.stream_promises) {
+            this.stream_promises = new Map();
         }
 
-        if (style === 'candles') {
-            if (!this.candles_promise || this.candles_promise.stringified_options !== stringified_options) {
-                this.candles_promise = {
-                    promise: this.requestPipSizes().then(() => this.requestTicks(options)),
-                    stringified_options,
-                };
-            }
-
-            return this.candles_promise.promise;
+        if (this.stream_promises.has(stringified_options)) {
+            return this.stream_promises.get(stringified_options);
         }
 
-        return [];
+        const promise = this.requestPipSizes().then(() => this.requestTicks(options));
+        this.stream_promises.set(stringified_options, promise);
+        promise.catch(() => {
+            this.stream_promises?.delete(stringified_options);
+        });
+
+        return promise;
     }
 
     requestTicks(options) {
-        const { symbol, granularity, style } = options;
+        const { symbol, granularity, style, count } = options;
         const request_object = {
             ticks_history: symbol === 'na' ? 'R_100' : symbol,
             subscribe: 1,
             end: 'latest',
-            count: 1000,
+            // Optional history length (the API allows up to 5000); defaults to the engine's 1000.
+            count: count ? Math.min(Math.max(Math.floor(Number(count)), 1), 5000) : 1000,
             granularity: granularity ? Number(granularity) : undefined,
             style,
         };
@@ -289,6 +287,26 @@ export default class TicksService {
                     }
                 })
                 .catch(error => {
+                    if (error?.code === 'AlreadySubscribed') {
+                        // Symbol already subscribed on this shared connection — fetch history without subscribe:1
+                        const fallback_request = { ...request_object };
+                        delete fallback_request.subscribe;
+                        return doUntilDone(() => api_base.api.send(fallback_request), [], api_base)
+                            .then(r => {
+                                if (style === 'ticks') {
+                                    const ticks = historyToTicks(r.history);
+                                    this.updateTicksAndCallListeners(symbol, ticks);
+                                    resolve(ticks);
+                                } else {
+                                    const candles = parseCandles(r.candles);
+                                    this.updateCandlesAndCallListeners([symbol, Number(granularity)], candles);
+                                    resolve(candles);
+                                }
+                            })
+                            .catch(fallback_error => {
+                                reject(fallback_error);
+                            });
+                    }
                     if (error?.code === 'InvalidSymbol') {
                         clearAuthData();
                     }

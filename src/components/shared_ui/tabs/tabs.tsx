@@ -24,13 +24,16 @@ type TTabsProps = {
     has_active_line?: boolean;
     has_bottom_line?: boolean;
     header_fit_content?: boolean;
-    history: History;
+    // Router history, used only when should_update_hash is set.
+    history?: { replace: (path: string) => void; location: { pathname: string } };
     icon_color?: string;
     icon_size?: number;
     is_100vw?: boolean;
     is_full_width?: boolean;
     is_overflow_hidden?: boolean;
     is_scrollable?: boolean;
+    // Rendered directly below the tab bar and above the active tab's content.
+    list_footer?: React.ReactNode;
     onTabItemClick?: (active_tab_index: number) => void;
     should_update_hash?: boolean;
     single_tab_has_no_label?: boolean;
@@ -56,6 +59,7 @@ const Tabs = ({
     is_full_width = false,
     is_overflow_hidden = false,
     is_scrollable = false,
+    list_footer,
     onTabItemClick,
     should_update_hash = false,
     single_tab_has_no_label = false,
@@ -65,7 +69,7 @@ const Tabs = ({
     const active_tab_ref = React.useRef<HTMLLIElement>(null);
     const tabs_wrapper_ref = React.useRef<HTMLUListElement>(null);
     const pushHash = (hash: string) => {
-        history.replace(`${history.location.pathname}${window.location.search}#${hash}`);
+        history?.replace(`${history.location.pathname}${window.location.search}#${hash}`);
     };
 
     const setActiveLineStyle = React.useCallback(() => {
@@ -225,6 +229,7 @@ const Tabs = ({
                         )}
                     </ThemedScrollbars>
                 </ul>
+                {list_footer}
             </div>
             <div
                 className={classNames('dc-tabs__content', {

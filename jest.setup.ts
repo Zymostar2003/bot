@@ -31,13 +31,16 @@ export const restoreLocalStorageAfterEachTest = () => {
     Object.defineProperty(global, 'localStorage', { value: originalLocalStorage });
 };
 
-Object.defineProperty(window, 'matchMedia', {
-    writable: true,
-    value: jest.fn().mockImplementation(query => ({
-        matches: false,
-        media: query,
-        onchange: null,
-        addListener: jest.fn(),
-        removeListener: jest.fn(),
-    })),
-});
+// Test files using `@jest-environment node` (e.g. server functions) have no window.
+if (typeof window !== 'undefined') {
+    Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: jest.fn().mockImplementation(query => ({
+            matches: false,
+            media: query,
+            onchange: null,
+            addListener: jest.fn(),
+            removeListener: jest.fn(),
+        })),
+    });
+}

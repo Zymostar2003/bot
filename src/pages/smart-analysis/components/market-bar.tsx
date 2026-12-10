@@ -10,10 +10,10 @@ import { localize } from '@deriv-com/translations';
 // TIMEFRAME_OPTIONS convention) it lives here as a page-level constant rather than a store
 // computed.
 const CATEGORY_OPTIONS: { value: TSaCategory; text: string }[] = [
-    { value: 'volatility', text: '📈 Volatility' },
-    { value: 'crash_boom', text: '💥 Crash & Boom' },
-    { value: 'step', text: '📉 Step Indices' },
-    { value: 'jump', text: '🚀 Jump Indices' },
+    { value: 'volatility', text: 'Volatility' },
+    { value: 'crash_boom', text: 'Crash & Boom' },
+    { value: 'step', text: 'Step Indices' },
+    { value: 'jump', text: 'Jump Indices' },
 ];
 
 // Faithful port of .sa-market-bar's two dropdowns — #sa-cat-select (category) and

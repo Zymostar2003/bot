@@ -1,0 +1,33 @@
+@use 'components/shared/styles/mixins' as *;
+
+/**
+ * @define risk-calculator
+ */
+.risk-calculator {
+    // Same bounded-height scroll container as smart-analysis.scss.
+    box-sizing: border-box;
+    width: 100%;
+    height: calc(100vh - 17.2rem);
+    padding: 1.6rem;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: var(--general-section-1);
+
+    @include desktop-screen {
+        @include dbot-centered-content;
+    }
+
+    @include mobile-or-tablet-screen {
+        height: calc(100vh - 11rem);
+    }
+
+    &__body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+
+        // Clears the fixed mobile Run/Stop bar (run-panel.scss).
+        padding-bottom: 7.6rem;
+    }
+}

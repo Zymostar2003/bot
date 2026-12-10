@@ -1,0 +1,411 @@
+@use 'components/shared/styles/mixins' as *;
+
+/**
+ * @define manual-trader
+ */
+$mt-rise: #00a86b;
+$mt-fall: #e5484d;
+
+.manual-trader {
+    // Same bounded-height scroll container as smart-analysis.scss.
+    box-sizing: border-box;
+    width: 100%;
+    height: calc(100vh - 17.2rem);
+    padding: 1.6rem;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: var(--general-section-1);
+
+    @include desktop-screen {
+        @include dbot-centered-content;
+    }
+
+    @include mobile-or-tablet-screen {
+        height: calc(100vh - 11rem);
+    }
+
+    &__body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 1.2rem;
+
+        // Clears the fixed mobile Run/Stop bar (run-panel.scss).
+        padding-bottom: 7.6rem;
+    }
+
+    &__notice {
+        margin: 0;
+        padding: 1.2rem;
+        border-radius: 0.8rem;
+        background: var(--status-warning-transparent);
+        color: var(--text-prominent);
+        font-size: 1.3rem;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.8rem;
+
+        p {
+            margin: 0;
+        }
+    }
+
+    &__login {
+        padding: 1rem 1.6rem;
+        border: 0;
+        border-radius: 0.4rem;
+        background: #ff444f;
+        color: #fff;
+        font-size: 1.4rem;
+        font-weight: bold;
+        cursor: pointer;
+
+        &:disabled {
+            cursor: progress;
+            opacity: 0.7;
+        }
+    }
+
+    &__link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--text-info-blue);
+        font-size: 1.3rem;
+        text-decoration: underline;
+        cursor: pointer;
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+    }
+
+    &__row--spread {
+        justify-content: space-between;
+    }
+
+    &__accounts {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+    }
+
+    &__account {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.2rem;
+        padding: 0.8rem 1rem;
+        border: 1px solid var(--general-section-1);
+        border-radius: 0.6rem;
+        font-size: 1.4rem;
+        color: var(--text-prominent);
+
+        &--selected {
+            border-color: var(--text-prominent);
+        }
+    }
+
+    &__account-type {
+        padding: 0.2rem 0.6rem;
+        border-radius: 0.4rem;
+        font-size: 1.2rem;
+        font-weight: bold;
+        color: #fff;
+
+        &--demo {
+            background: #2a6ff0;
+        }
+
+        &--real {
+            background: #e5484d;
+        }
+    }
+
+    &__account-balance {
+        margin-left: auto;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__card {
+        background: var(--general-main-1);
+        border: 1px solid var(--general-section-1);
+        border-radius: 0.8rem;
+        padding: 1.6rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.2rem;
+    }
+
+    &__card-title {
+        margin: 0;
+        font-size: 1.6rem;
+        font-weight: bold;
+        color: var(--text-prominent);
+    }
+
+    &__row {
+        display: flex;
+        align-items: center;
+        gap: 1.2rem;
+    }
+
+    &__real-badge {
+        padding: 0.4rem 0.8rem;
+        border-radius: 0.4rem;
+        background: $mt-fall;
+        color: #fff;
+        font-size: 1.2rem;
+        font-weight: bold;
+    }
+
+    &__segmented {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        padding: 0.4rem;
+        border-radius: 0.6rem;
+        background: var(--general-section-1);
+
+        button {
+            padding: 0.8rem 1.4rem;
+            border: 0;
+            border-radius: 0.4rem;
+            background: transparent;
+            color: var(--text-general);
+            font-size: 1.4rem;
+            cursor: pointer;
+
+            &.is-active {
+                background: var(--general-main-1);
+                color: var(--text-prominent);
+                font-weight: bold;
+            }
+
+            &:disabled {
+                cursor: not-allowed;
+                opacity: 0.6;
+            }
+        }
+    }
+
+    &__fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+        gap: 1.2rem;
+    }
+
+    // DTrader-style trade type chips: one scrollable row.
+    &__types {
+        display: flex;
+        gap: 0.6rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin-inline: -0.4rem;
+        padding: 0.2rem 0.4rem 0.4rem;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+
+    &__type {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.7rem 1.2rem;
+        border: 1px solid var(--border-normal);
+        border-radius: 10rem;
+        background: var(--general-main-1);
+        color: var(--text-general);
+        font-size: 1.3rem;
+        white-space: nowrap;
+        cursor: pointer;
+
+        &--active {
+            border-color: var(--status-info);
+            background: var(--status-info);
+            color: #fff;
+            font-weight: bold;
+        }
+
+        &:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+    }
+
+    &__field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        font-size: 1.2rem;
+        color: var(--text-less-prominent);
+
+        select,
+        input {
+            min-width: 0;
+            padding: 0.8rem;
+            border: 1px solid var(--border-normal);
+            border-radius: 0.4rem;
+            background: var(--general-main-1);
+            color: var(--text-prominent);
+            font-size: 1.4rem;
+        }
+
+        input[aria-invalid='true'] {
+            border-color: $mt-fall;
+        }
+    }
+
+    &__inline {
+        display: flex;
+        gap: 0.8rem;
+
+        input {
+            width: 8rem;
+        }
+
+        select {
+            flex: 1;
+        }
+    }
+
+    &__error {
+        color: var(--text-loss-danger);
+    }
+
+    &__quotes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.2rem;
+
+        @media (width <= 640px) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    &__quote {
+        background: var(--general-main-1);
+        border: 1px solid var(--general-section-1);
+        border-radius: 0.8rem;
+        padding: 1.6rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.2rem;
+    }
+
+    &__quote-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+    }
+
+    &__quote-label {
+        font-size: 1.6rem;
+        font-weight: bold;
+        color: var(--text-prominent);
+    }
+
+    &__quote-spot {
+        font-size: 1.2rem;
+        color: var(--text-less-prominent);
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__figures {
+        margin: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+        gap: 0.8rem;
+
+        dt {
+            font-size: 1.2rem;
+            color: var(--text-less-prominent);
+        }
+
+        dd {
+            margin: 0;
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: var(--text-prominent);
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
+    &__loss,
+    &__figures &__loss {
+        color: var(--text-loss-danger);
+    }
+
+    &__profit,
+    &__figures &__profit {
+        color: var(--text-profit-success);
+    }
+
+    &__buy,
+    &__sell {
+        padding: 1.2rem;
+        border: 0;
+        border-radius: 0.4rem;
+        color: #fff;
+        font-size: 1.4rem;
+        font-weight: bold;
+        cursor: pointer;
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+        }
+    }
+
+    &__buy {
+        background: $mt-rise;
+    }
+
+    &__quote--put &__buy,
+    &__quote--notouch &__buy,
+    &__quote--digitdiff &__buy,
+    &__quote--digitodd &__buy,
+    &__quote--digitunder &__buy {
+        background: $mt-fall;
+    }
+
+    &__sell {
+        align-self: flex-start;
+        background: var(--text-general);
+    }
+
+    &__hint {
+        margin: 0;
+        font-size: 1.2rem;
+        color: var(--text-less-prominent);
+    }
+
+    &__message {
+        margin: 0;
+        font-size: 1.4rem;
+
+        &--win {
+            color: var(--text-profit-success);
+        }
+
+        &--loss,
+        &--error {
+            color: var(--text-loss-danger);
+        }
+
+        &--info {
+            color: var(--text-general);
+        }
+    }
+}

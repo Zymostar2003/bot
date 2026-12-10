@@ -14,6 +14,7 @@ import HelpCentre from './HelpCentre';
 import LanguageSettings from './LanguageSettings';
 import NetworkStatus from './NetworkStatus';
 import ResponsibleTrading from './ResponsibleTrading';
+import RiskDisclaimer from './RiskDisclaimer';
 import ServerTime from './ServerTime';
 import WhatsApp from './WhatsApp';
 import './footer.scss';
@@ -44,6 +45,7 @@ const Footer = () => {
             <div className='app-footer__vertical-line' />
             <NetworkStatus />
             <Endpoint />
+            <RiskDisclaimer />
 
             {isModalOpenFor('DesktopLanguagesModal') && (
                 <DesktopLanguagesModal

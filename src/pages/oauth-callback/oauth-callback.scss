@@ -1,0 +1,28 @@
+/**
+ * @define oauth-callback
+ */
+.oauth-callback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.6rem;
+    padding: 4rem 1.6rem;
+    font-size: 1.6rem;
+    color: var(--text-prominent);
+
+    &__error {
+        margin: 0;
+        color: var(--text-loss-danger);
+    }
+
+    &__button {
+        padding: 1rem 1.6rem;
+        border: 0;
+        border-radius: 0.4rem;
+        background: var(--text-prominent);
+        color: var(--general-main-1);
+        font-size: 1.4rem;
+        font-weight: bold;
+        cursor: pointer;
+    }
+}

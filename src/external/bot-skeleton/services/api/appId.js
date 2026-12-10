@@ -3,12 +3,21 @@ import { website_name } from '@/utils/site-config';
 import DerivAPIBasic from '@deriv/deriv-api/dist/DerivAPIBasic';
 import { getInitialLanguage } from '@deriv-com/translations';
 import APIMiddleware from './api-middleware';
+import { createPublicSocket } from './public-socket';
 
-export const generateDerivApiInstance = () => {
+// The legacy v3 endpoint (ws.derivws.com/websockets/v3) refuses connections, so by default the app uses Deriv's new
+// public endpoint. A server set on the /endpoint page (QA/testing) still goes to the legacy v3 URL.
+const isLegacyServerConfigured = () => !!localStorage.getItem('config.server_url');
+
+const createLegacySocket = () => {
     const cleanedServer = getSocketURL().replace(/[^a-zA-Z0-9.]/g, '');
     const cleanedAppId = getAppId()?.replace?.(/[^a-zA-Z0-9]/g, '') ?? getAppId();
     const socket_url = `wss://${cleanedServer}/websockets/v3?app_id=${cleanedAppId}&l=${getInitialLanguage()}&brand=${website_name.toLowerCase()}`;
-    const deriv_socket = new WebSocket(socket_url);
+    return new WebSocket(socket_url);
+};
+
+export const generateDerivApiInstance = () => {
+    const deriv_socket = isLegacyServerConfigured() ? createLegacySocket() : createPublicSocket();
     const deriv_api = new DerivAPIBasic({
         connection: deriv_socket,
         middleware: new APIMiddleware({}),
