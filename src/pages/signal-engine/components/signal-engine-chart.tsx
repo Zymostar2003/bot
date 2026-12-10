@@ -77,6 +77,32 @@ const buildChartOptions = () => ({
     handleScale: { axisDoubleClickReset: true, mouseWheel: true, pinch: true },
 });
 
+// Decimals shown on the price scale and labels. Never fewer than the market quotes in: the
+// market's pip size (from active_symbols / the tick stream) and the most decimals seen in the
+// candle prices themselves, so e.g. 1s indices and forex never get their last digits cut off.
+const MAX_PRECISION = 8;
+const countDecimals = (value: number) => {
+    if (!Number.isFinite(value)) return 0;
+    const text = value.toFixed(MAX_PRECISION).replace(/0+$/, '');
+    const dot = text.indexOf('.');
+    return dot === -1 ? 0 : text.length - dot - 1;
+};
+
+export const getPricePrecision = (candles: TCandle[], pip_size?: number) => {
+    let precision = Number.isFinite(pip_size) ? Math.max(0, Math.floor(pip_size as number)) : 0;
+    // The latest candles are enough to see the market's real decimal count.
+    for (const c of candles.slice(-200)) {
+        precision = Math.max(
+            precision,
+            countDecimals(c.open),
+            countDecimals(c.high),
+            countDecimals(c.low),
+            countDecimals(c.close)
+        );
+    }
+    return Math.min(MAX_PRECISION, Math.max(precision, 2));
+};
+
 const toCandleData = (candles: TCandle[]): CandlestickData<Time>[] =>
     candles
         .map(c => ({
@@ -104,8 +130,16 @@ const toMarkers = (markers: TChartMarker[]): SeriesMarker<Time>[] =>
 
 const SignalEngineChart = observer(() => {
     const { signal_engine, ui } = useStore();
-    const { symbol, granularity, candle_history, graviton_data, pulse_data, chart_markers, indicator_visibility } =
-        signal_engine;
+    const {
+        symbol,
+        granularity,
+        pip_size,
+        candle_history,
+        graviton_data,
+        pulse_data,
+        chart_markers,
+        indicator_visibility,
+    } = signal_engine;
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
@@ -202,6 +236,11 @@ const SignalEngineChart = observer(() => {
         if (!chart || !candle_series || !candle_history.length) return;
 
         const data = toCandleData(candle_history);
+        const precision = getPricePrecision(candle_history, pip_size);
+        const price_format = { type: 'price' as const, precision, minMove: 1 / 10 ** precision };
+        candle_series.applyOptions({ priceFormat: price_format });
+        graviton_series_ref.current?.applyOptions({ priceFormat: price_format });
+        pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
         candle_series.setData(data);
         try {
             chart.priceScale('right').applyOptions({ autoScale: true });
@@ -214,7 +253,7 @@ const SignalEngineChart = observer(() => {
             last_view_key_ref.current = view_key;
             resetView();
         }
-    }, [candle_history, symbol, granularity, resetView]);
+    }, [candle_history, symbol, granularity, pip_size, resetView]);
 
     // ── Graviton overlay (reference: updateGraviton) ──
     React.useEffect(() => {
