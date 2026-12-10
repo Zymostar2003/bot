@@ -83,7 +83,14 @@ const PickCard = ({ pick, horizon, run, history }: TPickCardProps) => {
     return (
         <div className={`digit-forecast-pick digit-forecast-pick--${pick.strength}`}>
             <div className='digit-forecast-pick__market'>{MARKET_TITLES[pick.market]}</div>
-            <div className='digit-forecast-pick__label'>{pick.label}</div>
+            <div className='digit-forecast-pick__label'>{pick.significant ? pick.label : 'NO EDGE'}</div>
+            {!pick.significant && (
+                <div className='digit-forecast-pick__lean'>Don&apos;t trade this now · leaning {pick.label}</div>
+            )}
+            <div className='digit-forecast-pick__meta'>
+                Last 1000 ticks: {pct(pick.observed)} won · fair {pct(pick.fair, 0)} ·{' '}
+                {pick.significant ? 'significant' : 'within chance'}
+            </div>
             <div className='digit-forecast-pick__chance'>
                 Win chance <strong>{pct(pick.probability)}</strong> per trade · fair {pct(pick.fair, 0)}
             </div>
@@ -295,6 +302,13 @@ const DigitForecast = () => {
                 <div className='digit-forecast__loading'>Loading ticks…</div>
             ) : (
                 <div className='digit-forecast__body'>
+                    {!forecast.picks.some(p => p.significant) && (
+                        <div className='digit-forecast-noedge'>
+                            <strong>No real edge right now.</strong> On every market the recent digits are within what
+                            pure chance produces, so no pick is shown. Trading now means paying the payout margin with
+                            no advantage — use the Risk guard to cap any session.
+                        </div>
+                    )}
                     <div className='digit-forecast-lock'>
                         <div className='digit-forecast-lock__text'>
                             <strong>Forecast locked for the next {horizon} trades</strong>

@@ -21,6 +21,12 @@ export type TPick = {
     edge: number; // probability / fair - 1
     strength: 'none' | 'weak' | 'moderate' | 'strong';
     agree: number; // methods whose own pick is the same
+    // Significance gate: is the pick's win rate over the last 1000 ticks above fair by more than
+    // chance explains (one-sided z-test, Bonferroni-corrected for every barrier/digit tried), AND do
+    // the methods beat the no-edge baseline in the backtest? Only then is it a tradeable signal.
+    significant: boolean;
+    p_value: number;
+    observed: number; // win rate of this pick over the last 1000 ticks
 };
 
 export type TModelReport = {
@@ -54,6 +60,22 @@ export type TForecast = {
 export type TScoreCache = Map<number, number[][]>;
 
 const EVEN = (d: number) => d % 2 === 0;
+
+// How many candidate picks each market chooses from (for the Bonferroni correction).
+const CANDIDATES: Record<TPick['market'], number> = { even_odd: 2, over_under: 18, matches: 10, differs: 10 };
+const SIGNIFICANCE = 0.05;
+const TEST_WINDOW = 1000;
+
+// Standard normal upper tail, P(Z > z) (Abramowitz-Stegun 7.1.26).
+export const normalTail = (z: number) => {
+    const t = 1 / (1 + 0.3275911 * (Math.abs(z) / Math.SQRT2));
+    const erf =
+        1 -
+        t *
+            (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) *
+            Math.exp(-(z * z) / 2);
+    return z >= 0 ? (1 - erf) / 2 : (1 + erf) / 2;
+};
 
 const strengthOf = (edge: number): TPick['strength'] =>
     edge < 0.01 ? 'none' : edge < 0.03 ? 'weak' : edge < 0.06 ? 'moderate' : 'strong';
@@ -197,13 +219,22 @@ export function buildForecast(
         const decision = PICKERS[market](probabilities);
         const edge = decision.probability / decision.fair - 1;
         const agree = predictions.filter((p, m) => m > 0 && sameDecision(PICKERS[market](p), decision)).length;
+        const sample = digits.slice(-TEST_WINDOW);
+        const wins = sample.filter(d => pickWins(decision, d)).length;
+        const z =
+            (wins - sample.length * decision.fair) / Math.sqrt(sample.length * decision.fair * (1 - decision.fair));
+        const p_value = normalTail(z);
+        const significant = edge > 0 && weights[0] < 0.5 && p_value < SIGNIFICANCE / CANDIDATES[market];
         return {
             market,
             ...decision,
             label: labelOf(decision.contract, decision.barrier),
             edge,
-            strength: strengthOf(edge),
+            strength: significant ? strengthOf(edge) : 'none',
             agree,
+            significant,
+            p_value,
+            observed: sample.length ? wins / sample.length : 0,
         };
     });
 
