@@ -9,27 +9,6 @@ export type TSaContractType = 'rise_fall' | 'even_odd' | 'over_under' | 'matches
 
 export type TSaView = 'digits' | 'worm';
 
-export type TConcentrationStatus = 'hot' | 'cold' | 'neutral';
-
-export type TConcentrationBar = {
-    digit: number;
-    count: number;
-    pct: number;
-    status: TConcentrationStatus;
-};
-
-export type TConcentrationSpread = 'even' | 'slight' | 'high';
-
-export type TConcentrationResult = {
-    bars: TConcentrationBar[];
-    chi: number;
-    spread: TConcentrationSpread;
-    hottest_digit: number;
-    hottest_pct: number;
-    coldest_digit: number;
-    coldest_pct: number;
-};
-
 export type TDigitRankTier = 'top' | 'second' | 'bottom' | 'none';
 
 export type TDigitRank = {
@@ -53,13 +32,3 @@ export type TLast50Stats = {
     right_pct: number;
     nodes: TLast50Node[];
 };
-
-// Structured insight tips — the numeric/categorical facts a tip line needs, kept separate
-// from the actual copy so the copy (and its Localize wiring) can live in insight-card.tsx.
-export type TInsightTip =
-    | { type: 'streak'; direction: 'RISE' | 'FALL'; len: number }
-    | { type: 'rise_dominance'; pct: number; direction: 'up' | 'down' }
-    | { type: 'hot_cold'; hot_digit: number; hot_pct: number; cold_digit: number; cold_pct: number }
-    | { type: 'even_odd_lead'; leader: 'EVEN' | 'ODD'; gap: number }
-    | { type: 'even_odd_streak'; parity: 'EVEN' | 'ODD'; len: number }
-    | { type: 'over_under'; over_pct: number; under_pct: number; leader: 'OVER' | 'UNDER' };

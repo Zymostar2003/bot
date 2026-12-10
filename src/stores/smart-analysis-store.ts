@@ -9,19 +9,9 @@ import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { createHysteresisState, dPcts, proSignal } from '@/utils/signal-engine/pro-signal';
 import { TFullHistoryTick, THysteresisState, TProSignalResult, TTick } from '@/utils/signal-engine/types';
 import { filterSymbolsByCategory, shouldShowContractNav } from '@/utils/smart-analysis/category';
-import { computeConcentration } from '@/utils/smart-analysis/concentration';
 import { rankDigits } from '@/utils/smart-analysis/digit-rank';
-import { buildInsightTips } from '@/utils/smart-analysis/insight';
 import { buildLast50Stats } from '@/utils/smart-analysis/last-50';
-import {
-    TConcentrationResult,
-    TDigitRank,
-    TInsightTip,
-    TLast50Stats,
-    TSaCategory,
-    TSaContractType,
-    TSaView,
-} from '@/utils/smart-analysis/types';
+import { TDigitRank, TLast50Stats, TSaCategory, TSaContractType, TSaView } from '@/utils/smart-analysis/types';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
@@ -75,8 +65,6 @@ export default class SmartAnalysisStore {
             full_history: computed,
             digit_pcts: computed,
             digit_ranks: computed,
-            concentration: computed,
-            insight_tips: computed,
             last50_stats: computed,
             show_contract_nav: computed,
             filtered_symbols: computed,
@@ -149,14 +137,6 @@ export default class SmartAnalysisStore {
 
     get digit_ranks(): TDigitRank[] {
         return rankDigits(this.full_history);
-    }
-
-    get concentration(): TConcentrationResult | null {
-        return computeConcentration(this.full_history);
-    }
-
-    get insight_tips(): TInsightTip[] | null {
-        return buildInsightTips(this.full_history);
     }
 
     get last50_stats(): TLast50Stats | null {
