@@ -9,7 +9,7 @@ export type TSaContractType = 'rise_fall' | 'even_odd' | 'over_under' | 'matches
 
 export type TSaView = 'digits' | 'worm';
 
-export type TDigitRankTier = 'top' | 'second' | 'bottom' | 'none';
+export type TDigitRankTier = 'top' | 'second' | 'second_bottom' | 'bottom' | 'none';
 
 export type TDigitRank = {
     digit: number;
