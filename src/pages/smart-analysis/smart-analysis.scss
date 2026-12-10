@@ -24,6 +24,9 @@ $smart-analysis-compact-width: 640px;
     gap: 1.2rem;
     overflow: hidden;
 
+    // Pure white page (black in dark mode) so the digits and colours read clearly.
+    background: var(--general-main-1);
+
     // Capped, centered column on desktop (see _mixins.scss's dbot-centered-content) — this is
     // a form/panel-style tab, not a canvas workspace, so it shouldn't stretch edge-to-edge on
     // large/fullscreen displays. This also naturally clears .main__run-strategy-wrapper (the
