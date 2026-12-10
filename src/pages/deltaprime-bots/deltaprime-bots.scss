@@ -1,0 +1,111 @@
+.deltaprime-bots {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 1.6rem;
+
+    &__intro {
+        margin: 0;
+        font-size: 1.4rem;
+        color: var(--text-less-prominent);
+    }
+
+    &__error {
+        margin: 0;
+        padding: 1rem 1.2rem;
+        border-radius: 0.8rem;
+        font-size: 1.3rem;
+        color: #fff;
+        background: #ef4444;
+    }
+
+    &__list {
+        display: flex;
+        flex-direction: column;
+        gap: 1.2rem;
+    }
+
+    &__card {
+        display: flex;
+        align-items: center;
+        gap: 1.2rem;
+        width: 100%;
+        padding: 1.4rem;
+        border: 1px solid var(--general-section-1);
+        border-radius: 1.2rem;
+        background: var(--general-main-1);
+        text-align: start;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition:
+            border-color 0.2s,
+            transform 0.1s;
+
+        &:hover:not(:disabled) {
+            border-color: #3b82f6;
+        }
+
+        &:active:not(:disabled) {
+            transform: scale(0.99);
+        }
+
+        &:disabled {
+            cursor: wait;
+            opacity: 0.7;
+        }
+    }
+
+    &__icon {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 4.8rem;
+        height: 4.8rem;
+        border-radius: 1.2rem;
+        background: linear-gradient(135deg, #3b82f6, #6366f1);
+    }
+
+    &__body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 0.4rem;
+        min-width: 0;
+    }
+
+    &__name {
+        font-size: 1.6rem;
+        font-weight: 700;
+        color: var(--text-prominent);
+    }
+
+    &__description {
+        font-size: 1.3rem;
+        line-height: 1.4;
+        color: var(--text-general);
+    }
+
+    &__tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-top: 0.2rem;
+    }
+
+    &__tag {
+        padding: 0.2rem 0.8rem;
+        border-radius: 99rem;
+        font-size: 1.1rem;
+        color: #3b82f6;
+        background: rgb(59 130 246 / 12%);
+    }
+
+    &__action {
+        flex: none;
+        font-size: 1.2rem;
+        color: var(--text-less-prominent);
+    }
+}

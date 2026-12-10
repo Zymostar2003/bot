@@ -2,12 +2,21 @@
     height: 100%;
 
     &__toggle {
-        padding-inline-start: 1rem;
-        padding-inline-end: 1rem;
         border-inline-end: 1px solid var(--general-section-1);
         display: flex;
         height: 100%;
-        cursor: pointer;
+
+        // The whole 4.8rem square is the tap target, not just the 16px icon.
+        button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 4.8rem;
+            min-height: 4.8rem;
+            height: 100%;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
     }
 
     &__footer {
@@ -149,4 +158,11 @@
             fill: var(--text-prominent);
         }
     }
+}
+
+// While the drawer slides out (about 0.4s), its faded overlay still covers the page;
+// let taps pass through it so the menu button can reopen the drawer straight away.
+.deriv-drawer__overlay.exit,
+.deriv-drawer__container.exit {
+    pointer-events: none;
 }
