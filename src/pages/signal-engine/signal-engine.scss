@@ -71,8 +71,11 @@ $signal-engine-collapse-width: 1024px;
 
     // Mobile: .main drops to "100vh - 6rem" with 0 padding, so only the tab-bar row
     // (~5rem) still needs subtracting.
+    // Phones/tablets: no side padding, so the chart runs edge to edge; the toolbar
+    // (__sidebar) keeps its own side padding instead.
     @include mobile-or-tablet-screen {
         height: calc(100vh - 11rem);
+        padding-inline: 0;
     }
 
     // No more RF/OU/EO switcher row here — Over/Under and Even/Odd moved out to their own
@@ -129,6 +132,11 @@ $signal-engine-collapse-width: 1024px;
             flex-wrap: wrap;
             align-items: flex-start;
             overflow-y: visible;
+        }
+
+        @include mobile-or-tablet-screen {
+            box-sizing: border-box;
+            padding-inline: 1.6rem;
         }
     }
 
@@ -244,6 +252,11 @@ $signal-engine-collapse-width: 1024px;
     border-radius: 1.4rem;
     overflow: hidden;
     background: var(--general-main-1);
+
+    // Edge to edge on phones/tablets (see .signal-engine's mobile padding), so no rounded corners.
+    @include mobile-or-tablet-screen {
+        border-radius: 0;
+    }
 
     &__canvas {
         position: absolute;
