@@ -1,6 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { risk_guard, RiskGuardPanel } from '@/components/risk-guard';
 import { useStore } from '@/hooks/useStore';
 import {
     LabelPairedArrowRotateLeftMdRegularIcon,
@@ -28,6 +29,14 @@ const WorkspaceGroup = observer(() => {
     const { toggleLoadModal } = load_modal;
     const { isDesktop } = useDevice();
     const [digits_anchor, setDigitsAnchor] = React.useState<{ top: number; left: number } | null>(null);
+    const [guard_anchor, setGuardAnchor] = React.useState<{ top: number; left: number } | null>(null);
+
+    const anchorFor = (element: HTMLElement) => {
+        const rect = element.getBoundingClientRect();
+        return isDesktop ? { top: rect.bottom + 8, left: rect.left } : { top: rect.top, left: rect.right + 8 };
+    };
+    const toggleGuard = (event: React.MouseEvent<HTMLElement>) =>
+        setGuardAnchor(guard_anchor ? null : anchorFor(event.currentTarget));
 
     // Opens the digit circles beside the button: to its right on the phone's vertical bar,
     // below it on the desktop's horizontal toolbar.
@@ -125,6 +134,36 @@ const WorkspaceGroup = observer(() => {
                     }
                 />
                 {digits_anchor && <BotDigitCircles anchor={digits_anchor} onClose={() => setDigitsAnchor(null)} />}
+                <ToolbarIcon
+                    popover_message={localize('Risk guard')}
+                    icon={
+                        <span
+                            className={classNames('toolbar__icon risk-guard-toggle', {
+                                'risk-guard-toggle--on': risk_guard.settings.enabled,
+                                'risk-guard-toggle--open': !!guard_anchor,
+                            })}
+                            id='db-toolbar__risk-guard-button'
+                            data-testid='dt_toolbar_risk_guard_button'
+                            role='button'
+                            aria-pressed={!!guard_anchor}
+                            aria-label={localize('Risk guard')}
+                            onClick={toggleGuard}
+                        >
+                            <svg width='20' height='20' viewBox='0 0 24 24' aria-hidden='true'>
+                                <path d='M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z' fill='currentColor' />
+                                <path
+                                    d='M8 12l3 3 5-6'
+                                    fill='none'
+                                    stroke='#fff'
+                                    strokeWidth='2'
+                                    strokeLinecap='round'
+                                    strokeLinejoin='round'
+                                />
+                            </svg>
+                        </span>
+                    }
+                />
+                {guard_anchor && <RiskGuardPanel anchor={guard_anchor} onClose={() => setGuardAnchor(null)} />}
                 {isDesktop && (
                     <>
                         <div className='vertical-divider' />

@@ -29,6 +29,10 @@ describe('digit forecast engine', () => {
         const f = buildForecast(digits, quotes, epochs, 10)!;
         expect(f.probabilities.reduce((a, b) => a + b, 0)).toBeCloseTo(1);
         f.probabilities.forEach(p => expect(Math.abs(p - 0.1)).toBeLessThan(0.03));
+        f.picks.forEach(p => {
+            expect(p.significant).toBe(false);
+            expect(p.strength).toBe('none');
+        });
     });
 
     it('picks up a planted bias toward digit 7', () => {
@@ -37,6 +41,7 @@ describe('digit forecast engine', () => {
         const match = f.picks.find(p => p.market === 'matches')!;
         expect(match.label).toBe('MATCH 7');
         expect(match.edge).toBeGreaterThan(0.5);
+        expect(match.significant).toBe(true);
         const eo = f.picks.find(p => p.market === 'even_odd')!;
         expect(eo.contract).toBe('ODD');
     });
@@ -53,6 +58,17 @@ describe('digit forecast engine', () => {
         const { digits, quotes, epochs } = makeSeries(2000, r => (r() < 0.25 ? 3 : Math.floor(r() * 10)));
         const f = buildForecast(digits, quotes, epochs, 10, new Map(), 15)!;
         expect(f.picks.find(p => p.market === 'matches')!.label).toBe('MATCH 3');
+    });
+
+    it('almost never calls a signal on fair random digits', () => {
+        let signals = 0;
+        for (let seed = 1; seed <= 30; seed++) {
+            const { digits, quotes, epochs } = makeSeries(1200, r => Math.floor(r() * 10), seed * 101);
+            const f = buildForecast(digits, quotes, epochs, 10, new Map(), 10)!;
+            signals += f.picks.filter(p => p.significant).length;
+        }
+        // 30 markets x 4 picks: at a 5% family-wise error rate, a handful at most.
+        expect(signals).toBeLessThanOrEqual(6);
     });
 
     it('waits for enough ticks', () => {

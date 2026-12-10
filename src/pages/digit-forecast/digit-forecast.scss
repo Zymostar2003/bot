@@ -141,6 +141,11 @@
         color: #475569;
     }
 
+    &__lean {
+        font-weight: 700;
+        color: #b45309;
+    }
+
     &--weak {
         border-color: #93c5fd;
 
@@ -344,4 +349,14 @@
             transition: width 0.3s;
         }
     }
+}
+
+.digit-forecast-noedge {
+    padding: 1rem 1.2rem;
+    border: 1px solid #fcd34d;
+    border-radius: 1.2rem;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 1.3rem;
+    line-height: 1.4;
 }

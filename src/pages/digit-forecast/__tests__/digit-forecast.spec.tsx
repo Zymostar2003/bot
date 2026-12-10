@@ -44,7 +44,11 @@ describe('DigitForecast', () => {
         expect(screen.getByText('No-edge baseline')).toBeInTheDocument();
         expect(screen.getAllByText('Past runs: none yet')).toHaveLength(4);
 
-        const labels = () => screen.getAllByText(/^(EVEN|ODD|OVER|UNDER|MATCH|DIFFER)( \d)?$/).map(e => e.textContent);
+        const labels = () =>
+            Array.from(document.querySelectorAll('.digit-forecast-pick__label, .digit-forecast-pick__lean')).map(
+                e => e.textContent
+            );
+        expect(labels().length).toBeGreaterThanOrEqual(4);
         const locked_labels = labels();
         let price = ticks[ticks.length - 1].quote;
         const tick = (i: number) => {
