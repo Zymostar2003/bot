@@ -14,7 +14,7 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
     {
         id: 'universal-risk-manager',
         name: 'Universal Risk Manager',
-        description: 'Rise/Fall with loss recovery',
+        description: 'Risk manager for all markets',
         badge: 'PREMIUM',
         loadXml: () => import('@/xml/deltaprime/universal-risk-manager.xml').then(module => module.default),
     },
