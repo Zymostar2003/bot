@@ -10,12 +10,15 @@ import './digit-forecast.scss';
 
 // Digit Forecast: combines every digit "loop" the app knows (frequency, drift, Agent Δ flow, Markov
 // chains, gap cycles, runs, digit EMA, tick direction, candle type and anatomy) into one forecast
-// for Even/Odd, Over/Under, Matches and Differs, and keeps score of how its picks actually did.
+// for Even/Odd, Over/Under, Matches and Differs. The forecast is made for a RUN of the next N ticks
+// (what an XML bot trades in 10-15 executions): it is locked for those N ticks — no flicker — and
+// scored against them, then the latest data is analysed again for the next run.
 
 const HISTORY = 3000;
-const TRACK = 100; // picks remembered for the live hit rate
+const RUNS_KEPT = 20; // finished runs remembered per market
 const ASSET_OPTIONS = SCAN_ASSETS.map(a => ({ text: a.l, value: a.v }));
 const CANDLE_OPTIONS = [5, 10, 20].map(n => ({ text: `${n}-tick candles`, value: String(n) }));
+const RUN_OPTIONS = [5, 10, 15, 20].map(n => ({ text: `${n}-trade runs`, value: String(n) }));
 
 const MARKET_TITLES: Record<TPick['market'], string> = {
     even_odd: 'Even / Odd',
@@ -31,9 +34,10 @@ const STRENGTH_TEXT: Record<TPick['strength'], string> = {
     strong: 'Strong',
 };
 
-type TResult = { win: boolean; fair: number };
-type TTracker = Record<TPick['market'], TResult[]>;
-const emptyTracker = (): TTracker => ({ even_odd: [], over_under: [], matches: [], differs: [] });
+type TRun = { wins: number; total: number; fair: number };
+type THistory = Record<TPick['market'], TRun[]>;
+const emptyHistory = (): THistory => ({ even_odd: [], over_under: [], matches: [], differs: [] });
+type TLocked = { forecast: TForecast; epoch: number };
 
 const lastDigitOf = (price: number, pip: number) => parseInt(Number(price).toFixed(pip).slice(-1), 10);
 const pct = (v: number, digits = 1) => `${(v * 100).toFixed(digits)}%`;
@@ -70,15 +74,22 @@ const ForecastIcon = () => (
     </svg>
 );
 
-const PickCard = ({ pick, results }: { pick: TPick; results: TResult[] }) => {
-    const wins = results.filter(r => r.win).length;
-    const fair = results.length ? results.reduce((s, r) => s + r.fair, 0) / results.length : pick.fair;
+type TPickCardProps = { pick: TPick; horizon: number; run: { wins: number; done: number }; history: TRun[] };
+
+const PickCard = ({ pick, horizon, run, history }: TPickCardProps) => {
+    const past_wins = history.reduce((s, r) => s + r.wins, 0);
+    const past_total = history.reduce((s, r) => s + r.total, 0);
+    const past_fair = past_total ? history.reduce((s, r) => s + r.fair * r.total, 0) / past_total : pick.fair;
     return (
         <div className={`digit-forecast-pick digit-forecast-pick--${pick.strength}`}>
             <div className='digit-forecast-pick__market'>{MARKET_TITLES[pick.market]}</div>
             <div className='digit-forecast-pick__label'>{pick.label}</div>
             <div className='digit-forecast-pick__chance'>
-                Win chance <strong>{pct(pick.probability)}</strong> · fair {pct(pick.fair, 0)}
+                Win chance <strong>{pct(pick.probability)}</strong> per trade · fair {pct(pick.fair, 0)}
+            </div>
+            <div className='digit-forecast-pick__chance'>
+                Expected <strong>{(pick.probability * horizon).toFixed(1)}</strong> wins of {horizon} (fair{' '}
+                {(pick.fair * horizon).toFixed(1)})
             </div>
             <div className='digit-forecast-pick__row'>
                 <span className='digit-forecast-pick__badge'>{STRENGTH_TEXT[pick.strength]}</span>
@@ -89,13 +100,16 @@ const PickCard = ({ pick, results }: { pick: TPick; results: TResult[] }) => {
             </div>
             <div className='digit-forecast-pick__meta'>{pick.agree} of 13 methods agree</div>
             <div className='digit-forecast-pick__meta'>
-                {results.length ? (
+                This run: <strong>{run.wins}</strong> won of {run.done}
+            </div>
+            <div className='digit-forecast-pick__meta'>
+                {history.length ? (
                     <>
-                        Live hits: <strong>{pct(wins / results.length, 0)}</strong> of last {results.length} (fair{' '}
-                        {pct(fair, 0)})
+                        Past {history.length} runs: <strong>{pct(past_wins / past_total, 0)}</strong> won (fair{' '}
+                        {pct(past_fair, 0)})
                     </>
                 ) : (
-                    'Live hits: counting…'
+                    'Past runs: none yet'
                 )}
             </div>
         </div>
@@ -170,16 +184,18 @@ const DeltaPanel = ({ deltas, avg }: { deltas: number[]; avg: number }) => {
 const DigitForecast = () => {
     const [symbol, setSymbol] = React.useState(SCAN_ASSETS[5].v);
     const [candle_size, setCandleSize] = React.useState(10);
+    const [horizon, setHorizon] = React.useState(15);
     const { ticks, pip } = useTicks(symbol);
     const cache_ref = React.useRef<TScoreCache>(new Map());
-    const pending_ref = React.useRef<{ epoch: number; picks: TPick[] } | null>(null);
-    const [tracker, setTracker] = React.useState<TTracker>(emptyTracker);
+    const [locked, setLocked] = React.useState<TLocked | null>(null);
+    const [history, setHistory] = React.useState<THistory>(emptyHistory);
 
+    // Any setting change starts over: new analysis, no past runs.
     React.useEffect(() => {
         cache_ref.current = new Map();
-        pending_ref.current = null;
-        setTracker(emptyTracker());
-    }, [symbol, candle_size]);
+        setLocked(null);
+        setHistory(emptyHistory());
+    }, [symbol, candle_size, horizon]);
 
     const series = React.useMemo(
         () => ({
@@ -190,34 +206,58 @@ const DigitForecast = () => {
         [ticks, pip]
     );
 
-    const forecast = React.useMemo(
-        () => buildForecast(series.digits, series.quotes, series.epochs, candle_size, cache_ref.current),
-        [series, candle_size]
-    );
+    // Digits that came after the forecast was locked (the current run's trades).
+    const run_digits = React.useMemo(() => {
+        if (!locked) return [];
+        const index = series.epochs.lastIndexOf(locked.epoch);
+        return index < 0 ? [] : series.digits.slice(index + 1, index + 1 + horizon);
+    }, [locked, series, horizon]);
 
-    // Score the previous forecast against the tick that just came, then remember this one.
-    React.useEffect(() => {
+    const analyse = React.useCallback(() => {
         const n = series.epochs.length;
-        if (!forecast || !n) return;
-        const latest_epoch = series.epochs[n - 1];
-        const pending = pending_ref.current;
-        if (pending && pending.epoch < latest_epoch && n > 1 && series.epochs[n - 2] === pending.epoch) {
-            const digit = series.digits[n - 1];
-            setTracker(prev => {
-                const next = { ...prev };
-                pending.picks.forEach(pick => {
-                    next[pick.market] = [
-                        ...prev[pick.market].slice(-(TRACK - 1)),
-                        { win: pickWins(pick, digit), fair: pick.fair },
-                    ];
-                });
-                return next;
-            });
-        }
-        pending_ref.current = { epoch: latest_epoch, picks: forecast.picks };
-    }, [forecast, series]);
+        const forecast = buildForecast(
+            series.digits,
+            series.quotes,
+            series.epochs,
+            candle_size,
+            cache_ref.current,
+            horizon
+        );
+        setLocked(forecast ? { forecast, epoch: series.epochs[n - 1] } : null);
+    }, [series, candle_size, horizon]);
 
+    // Analyse once, keep the forecast locked for the whole run, then record the run and analyse
+    // the latest data again. Between those moments nothing on screen changes.
+    React.useEffect(() => {
+        if (!locked) {
+            analyse();
+            return;
+        }
+        const lost = series.epochs.length > 0 && series.epochs.lastIndexOf(locked.epoch) < 0;
+        if (run_digits.length >= horizon || lost) {
+            if (!lost) {
+                setHistory(prev => {
+                    const next = { ...prev };
+                    locked.forecast.picks.forEach(pick => {
+                        next[pick.market] = [
+                            ...prev[pick.market].slice(-(RUNS_KEPT - 1)),
+                            {
+                                wins: run_digits.filter(d => pickWins(pick, d)).length,
+                                total: run_digits.length,
+                                fair: pick.fair,
+                            },
+                        ];
+                    });
+                    return next;
+                });
+            }
+            analyse();
+        }
+    }, [locked, run_digits, horizon, series, analyse]);
+
+    const forecast = locked?.forecast ?? null;
     const last_tick = ticks[ticks.length - 1];
+    const left = Math.max(0, horizon - run_digits.length);
 
     return (
         <div className='digit-forecast'>
@@ -235,6 +275,14 @@ const DigitForecast = () => {
                 />
                 <SelectNative
                     className='digit-forecast__select digit-forecast__select--small'
+                    list_items={RUN_OPTIONS}
+                    value={String(horizon)}
+                    should_show_empty_option={false}
+                    placeholder='Run length'
+                    onChange={e => setHorizon(Number(e.target.value))}
+                />
+                <SelectNative
+                    className='digit-forecast__select digit-forecast__select--small'
                     list_items={CANDLE_OPTIONS}
                     value={String(candle_size)}
                     should_show_empty_option={false}
@@ -247,21 +295,39 @@ const DigitForecast = () => {
                 <div className='digit-forecast__loading'>Loading ticks…</div>
             ) : (
                 <div className='digit-forecast__body'>
-                    {last_tick && (
-                        <div className='digit-forecast__price'>
-                            {Number(last_tick.quote).toFixed(pip)}
-                            <span> · next-tick forecast from {forecast.sample_size} ticks and 13 methods</span>
+                    <div className='digit-forecast-lock'>
+                        <div className='digit-forecast-lock__text'>
+                            <strong>Forecast locked for the next {horizon} trades</strong>
+                            <span>
+                                {left} left · price {last_tick ? Number(last_tick.quote).toFixed(pip) : '—'} · from{' '}
+                                {forecast.sample_size} ticks and 13 methods
+                            </span>
                         </div>
-                    )}
+                        <button type='button' className='digit-forecast-lock__button' onClick={analyse}>
+                            Re-analyse now
+                        </button>
+                        <div className='digit-forecast-lock__track'>
+                            <span style={{ width: `${((horizon - left) / horizon) * 100}%` }} />
+                        </div>
+                    </div>
 
                     <div className='digit-forecast__picks'>
                         {forecast.picks.map(pick => (
-                            <PickCard key={pick.market} pick={pick} results={tracker[pick.market]} />
+                            <PickCard
+                                key={pick.market}
+                                pick={pick}
+                                horizon={horizon}
+                                run={{
+                                    wins: run_digits.filter(d => pickWins(pick, d)).length,
+                                    done: run_digits.length,
+                                }}
+                                history={history[pick.market]}
+                            />
                         ))}
                     </div>
 
                     <section className='digit-forecast-card'>
-                        <h3 className='digit-forecast-card__title'>Next digit — combined probability</h3>
+                        <h3 className='digit-forecast-card__title'>Digit chances for the next {horizon} trades</h3>
                         <div className='digit-circle-grid'>
                             {forecast.probabilities.map((p, d) => (
                                 <DigitCircle
@@ -269,7 +335,7 @@ const DigitForecast = () => {
                                     digit={d}
                                     pct={p * 100}
                                     tone={toneOf(forecast.probabilities, d)}
-                                    is_current={d === series.digits[series.digits.length - 1]}
+                                    is_current={false}
                                 />
                             ))}
                         </div>
@@ -279,7 +345,9 @@ const DigitForecast = () => {
                     <DeltaPanel deltas={forecast.last50_deltas} avg={forecast.delta_flow} />
 
                     <section className='digit-forecast-card'>
-                        <h3 className='digit-forecast-card__title'>Methods (weighted by their last 150 ticks)</h3>
+                        <h3 className='digit-forecast-card__title'>
+                            Methods (weighted by how their forecasts held over past {horizon}-trade runs)
+                        </h3>
                         <table className='digit-forecast-methods'>
                             <thead>
                                 <tr>
