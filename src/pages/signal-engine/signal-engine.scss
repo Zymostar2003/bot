@@ -314,12 +314,15 @@ $signal-engine-collapse-width: 1024px;
     }
 
     // Digit circles panel, under the buttons; spans the chart left of the price axis.
-    &__digits {
+    &__digits-wrap {
         position: absolute;
         top: 5.2rem;
         left: 0.8rem;
         right: 8.4rem;
         z-index: 2;
+    }
+
+    &__digits {
         display: grid;
         grid-template-columns: repeat(10, minmax(0, 1fr));
         gap: 0.6rem 0.2rem;

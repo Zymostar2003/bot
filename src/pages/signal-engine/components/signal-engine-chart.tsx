@@ -26,6 +26,33 @@ const MIN_BAR_SPACING = 2;
 const MAX_BAR_SPACING = 40;
 const ZOOM_STEP = 1.4;
 
+// Vertical zoom: the price scale keeps auto-fitting the candles, and these margins (fractions of
+// the chart height left empty above/below them) decide how tall the candles are drawn. Smaller
+// margins stretch the candles, bigger ones squeeze them. Defaults match lightweight-charts'.
+const DEFAULT_MARGIN_TOP = 0.2;
+const DEFAULT_MARGIN_BOTTOM = 0.1;
+const MIN_V_SCALE = 0.1;
+const MAX_V_SCALE = 4;
+const MAX_MARGINS_TOTAL = 0.9;
+const PANEL_GAP_PX = 8;
+
+export const getScaleMargins = (v_scale: number, min_top = 0) => {
+    let top = DEFAULT_MARGIN_TOP * v_scale;
+    let bottom = DEFAULT_MARGIN_BOTTOM * v_scale;
+    // Keep the candles below the digit circles while they're open.
+    if (top < min_top) {
+        bottom = bottom * ((1 - min_top) / (1 - top));
+        top = min_top;
+    }
+    const total = top + bottom;
+    if (total > MAX_MARGINS_TOTAL) {
+        const shrink = MAX_MARGINS_TOTAL / total;
+        top *= shrink;
+        bottom *= shrink;
+    }
+    return { top, bottom };
+};
+
 const getDefaultBarSpacing = (width: number) => (width < NARROW_WIDTH ? BAR_SPACING_NARROW : BAR_SPACING_WIDE);
 
 // Faithful port of initChart/updateChart/updateGraviton/updatePulse and the Graviton×Pulse
@@ -166,6 +193,18 @@ const DigitCircles = observer(() => {
     );
 });
 
+// Vertical arrows: pointing apart = stretch the candles taller, pointing together = squeeze.
+const VerticalIcon = ({ expand = false }: { expand?: boolean }) => (
+    <svg width='18' height='18' viewBox='0 0 18 18' aria-hidden='true'>
+        <line x1='3' y1='9' x2='15' y2='9' stroke='currentColor' strokeWidth='1.4' strokeDasharray='2 2' />
+        {expand ? (
+            <path d='M9 1 L5.5 4.5 H12.5 Z M9 17 L5.5 13.5 H12.5 Z' fill='currentColor' />
+        ) : (
+            <path d='M9 7 L5.5 3.5 H12.5 Z M9 11 L5.5 14.5 H12.5 Z' fill='currentColor' />
+        )}
+    </svg>
+);
+
 const SignalEngineChart = observer(() => {
     const { signal_engine, ui } = useStore();
     const {
@@ -186,6 +225,53 @@ const SignalEngineChart = observer(() => {
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
+    const [v_scale, setVScale] = React.useState(1);
+    const [panel_top, setPanelTop] = React.useState(0);
+    const digits_ref = React.useRef<HTMLDivElement | null>(null);
+
+    // How far down (as a fraction of the chart height) the digit circles reach.
+    React.useLayoutEffect(() => {
+        const panel = digits_ref.current;
+        const container = container_ref.current;
+        if (!show_digits || !panel || !container) {
+            setPanelTop(0);
+            return undefined;
+        }
+        const measure = () => {
+            const height = container.clientHeight;
+            if (!height) return;
+            const bottom = panel.offsetTop + panel.offsetHeight + PANEL_GAP_PX;
+            setPanelTop(Math.min(0.8, bottom / height));
+        };
+        measure();
+        if (typeof ResizeObserver === 'undefined') return undefined;
+        const observer = new ResizeObserver(measure);
+        observer.observe(panel);
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, [show_digits]);
+
+    React.useEffect(() => {
+        const chart = chart_ref.current;
+        if (!chart) return;
+        try {
+            chart
+                .priceScale('right')
+                .applyOptions({ autoScale: true, scaleMargins: getScaleMargins(v_scale, panel_top) });
+        } catch {
+            // price scale not ready yet
+        }
+    }, [v_scale, panel_top]);
+
+    const zoomVertical = React.useCallback((factor: number) => {
+        setVScale(value => Math.min(MAX_V_SCALE, Math.max(MIN_V_SCALE, value * factor)));
+        // Re-fit in case the price axis was dragged by hand (which turns auto-fit off).
+        try {
+            chart_ref.current?.priceScale('right').applyOptions({ autoScale: true });
+        } catch {
+            // price scale not ready yet
+        }
+    }, []);
 
     // Default zoom for this screen width, scrolled to the latest candle.
     const resetView = React.useCallback(() => {
@@ -194,6 +280,12 @@ const SignalEngineChart = observer(() => {
         const width = container_ref.current?.clientWidth ?? 0;
         chart.timeScale().applyOptions({ barSpacing: getDefaultBarSpacing(width) });
         chart.timeScale().scrollToRealTime();
+        setVScale(1);
+        try {
+            chart.priceScale('right').applyOptions({ autoScale: true });
+        } catch {
+            // price scale not ready yet
+        }
     }, []);
 
     const zoom = React.useCallback((factor: number) => {
@@ -280,12 +372,8 @@ const SignalEngineChart = observer(() => {
         candle_series.applyOptions({ priceFormat: price_format });
         graviton_series_ref.current?.applyOptions({ priceFormat: price_format });
         pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
+        // No forced auto-fit here: it would undo the user's own vertical zoom on every tick.
         candle_series.setData(data);
-        try {
-            chart.priceScale('right').applyOptions({ autoScale: true });
-        } catch {
-            // price scale not ready yet — safe to ignore, next update retries
-        }
 
         const view_key = `${symbol}|${granularity}`;
         if (last_view_key_ref.current !== view_key) {
@@ -328,6 +416,12 @@ const SignalEngineChart = observer(() => {
                 <button type='button' aria-label='Reset zoom' onClick={resetView}>
                     ⟲
                 </button>
+                <button type='button' aria-label='Stretch candles vertically' onClick={() => zoomVertical(0.6)}>
+                    <VerticalIcon expand />
+                </button>
+                <button type='button' aria-label='Squeeze candles vertically' onClick={() => zoomVertical(1 / 0.6)}>
+                    <VerticalIcon />
+                </button>
                 <button
                     type='button'
                     aria-label='Show digit percentages'
@@ -340,7 +434,11 @@ const SignalEngineChart = observer(() => {
                     0-9
                 </button>
             </div>
-            {show_digits && <DigitCircles />}
+            {show_digits && (
+                <div ref={digits_ref} className='signal-engine-chart__digits-wrap'>
+                    <DigitCircles />
+                </div>
+            )}
         </div>
     );
 });
