@@ -3,10 +3,6 @@ import { observer } from 'mobx-react-lite';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { load, save_types } from '@/external/bot-skeleton';
 import { useStore } from '@/hooks/useStore';
-import {
-    LabelPairedChevronRightCaptionRegularIcon,
-    LabelPairedShieldCheckCaptionRegularIcon,
-} from '@deriv/quill-icons/LabelPaired';
 import { Localize } from '@deriv-com/translations';
 import { DELTAPRIME_BOTS, TDeltaprimeBot } from './bots';
 import './deltaprime-bots.scss';
@@ -23,6 +19,28 @@ const waitForWorkspace = async (timeout_ms = 10000) => {
     }
     return null;
 };
+
+const RobotIcon = () => (
+    <svg className='deltaprime-bots__robot' viewBox='0 0 48 48' aria-hidden='true'>
+        <line x1='24' y1='4' x2='24' y2='10' stroke='#4a76d1' strokeWidth='2.5' strokeLinecap='round' />
+        <circle cx='24' cy='4' r='3' fill='#f87171' />
+        <rect x='3' y='20' width='5' height='12' rx='2' fill='#4a76d1' />
+        <rect x='40' y='20' width='5' height='12' rx='2' fill='#4a76d1' />
+        <rect x='7' y='10' width='34' height='32' rx='8' fill='#dbe7ff' stroke='#4a76d1' strokeWidth='2.5' />
+        <circle cx='17' cy='22' r='4.5' fill='#fff' stroke='#4a76d1' strokeWidth='2' />
+        <circle cx='31' cy='22' r='4.5' fill='#fff' stroke='#4a76d1' strokeWidth='2' />
+        <circle cx='17' cy='22' r='2' fill='#1e3a8a' />
+        <circle cx='31' cy='22' r='2' fill='#1e3a8a' />
+        <rect x='14' y='31' width='20' height='6' rx='2' fill='#fff' stroke='#4a76d1' strokeWidth='2' />
+        <path d='M19 31v6M24 31v6M29 31v6' stroke='#4a76d1' strokeWidth='1.5' />
+    </svg>
+);
+
+const StarIcon = () => (
+    <svg viewBox='0 0 24 24' aria-hidden='true'>
+        <path d='M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z' fill='#facc15' />
+    </svg>
+);
 
 const DeltaprimeBots = observer(() => {
     const { dashboard } = useStore();
@@ -58,9 +76,6 @@ const DeltaprimeBots = observer(() => {
 
     return (
         <div className='deltaprime-bots'>
-            <p className='deltaprime-bots__intro'>
-                <Localize i18n_default_text='Tap a bot to open it in Bot Builder.' />
-            </p>
             {error && (
                 <p className='deltaprime-bots__error' role='alert'>
                     {error}
@@ -68,40 +83,40 @@ const DeltaprimeBots = observer(() => {
             )}
             <div className='deltaprime-bots__list'>
                 {DELTAPRIME_BOTS.map(bot => (
-                    <button
-                        key={bot.id}
-                        type='button'
-                        className='deltaprime-bots__card'
-                        onClick={() => openBot(bot)}
-                        disabled={loading_id !== null}
-                        aria-busy={loading_id === bot.id}
-                    >
-                        <span className='deltaprime-bots__icon'>
-                            <LabelPairedShieldCheckCaptionRegularIcon height='28px' width='28px' fill='#fff' />
-                        </span>
-                        <span className='deltaprime-bots__body'>
-                            <span className='deltaprime-bots__name'>{bot.name}</span>
-                            <span className='deltaprime-bots__description'>{bot.description}</span>
-                            <span className='deltaprime-bots__tags'>
-                                {bot.tags.map(tag => (
-                                    <span key={tag} className='deltaprime-bots__tag'>
-                                        {tag}
-                                    </span>
-                                ))}
-                            </span>
-                        </span>
-                        <span className='deltaprime-bots__action'>
+                    <article key={bot.id} className='deltaprime-bots__card'>
+                        <span className='deltaprime-bots__badge'>{bot.badge}</span>
+                        <header className='deltaprime-bots__header'>
+                            <RobotIcon />
+                            <h3 className='deltaprime-bots__name'>{bot.name}</h3>
+                        </header>
+                        <div className='deltaprime-bots__stars' aria-label='Rated 5 out of 5'>
+                            {[0, 1, 2, 3, 4].map(index => (
+                                <StarIcon key={index} />
+                            ))}
+                        </div>
+                        <p className='deltaprime-bots__description'>{bot.description}</p>
+                        <div className='deltaprime-bots__tags'>
+                            {bot.tags.map(tag => (
+                                <span key={tag} className='deltaprime-bots__tag'>
+                                    {tag}
+                                </span>
+                            ))}
+                        </div>
+                        <button
+                            type='button'
+                            className='deltaprime-bots__load'
+                            onClick={() => openBot(bot)}
+                            disabled={loading_id !== null}
+                            aria-busy={loading_id === bot.id}
+                            aria-label={`Load ${bot.name}`}
+                        >
                             {loading_id === bot.id ? (
-                                <Localize i18n_default_text='Opening…' />
+                                <Localize i18n_default_text='Loading…' />
                             ) : (
-                                <LabelPairedChevronRightCaptionRegularIcon
-                                    height='20px'
-                                    width='20px'
-                                    fill='var(--text-less-prominent)'
-                                />
+                                <Localize i18n_default_text='Load bot' />
                             )}
-                        </span>
-                    </button>
+                        </button>
+                    </article>
                 ))}
             </div>
         </div>

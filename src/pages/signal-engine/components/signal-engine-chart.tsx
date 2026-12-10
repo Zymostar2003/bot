@@ -16,7 +16,16 @@ import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
 
-const VISIBLE_BARS = 80;
+// Candle spacing in px (the candle body is ~80% of it). Phones get 8px (~40 candles on screen)
+// instead of squeezing a fixed 80 candles into the width, which left ~3px-wide candles.
+const BAR_SPACING_NARROW = 8;
+const BAR_SPACING_WIDE = 12;
+const NARROW_WIDTH = 600;
+const MIN_BAR_SPACING = 2;
+const MAX_BAR_SPACING = 40;
+const ZOOM_STEP = 1.4;
+
+const getDefaultBarSpacing = (width: number) => (width < NARROW_WIDTH ? BAR_SPACING_NARROW : BAR_SPACING_WIDE);
 
 // Faithful port of initChart/updateChart/updateGraviton/updatePulse and the Graviton×Pulse
 // crossover markers (reference: reference/index-335-black-bars.html, lines 12276-12419 and
@@ -56,19 +65,16 @@ const buildChartOptions = () => ({
         borderColor: readToken('--border-normal', '#2a2d3e'),
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 8,
-        barSpacing: 12,
-        minBarSpacing: 4,
+        rightOffset: 4,
+        minBarSpacing: MIN_BAR_SPACING,
         fixLeftEdge: false,
         fixRightEdge: false,
     },
-    // Disabling vertical touch-drag panning and wheel/pinch zoom stops the chart from
-    // capturing the gestures a user actually means for the page (mouse wheel over the chart
-    // otherwise zooms it instead of scrolling .signal-engine__main). Horizontal panning
-    // (pressedMouseMove, horzTouchDrag, axisPressedMouseMove) is left at its default so the
-    // chart is still draggable left/right and the price/time axes are still adjustable.
+    // Pinch (touch) and mouse-wheel zoom are on, plus the +/− buttons. Vertical touch-drag stays
+    // off so a vertical swipe over the chart still scrolls the page; horizontal drag pans the
+    // chart, and dragging the price/time axes rescales them (double-tap an axis to reset it).
     handleScroll: { vertTouchDrag: false },
-    handleScale: { axisDoubleClickReset: false, mouseWheel: false, pinch: false },
+    handleScale: { axisDoubleClickReset: true, mouseWheel: true, pinch: true },
 });
 
 const toCandleData = (candles: TCandle[]): CandlestickData<Time>[] =>
@@ -108,12 +114,33 @@ const SignalEngineChart = observer(() => {
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
 
+    // Default zoom for this screen width, scrolled to the latest candle.
+    const resetView = React.useCallback(() => {
+        const chart = chart_ref.current;
+        if (!chart) return;
+        const width = container_ref.current?.clientWidth ?? 0;
+        chart.timeScale().applyOptions({ barSpacing: getDefaultBarSpacing(width) });
+        chart.timeScale().scrollToRealTime();
+    }, []);
+
+    const zoom = React.useCallback((factor: number) => {
+        const time_scale = chart_ref.current?.timeScale();
+        if (!time_scale) return;
+        const bar_spacing = time_scale.options().barSpacing * factor;
+        time_scale.applyOptions({
+            barSpacing: Math.min(MAX_BAR_SPACING, Math.max(MIN_BAR_SPACING, bar_spacing)),
+        });
+    }, []);
+
     // ── Mount / unmount (once) ──
     React.useEffect(() => {
         const container = container_ref.current;
         if (!container) return undefined;
 
-        const chart = createChart(container, buildChartOptions());
+        const chart = createChart(container, {
+            ...buildChartOptions(),
+            timeScale: { ...buildChartOptions().timeScale, barSpacing: getDefaultBarSpacing(container.clientWidth) },
+        });
         const candle_series = chart.addCandlestickSeries({
             upColor: readToken('--status-success', '#00c853'),
             downColor: readToken('--status-danger', '#ff5252'),
@@ -185,16 +212,9 @@ const SignalEngineChart = observer(() => {
         const view_key = `${symbol}|${granularity}`;
         if (last_view_key_ref.current !== view_key) {
             last_view_key_ref.current = view_key;
-            try {
-                chart.timeScale().setVisibleLogicalRange({
-                    from: Math.max(0, data.length - VISIBLE_BARS),
-                    to: data.length + 8,
-                });
-            } catch {
-                chart.timeScale().fitContent();
-            }
+            resetView();
         }
-    }, [candle_history, symbol, granularity]);
+    }, [candle_history, symbol, granularity, resetView]);
 
     // ── Graviton overlay (reference: updateGraviton) ──
     React.useEffect(() => {
@@ -217,7 +237,22 @@ const SignalEngineChart = observer(() => {
         pulse_series.setMarkers(toMarkers(chart_markers));
     }, [chart_markers]);
 
-    return <div ref={container_ref} className='signal-engine-chart' />;
+    return (
+        <div className='signal-engine-chart'>
+            <div ref={container_ref} className='signal-engine-chart__canvas' />
+            <div className='signal-engine-chart__zoom'>
+                <button type='button' aria-label='Zoom in' onClick={() => zoom(ZOOM_STEP)}>
+                    +
+                </button>
+                <button type='button' aria-label='Zoom out' onClick={() => zoom(1 / ZOOM_STEP)}>
+                    −
+                </button>
+                <button type='button' aria-label='Reset zoom' onClick={resetView}>
+                    ⟲
+                </button>
+            </div>
+        </div>
+    );
 });
 
 export default SignalEngineChart;

@@ -240,9 +240,47 @@ $signal-engine-collapse-width: 1024px;
     width: 100%;
     flex: 1;
     min-height: 24rem;
+    position: relative;
     border-radius: 1.4rem;
     overflow: hidden;
     background: var(--general-main-1);
+
+    &__canvas {
+        position: absolute;
+        inset: 0;
+    }
+
+    // Sits left of the price axis, near the top, above the chart canvas.
+    &__zoom {
+        position: absolute;
+        top: 0.8rem;
+        left: 0.8rem;
+        z-index: 2;
+        display: flex;
+        gap: 0.6rem;
+
+        button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 3.6rem;
+            height: 3.6rem;
+            border: 1px solid var(--border-normal);
+            border-radius: 0.8rem;
+            background: var(--general-main-1);
+            color: var(--text-prominent);
+            font-size: 2rem;
+            line-height: 1;
+            cursor: pointer;
+            opacity: 0.85;
+            touch-action: manipulation;
+
+            &:active {
+                opacity: 1;
+                background: var(--general-section-1);
+            }
+        }
+    }
 }
 
 .signal-engine-group-box {
