@@ -1,9 +1,11 @@
 import { CANDLE_TYPE_LABELS, candleAnatomy, TCandleAnatomy } from './candles';
 import { candlePatternCounts, deltaFlow, MODELS, normalize, TModelInput } from './models';
 
-// Combines every model into one digit forecast. Each model is scored on the last BACKTEST ticks
-// (the log of the probability it gave to the digit that actually came) and weighted by that
-// record — Bayesian model averaging. The no-edge baseline takes part, so when no model beats
+// Combines every model into one digit forecast for a RUN of the next `horizon` ticks (a bot doing
+// 10-15 trades). Each model is backtested on the last BACKTEST starting points: the forecast it
+// made at that point is held fixed and scored on the `horizon` digits that followed (mean log of
+// the probability it gave them), so the models whose pattern actually held for a whole run get
+// the weight — Bayesian model averaging. The no-edge baseline takes part, so when no model beats
 // chance the forecast stays near 10% per digit and the picks say "no edge" instead of guessing.
 
 export const BACKTEST = 150;
@@ -47,8 +49,9 @@ export type TForecast = {
     sample_size: number;
 };
 
-// Per-tick scores cache: key = epoch of the scored tick, value = log-probability per model.
-export type TScoreCache = Map<number, number[]>;
+// Prediction cache: key = epoch of the last tick a forecast was made after, value = each model's
+// digit probabilities at that point. Predictions never change, so each point is computed once.
+export type TScoreCache = Map<number, number[][]>;
 
 const EVEN = (d: number) => d % 2 === 0;
 
@@ -138,37 +141,46 @@ export function buildForecast(
     quotes: number[],
     epochs: number[],
     candle_size: number,
-    cache: TScoreCache = new Map()
+    cache: TScoreCache = new Map(),
+    horizon = 1
 ): TForecast | null {
     const n = digits.length;
     if (n < MIN_TICKS) return null;
     const input = (end: number): TModelInput => ({ digits, quotes, end, candle_size });
 
-    // Score every model on each of the last BACKTEST ticks (cached by epoch, so each tick is
-    // scored once): the forecast made just before tick t, checked against tick t's digit.
-    const from = Math.max(MIN_TICKS / 2, n - BACKTEST);
+    // Predictions each model made with the ticks before index t (cached by the epoch of tick t-1).
+    const predictionsAt = (t: number) => {
+        let preds = cache.get(epochs[t - 1]);
+        if (!preds) {
+            preds = MODELS.map(model => model.predict(input(t)));
+            cache.set(epochs[t - 1], preds);
+        }
+        return preds;
+    };
+
+    // Backtest: forecasts made at t, held for the `horizon` ticks t..t+horizon-1.
+    const last_start = n - horizon;
+    const from = Math.max(MIN_TICKS / 2, last_start - BACKTEST + 1);
     const totals = MODELS.map(() => 0);
     const hits = MODELS.map(() => 0);
     let scored = 0;
-    for (let t = from; t < n; t++) {
-        let scores = cache.get(epochs[t]);
-        if (!scores) {
-            scores = MODELS.map(model => {
-                const p = model.predict(input(t));
-                return Math.log(Math.max(p[digits[t]], 1e-6));
-            });
-            cache.set(epochs[t], scores);
-        }
-        scores.forEach((s, m) => {
-            totals[m] += s;
-            // "hit" = the model gave the digit that came at least the fair 10%
-            hits[m] += s >= Math.log(0.1) ? 1 : 0;
+    for (let t = from; t <= last_start; t++) {
+        const preds = predictionsAt(t);
+        preds.forEach((p, m) => {
+            let log_sum = 0;
+            for (let k = 0; k < horizon; k++) {
+                const prob = p[digits[t + k]];
+                log_sum += Math.log(Math.max(prob, 1e-6));
+                // "hit" = the model gave the digit that came at least the fair 10%
+                if (prob >= 0.1) hits[m] += 1;
+            }
+            totals[m] += log_sum / horizon;
         });
-        scored += 1;
+        scored += horizon;
     }
-    // Forget scores of ticks that fell out of the window.
-    if (cache.size > BACKTEST * 3) {
-        const keep = new Set(epochs.slice(from));
+    // Forget predictions that fell out of the window.
+    if (cache.size > (BACKTEST + horizon) * 3) {
+        const keep = new Set(epochs.slice(from - 1));
         cache.forEach((_v, k) => {
             if (!keep.has(k)) cache.delete(k);
         });
@@ -176,7 +188,7 @@ export function buildForecast(
 
     const max_total = Math.max(...totals);
     const weights = normalize(totals.map(t => Math.exp(t - max_total)));
-    const predictions = MODELS.map(model => model.predict(input(n)));
+    const predictions = predictionsAt(n);
     const probabilities = normalize(
         [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => predictions.reduce((s, p, m) => s + weights[m] * p[d], 0))
     );

@@ -290,3 +290,58 @@
         font-size: 1.1rem;
     }
 }
+
+// "Forecast locked" bar with the run countdown.
+.digit-forecast-lock {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 1rem 1.2rem;
+    border: 1px solid #93c5fd;
+    border-radius: 1.2rem;
+    background: #eff6ff;
+
+    &__text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        font-size: 1.4rem;
+        color: #1d4ed8;
+
+        span {
+            font-size: 1.2rem;
+            color: #475569;
+        }
+    }
+
+    &__button {
+        flex: none;
+        padding: 0.8rem 1.2rem;
+        border: 0;
+        border-radius: 0.8rem;
+        background: #2563eb;
+        color: #fff;
+        font-size: 1.2rem;
+        font-weight: 700;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    &__track {
+        width: 100%;
+        height: 0.6rem;
+        border-radius: 0.3rem;
+        background: #dbeafe;
+        overflow: hidden;
+
+        span {
+            display: block;
+            height: 100%;
+            background: #2563eb;
+            transition: width 0.3s;
+        }
+    }
+}

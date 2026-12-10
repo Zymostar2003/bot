@@ -49,6 +49,12 @@ describe('digit forecast engine', () => {
         expect(eo.probability).toBeGreaterThan(0.8);
     });
 
+    it('scores methods over a whole run and still finds a lasting bias', () => {
+        const { digits, quotes, epochs } = makeSeries(2000, r => (r() < 0.25 ? 3 : Math.floor(r() * 10)));
+        const f = buildForecast(digits, quotes, epochs, 10, new Map(), 15)!;
+        expect(f.picks.find(p => p.market === 'matches')!.label).toBe('MATCH 3');
+    });
+
     it('waits for enough ticks', () => {
         const { digits, quotes, epochs } = makeSeries(50, r => Math.floor(r() * 10));
         expect(buildForecast(digits, quotes, epochs, 10)).toBeNull();
