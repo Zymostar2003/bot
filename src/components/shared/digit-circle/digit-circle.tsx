@@ -2,7 +2,7 @@ import React from 'react';
 import classNames from 'classnames';
 import './digit-circle.scss';
 
-export type TDigitCircleTone = 'most' | 'least' | 'none';
+export type TDigitCircleTone = 'most' | 'second_most' | 'second_least' | 'least' | 'none';
 
 type TDigitCircleProps = {
     digit: number;
@@ -15,8 +15,9 @@ type TDigitCircleProps = {
     className?: string;
 };
 
-// One round digit used by every digit-stats view: dark disc, green ring for the most frequent
-// digit, red ring for the least, a red pointer above the latest tick's digit.
+// One round digit used by every digit-stats view: dark disc with a thick half-circle arc on its
+// inner edge — green for the most frequent digit, pink for the 2nd most, orange for the 2nd
+// least, red for the least — and a red pointer above the latest tick's digit.
 const DigitCircle = ({
     digit,
     pct,

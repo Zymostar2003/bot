@@ -11,7 +11,7 @@ const SAMPLE_SIZE = 1000;
 // Ties are compared on the 1-decimal-rounded percentage, matching the reference's
 // `toFixed(1)` string comparison (`s.pct === _gp` etc.) — digits sharing the *displayed*
 // percentage of the top/2nd/bottom digit share that digit's tier, with the reference's
-// if/else-if priority preserved: top > bottom > second.
+// if/else-if priority preserved: top > bottom > second, then second-from-bottom last.
 export function rankDigits(fullHistory: TFullHistoryTick[]): TDigitRank[] {
     const p1000 = dPcts(fullHistory, SAMPLE_SIZE);
     const rounded = p1000.map(d => Math.round(d.pct * 10) / 10);
@@ -19,11 +19,15 @@ export function rankDigits(fullHistory: TFullHistoryTick[]): TDigitRank[] {
     const topPct = rounded[sortedIdx[0]];
     const secondPct = rounded[sortedIdx[1]];
     const bottomPct = rounded[sortedIdx[9]];
+    const secondBottomPct = rounded[sortedIdx[8]];
 
     return p1000.map((d, digit) => {
         const pct = rounded[digit];
-        const tier: TDigitRankTier =
-            pct === topPct ? 'top' : pct === bottomPct ? 'bottom' : pct === secondPct ? 'second' : 'none';
+        let tier: TDigitRankTier = 'none';
+        if (pct === topPct) tier = 'top';
+        else if (pct === bottomPct) tier = 'bottom';
+        else if (pct === secondPct) tier = 'second';
+        else if (pct === secondBottomPct) tier = 'second_bottom';
         return { digit, pct: d.pct, tier };
     });
 }

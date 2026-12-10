@@ -4,6 +4,14 @@
 $disc: #4b5563;
 $most: #10b981;
 $least: #ef4444;
+$second-most: #ec4899;
+$second-least: #f97316;
+$arc-width: 0.7rem;
+$arc-mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - #{$arc-width}),
+    #000 calc(100% - #{$arc-width} + 0.5px)
+);
 $selected: #f59e0b;
 
 .digit-circle {
@@ -49,12 +57,32 @@ $selected: #f59e0b;
             border-color 0.2s,
             box-shadow 0.2s;
 
+        // Rank arc: half a circle (left, over the top, to the right) drawn inside the disc edge,
+        // so it is thick and grows inward instead of widening the circle.
+        &:before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: conic-gradient(from -90deg, var(--digit-arc, transparent) 0deg 180deg, transparent 180deg);
+            mask: $arc-mask;
+            pointer-events: none;
+        }
+
         &--most {
-            border-color: $most;
+            --digit-arc: #{$most};
+        }
+
+        &--second_most {
+            --digit-arc: #{$second-most};
+        }
+
+        &--second_least {
+            --digit-arc: #{$second-least};
         }
 
         &--least {
-            border-color: $least;
+            --digit-arc: #{$least};
         }
 
         &--selected {

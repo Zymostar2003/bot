@@ -1,10 +1,18 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
-import DigitCircle from '@/components/shared/digit-circle';
+import DigitCircle, { TDigitCircleTone } from '@/components/shared/digit-circle';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 
 const DIGITS = Array.from({ length: 10 }, (_, i) => i);
+
+// Most = green, 2nd most = pink, 2nd least = orange, least = red.
+const TIER_TONE: Record<string, TDigitCircleTone> = {
+    top: 'most',
+    second: 'second_most',
+    second_bottom: 'second_least',
+    bottom: 'least',
+};
 
 // Faithful port of #sa-digit-panel / saUpdateDigitRanks / saMoveCursor (reference:
 // index-335-black-bars.html, lines 4585-4613 markup, 11173-11218/11411-11450 logic) — the
@@ -37,7 +45,7 @@ const DigitStatsPanel = observer(() => {
                         key={digit}
                         digit={digit}
                         pct={digit_pcts[digit]?.pct ?? 0}
-                        tone={rank === 'top' ? 'most' : rank === 'bottom' ? 'least' : 'none'}
+                        tone={TIER_TONE[rank] ?? 'none'}
                         is_current={digit === current_digit}
                     />
                 );
