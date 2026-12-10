@@ -293,6 +293,104 @@ $signal-engine-collapse-width: 1024px;
                 background: var(--general-section-1);
             }
         }
+
+        // Its own blue colour so it never looks like the grey zoom buttons.
+        button.signal-engine-chart__digits-toggle {
+            width: auto;
+            padding: 0 1rem;
+            border-color: #2563eb;
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-size: 1.4rem;
+            font-weight: 700;
+            opacity: 1;
+
+            &--active,
+            &:active {
+                background: #2563eb;
+                color: #fff;
+            }
+        }
+    }
+
+    // Digit circles panel, under the buttons; spans the chart left of the price axis.
+    &__digits {
+        position: absolute;
+        top: 5.2rem;
+        left: 0.8rem;
+        right: 8.4rem;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: repeat(10, minmax(0, 1fr));
+        gap: 0.6rem 0.2rem;
+
+        // Two rows of five on phones so the circles and percentages have room.
+        @include mobile-or-tablet-screen {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+
+        padding: 0.8rem 0.4rem;
+        border: 1px solid #93c5fd;
+        border-radius: 1rem;
+        background: rgb(255 255 255 / 92%);
+        box-shadow: 0 0.4rem 1.2rem rgb(30 58 138 / 15%);
+
+        &--empty {
+            display: block;
+            text-align: center;
+            font-size: 1.3rem;
+            color: #1d4ed8;
+        }
+    }
+
+    &__digit {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.3rem;
+        min-width: 0;
+    }
+
+    &__digit-circle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.8rem;
+        height: 2.8rem;
+        border-radius: 50%;
+        font-size: 1.3rem;
+        font-weight: 700;
+        color: #fff;
+        background: #3b82f6;
+
+        &--high {
+            background: #16a34a;
+        }
+
+        &--low {
+            background: #dc2626;
+        }
+
+        &--current {
+            box-shadow:
+                0 0 0 2px #fff,
+                0 0 0 4px #f59e0b;
+        }
+    }
+
+    &__digit-pct {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #1d4ed8;
+        white-space: nowrap;
+
+        &--high {
+            color: #16a34a;
+        }
+
+        &--low {
+            color: #dc2626;
+        }
     }
 }
 

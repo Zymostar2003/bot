@@ -14,6 +14,7 @@ import {
 } from 'lightweight-charts';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
+import { dPcts } from '@/utils/signal-engine/pro-signal';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
 
 // Candle spacing in px (the candle body is ~80% of it). Phones get 8px (~40 candles on screen)
@@ -128,6 +129,43 @@ const toMarkers = (markers: TChartMarker[]): SeriesMarker<Time>[] =>
         text: m.text,
     }));
 
+// Digit share of the open market's recent ticks (the store keeps the last 1000).
+const DIGIT_SAMPLE = 1000;
+
+const DigitCircles = observer(() => {
+    const { signal_engine } = useStore();
+    const { full_history } = signal_engine;
+    if (!full_history.length) {
+        return <div className='signal-engine-chart__digits signal-engine-chart__digits--empty'>Waiting for ticks…</div>;
+    }
+    const pcts = dPcts(full_history, DIGIT_SAMPLE);
+    const values = pcts.map(p => p.pct);
+    const max = Math.max(...values);
+    const min = Math.min(...values);
+    const last_digit = full_history[full_history.length - 1].digit;
+    return (
+        <div className='signal-engine-chart__digits' aria-label='Digit percentages'>
+            {pcts.map(({ digit, pct }) => {
+                const tone = pct === max ? 'high' : pct === min ? 'low' : 'mid';
+                return (
+                    <div key={digit} className='signal-engine-chart__digit'>
+                        <span
+                            className={`signal-engine-chart__digit-circle signal-engine-chart__digit-circle--${tone}${
+                                digit === last_digit ? ' signal-engine-chart__digit-circle--current' : ''
+                            }`}
+                        >
+                            {digit}
+                        </span>
+                        <span className={`signal-engine-chart__digit-pct signal-engine-chart__digit-pct--${tone}`}>
+                            {pct.toFixed(1)}%
+                        </span>
+                    </div>
+                );
+            })}
+        </div>
+    );
+});
+
 const SignalEngineChart = observer(() => {
     const { signal_engine, ui } = useStore();
     const {
@@ -147,6 +185,7 @@ const SignalEngineChart = observer(() => {
     const graviton_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
+    const [show_digits, setShowDigits] = React.useState(false);
 
     // Default zoom for this screen width, scrolled to the latest candle.
     const resetView = React.useCallback(() => {
@@ -289,7 +328,19 @@ const SignalEngineChart = observer(() => {
                 <button type='button' aria-label='Reset zoom' onClick={resetView}>
                     ⟲
                 </button>
+                <button
+                    type='button'
+                    aria-label='Show digit percentages'
+                    aria-pressed={show_digits}
+                    className={`signal-engine-chart__digits-toggle${
+                        show_digits ? ' signal-engine-chart__digits-toggle--active' : ''
+                    }`}
+                    onClick={() => setShowDigits(value => !value)}
+                >
+                    0-9
+                </button>
             </div>
+            {show_digits && <DigitCircles />}
         </div>
     );
 });
