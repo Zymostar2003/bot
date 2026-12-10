@@ -80,28 +80,19 @@
 
     &__description {
         flex: 1;
-        margin: 0.4rem 0 0;
-        font-size: 1.3rem;
+        margin: 0;
+        text-align: center;
+        font-size: 1.4rem;
         line-height: 1.5;
         color: #4b5563;
     }
 
-    &__tags {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.6rem;
-    }
-
-    &__tag {
-        padding: 0.2rem 0.8rem;
-        border-radius: 99rem;
-        font-size: 1.1rem;
-        color: #1e3a8a;
-        background: #e0e7ff;
-    }
-
     &__load {
+        display: flex;
+        align-items: center;
+        justify-content: center;
         width: 100%;
+        text-align: center;
         margin-top: 0.8rem;
         padding: 1.4rem;
         border: none;
