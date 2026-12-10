@@ -219,8 +219,10 @@
 
                 @include flex-center;
 
+                // Semi-bold names so they read clearly on the blue bar (the open tab stays bold).
                 &:not(.dc-tabs__active) {
                     color: #fff;
+                    font-weight: 600;
                 }
 
                 svg {
