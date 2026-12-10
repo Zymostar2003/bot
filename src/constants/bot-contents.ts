@@ -30,6 +30,7 @@ export const DBOT_TABS: TDashboardTabIndex = Object.freeze({
     MANUAL_TRADER: 15,
     DTRADER: 16,
     RISK_CALCULATOR: 17,
+    DIGIT_FORECAST: 18,
 });
 
 export const MAX_STRATEGIES = 10;
@@ -53,6 +54,7 @@ export const TAB_IDS = [
     'id-manual-trader',
     'id-dtrader',
     'id-risk-calculator',
+    'id-digit-forecast',
 ];
 
 export const DEBOUNCE_INTERVAL_TIME = 500;
