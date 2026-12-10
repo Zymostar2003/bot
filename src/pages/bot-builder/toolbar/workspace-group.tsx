@@ -1,3 +1,4 @@
+import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
@@ -16,6 +17,7 @@ import {
 import { localize } from '@deriv-com/translations';
 import { useDevice } from '@deriv-com/ui';
 import { rudderStackSendOpenEvent } from '../../../analytics/rudderstack-common-events';
+import BotDigitCircles from './bot-digit-circles';
 import ToolbarIcon from './toolbar-icon';
 
 const WorkspaceGroup = observer(() => {
@@ -25,6 +27,20 @@ const WorkspaceGroup = observer(() => {
     const { toggleSaveModal } = save_modal;
     const { toggleLoadModal } = load_modal;
     const { isDesktop } = useDevice();
+    const [digits_anchor, setDigitsAnchor] = React.useState<{ top: number; left: number } | null>(null);
+
+    // Opens the digit circles beside the button: to its right on the phone's vertical bar,
+    // below it on the desktop's horizontal toolbar.
+    const toggleDigits = (event: React.MouseEvent<HTMLElement>) => {
+        if (digits_anchor) {
+            setDigitsAnchor(null);
+            return;
+        }
+        const rect = event.currentTarget.getBoundingClientRect();
+        setDigitsAnchor(
+            isDesktop ? { top: rect.bottom + 8, left: rect.left } : { top: rect.top, left: rect.right + 8 }
+        );
+    };
 
     return (
         <div className='toolbar__wrapper'>
@@ -90,6 +106,25 @@ const WorkspaceGroup = observer(() => {
                         </span>
                     }
                 />
+                <ToolbarIcon
+                    popover_message={localize('Digit percentages')}
+                    icon={
+                        <span
+                            className={classNames('toolbar__icon bot-digit-circles-toggle', {
+                                'bot-digit-circles-toggle--active': !!digits_anchor,
+                            })}
+                            id='db-toolbar__digits-button'
+                            data-testid='dt_toolbar_digits_button'
+                            role='button'
+                            aria-pressed={!!digits_anchor}
+                            aria-label={localize('Digit percentages')}
+                            onClick={toggleDigits}
+                        >
+                            0-9
+                        </span>
+                    }
+                />
+                {digits_anchor && <BotDigitCircles anchor={digits_anchor} onClose={() => setDigitsAnchor(null)} />}
                 {isDesktop && (
                     <>
                         <div className='vertical-divider' />

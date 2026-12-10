@@ -1,0 +1,83 @@
+/**
+ * @define bot-digit-circles
+ */
+@use 'components/shared/styles/mixins' as *;
+
+.bot-digit-circles {
+    position: fixed;
+    z-index: 100;
+    box-sizing: border-box;
+    width: 44rem;
+    max-width: calc(100vw - 1.6rem);
+    padding: 0.6rem;
+    border: 1px solid #93c5fd;
+    border-radius: 1.2rem;
+    background: #eff6ff;
+    box-shadow: 0 0.6rem 1.6rem rgb(30 58 138 / 25%);
+
+    @include mobile-or-tablet-screen {
+        width: 33rem;
+    }
+
+    &__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.8rem;
+        padding: 0 0.4rem 0.6rem;
+    }
+
+    &__title {
+        overflow: hidden;
+        font-size: 1.3rem;
+        font-weight: 700;
+        color: #1d4ed8;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    &__close {
+        flex: none;
+        width: 2.8rem;
+        height: 2.8rem;
+        border: 0;
+        border-radius: 50%;
+        background: #2563eb;
+        color: #fff;
+        font-size: 1.8rem;
+        line-height: 1;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    &__hint {
+        padding: 0.8rem;
+        font-size: 1.3rem;
+        color: #1d4ed8;
+        text-align: center;
+    }
+}
+
+// Toolbar button: blue "0-9", never the grey of the other toolbar icons.
+.toolbar__icon.bot-digit-circles-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 2.4rem;
+    margin: auto 0.6rem;
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: #1d4ed8;
+    touch-action: manipulation;
+
+    @include mobile-or-tablet-screen {
+        margin: 0.8rem auto;
+    }
+
+    &--active {
+        border-radius: 0.6rem;
+        background: #2563eb;
+        color: #fff;
+    }
+}
