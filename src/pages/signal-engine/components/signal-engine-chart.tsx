@@ -98,11 +98,19 @@ const buildChartOptions = () => ({
         fixLeftEdge: false,
         fixRightEdge: false,
     },
-    // Pinch (touch) and mouse-wheel zoom are on, plus the +/− buttons. Vertical touch-drag stays
-    // off so a vertical swipe over the chart still scrolls the page; horizontal drag pans the
-    // chart, and dragging the price/time axes rescales them (double-tap an axis to reset it).
-    handleScroll: { vertTouchDrag: false },
-    handleScale: { axisDoubleClickReset: true, mouseWheel: true, pinch: true },
+    // The chart follows the finger: drag the price scale (right) up/down to zoom vertically, drag
+    // the time scale (bottom) sideways to zoom horizontally, pinch to zoom, drag the chart to pan
+    // in any direction; double-tap an axis to reset it. Vertical touch-drag must be on: with it
+    // off, lightweight-charts hands vertical finger moves on the price scale to page scrolling,
+    // so the price scale ignored the finger. The Signal Engine page fits the screen, so nothing
+    // is lost by not scrolling the page from the chart.
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+    handleScale: {
+        axisDoubleClickReset: { time: true, price: true },
+        axisPressedMouseMove: { time: true, price: true },
+        mouseWheel: true,
+        pinch: true,
+    },
 });
 
 // Decimals shown on the price scale and labels. Never fewer than the market quotes in: the
