@@ -36,7 +36,13 @@
         text-overflow: ellipsis;
     }
 
+    // Flex-centred (the app's global button reset strips the default centring).
     &__close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        padding: 0;
         flex: none;
         width: 2.8rem;
         height: 2.8rem;
@@ -44,8 +50,6 @@
         border-radius: 50%;
         background: #2563eb;
         color: #fff;
-        font-size: 1.8rem;
-        line-height: 1;
         cursor: pointer;
         touch-action: manipulation;
     }
