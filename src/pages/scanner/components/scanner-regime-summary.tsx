@@ -7,12 +7,10 @@ type TScannerRegimeSummaryProps = {
 };
 
 const VERDICT: Record<keyof TRegimeCounts, string> = {
-    quiet: 'Most assets are quiet right now — low volatility means fewer statistically significant edges to find. A "no signals" result is expected, not a fault.',
-    normal: 'Market conditions are normal across most assets — a typical scan.',
-    volatile:
-        'Elevated volatility across the board — treat any signal found with extra caution, edges can flip faster than usual.',
-    spiking:
-        'Multiple assets are spiking right now — high risk of false signals. Consider waiting for conditions to settle before entering.',
+    quiet: 'Market is quiet. Few signals expected.',
+    normal: 'Market is normal.',
+    volatile: 'High volatility. Trade with care.',
+    spiking: 'Spikes detected. Signals unreliable — wait.',
 };
 
 const REGIME_LABEL: Record<keyof TRegimeCounts, string> = {

@@ -1,5 +1,6 @@
 import React from 'react';
 import classNames from 'classnames';
+import { AppIcon } from '@/components/shared/app-icon';
 import { TIndicatorBias } from '@/utils/signal-engine/types';
 import { Localize } from '@deriv-com/translations';
 import BiasBadge from './bias-badge';
@@ -36,9 +37,15 @@ const GroupBox = ({ direction, count, ready, timeframe_label, bias }: TGroupBoxP
             <div className='signal-engine-group-box__header'>
                 <span className='signal-engine-group-box__label'>
                     {is_rise ? (
-                        <Localize i18n_default_text='📈 RISE GROUP' />
+                        <>
+                            <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
+                            <Localize i18n_default_text='RISE GROUP' />
+                        </>
                     ) : (
-                        <Localize i18n_default_text='📉 FALL GROUP' />
+                        <>
+                            <AppIcon name='trend-down' className='icon-text__icon' color='var(--status-danger)' />
+                            <Localize i18n_default_text='FALL GROUP' />
+                        </>
                     )}
                 </span>
                 {bias && <BiasBadge bias={bias} />}
@@ -69,7 +76,7 @@ const GroupBox = ({ direction, count, ready, timeframe_label, bias }: TGroupBoxP
                 {ready ? (
                     <>
                         <div className='signal-engine-signal-box__title'>
-                            {'✅ '}
+                            <AppIcon name='check-circle' className='icon-text__icon' color='var(--status-success)' />
                             <Localize
                                 i18n_default_text='ENTER {{direction}} NOW'
                                 values={{ direction: is_rise ? 'RISE' : 'FALL' }}
@@ -88,7 +95,7 @@ const GroupBox = ({ direction, count, ready, timeframe_label, bias }: TGroupBoxP
                     </>
                 ) : (
                     <div className='signal-engine-signal-box__desc'>
-                        {'⏳ '}
+                        <AppIcon name='hourglass' className='icon-text__icon' />
                         <Localize
                             i18n_default_text='Need {{remaining}} more {{dir}} candle{{plural}} + VFPI confirm'
                             values={{

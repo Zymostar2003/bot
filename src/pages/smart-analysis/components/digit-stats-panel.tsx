@@ -1,6 +1,6 @@
 import React from 'react';
-import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import DigitCircle from '@/components/shared/digit-circle';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 
@@ -29,24 +29,17 @@ const DigitStatsPanel = observer(() => {
     const current_digit = full_history[full_history.length - 1].digit;
 
     return (
-        <div className='smart-analysis-digit-panel'>
+        <div className='digit-circle-grid smart-analysis-digit-panel'>
             {DIGITS.map(digit => {
                 const rank = digit_ranks[digit]?.tier ?? 'none';
-                const pct = digit_pcts[digit]?.pct ?? 0;
                 return (
-                    <div key={digit} className='smart-analysis-digit-panel__cell'>
-                        {digit === current_digit && (
-                            <div className='smart-analysis-digit-panel__cursor' aria-hidden='true' />
-                        )}
-                        <div
-                            className={classNames('smart-analysis-digit-panel__circle', {
-                                [`smart-analysis-digit-panel__circle--${rank}`]: rank !== 'none',
-                            })}
-                        >
-                            {digit}
-                        </div>
-                        <span className='smart-analysis-digit-panel__pct'>{pct.toFixed(1)}%</span>
-                    </div>
+                    <DigitCircle
+                        key={digit}
+                        digit={digit}
+                        pct={digit_pcts[digit]?.pct ?? 0}
+                        tone={rank === 'top' ? 'most' : rank === 'bottom' ? 'least' : 'none'}
+                        is_current={digit === current_digit}
+                    />
                 );
             })}
         </div>

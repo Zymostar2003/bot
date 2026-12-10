@@ -347,7 +347,7 @@ const MartingaleCalculator = ({ defaultCurrency, balanceUsdt, onUseValues }: TMa
                     {stake_usdt !== null && stake_usdt < MIN_STAKE_USDT && (
                         <p className='martingale-calculator__warning martingale-calculator__warning--high' role='alert'>
                             <Localize
-                                i18n_default_text='The first stake (≈ {{stake}} USDT) is below Deriv’s minimum stake of {{min}} USD, so the bot could not place it. Increase your capital or your risk limit, or lower the losses in a row.'
+                                i18n_default_text='First stake ≈ {{stake}} USDT is below the {{min}} USD minimum. Raise capital or risk, or lower losses in a row.'
                                 values={{ stake: stake_usdt.toFixed(2), min: MIN_STAKE_USDT }}
                             />
                         </p>
@@ -360,7 +360,7 @@ const MartingaleCalculator = ({ defaultCurrency, balanceUsdt, onUseValues }: TMa
                         role='note'
                     >
                         <Localize
-                            i18n_default_text='{{count}} losses in a row would cost {{amount}}, which is {{percent}}% of your capital. Losing streaks longer than this can and do happen.'
+                            i18n_default_text='{{count}} losses in a row cost {{amount}} ({{percent}}% of capital).'
                             values={{
                                 count: inputs.losses_in_row,
                                 amount: both(result.stop_loss),
@@ -419,9 +419,7 @@ const MartingaleCalculator = ({ defaultCurrency, balanceUsdt, onUseValues }: TMa
                             <span className='martingale-calculator__hint'>
                                 {applied
                                     ? localize('Applied to Trade Setup. Review them there before running the bot.')
-                                    : localize(
-                                          'Fills stake, take profit, stop loss (in USDT) and martingale size in Trade Setup.'
-                                      )}
+                                    : localize('Sends these values to Trade Setup.')}
                             </span>
                         </div>
                     )}

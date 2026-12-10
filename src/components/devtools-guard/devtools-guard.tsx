@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppIcon } from '@/components/shared/app-icon';
 import { isLocal } from '@/components/shared/utils/config/config';
 import './devtools-guard.scss';
 
@@ -68,7 +69,10 @@ const DevToolsGuard = () => {
         <div className='devtools-guard' role='alertdialog' aria-modal='true' aria-labelledby='devtools-guard-title'>
             <div className='devtools-guard__card'>
                 <p className='devtools-guard__eyebrow'>Access restricted</p>
-                <p className='devtools-guard__shield'>⚠️ Dollarprinter.com Danger Shield</p>
+                <p className='devtools-guard__shield'>
+                    <AppIcon name='warning' className='icon-text__icon' />
+                    Dollarprinter.com Danger Shield
+                </p>
                 <h1 id='devtools-guard-title' className='devtools-guard__title'>
                     Restricted danger zone
                 </h1>
@@ -80,10 +84,12 @@ const DevToolsGuard = () => {
                 <p className='devtools-guard__follow'>Follow Dollarprinter.com</p>
                 <div className='devtools-guard__links'>
                     <a href={SOCIAL_LINKS.whatsapp} target='_blank' rel='noopener noreferrer'>
-                        <span aria-hidden='true'>💬</span> WhatsApp
+                        <AppIcon name='chat' className='icon-text__icon' />
+                        WhatsApp
                     </a>
                     <a href={SOCIAL_LINKS.telegram} target='_blank' rel='noopener noreferrer'>
-                        <span aria-hidden='true'>✈️</span> Telegram
+                        <AppIcon name='send' className='icon-text__icon' />
+                        Telegram
                     </a>
                 </div>
                 <button type='button' className='devtools-guard__reload' onClick={() => window.location.reload()}>

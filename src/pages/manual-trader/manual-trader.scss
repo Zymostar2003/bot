@@ -203,6 +203,47 @@ $mt-fall: #e5484d;
         gap: 1.2rem;
     }
 
+    // DTrader-style trade type chips: one scrollable row.
+    &__types {
+        display: flex;
+        gap: 0.6rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin-inline: -0.4rem;
+        padding: 0.2rem 0.4rem 0.4rem;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+
+    &__type {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.7rem 1.2rem;
+        border: 1px solid var(--border-normal);
+        border-radius: 10rem;
+        background: var(--general-main-1);
+        color: var(--text-general);
+        font-size: 1.3rem;
+        white-space: nowrap;
+        cursor: pointer;
+
+        &--active {
+            border-color: var(--status-info);
+            background: var(--status-info);
+            color: #fff;
+            font-weight: bold;
+        }
+
+        &:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+    }
+
     &__field {
         display: flex;
         flex-direction: column;
@@ -332,6 +373,8 @@ $mt-fall: #e5484d;
     }
 
     &__quote--put &__buy,
+    &__quote--notouch &__buy,
+    &__quote--digitdiff &__buy,
     &__quote--digitodd &__buy,
     &__quote--digitunder &__buy {
         background: $mt-fall;

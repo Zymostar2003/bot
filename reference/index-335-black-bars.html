@@ -19355,8 +19355,7 @@ function isReset(){
                         if (quality === 'SIGNAL') score = Math.max(55, score);
                         if (quality === 'WATCH') score = Math.min(score, 59);
                     } else if (ct === 'DIGITOVER' || ct === 'DIGITUNDER') {
-
-                    /* ══════════════════════════════════════════════════════════════
+                        /* ══════════════════════════════════════════════════════════════
      OVER / UNDER  — Document Part 4.2 + Part 5 Cluster Lock
      p(OVER N) = (9-N)/10  |  p(UNDER N) = (N+1)/10
      Break-even at 50/50 barrier (1.85× payout) = 54.1%
@@ -19624,8 +19623,7 @@ function isReset(){
                             barrier: bestB,
                         };
                     } else if (ct === 'CALL' || ct === 'PUT') {
-
-                    /* ══════════════════════════════════════════════════════════════
+                        /* ══════════════════════════════════════════════════════════════
      RISE / FALL — 8-layer structural analysis
   ══════════════════════════════════════════════════════════════ */
                         dir = ct === 'CALL' ? 'RISE' : 'FALL';
@@ -19902,8 +19900,7 @@ function isReset(){
                                 );
                         }
                     } else if (ct === 'DIGITMATCH' || ct === 'DIGITDIFF') {
-
-                    /* ══════════════════════════════════════════════════════════════
+                        /* ══════════════════════════════════════════════════════════════
      MATCH / DIFFER  — Bilateral check
      MATCH D: Win if digit = D. D must be HOT (>>10%).
               9 rival digits should not be spiking (no competition).
@@ -21579,8 +21576,7 @@ function isReset(){
                                 _scEntry.pullbacks = 0;
                             }
                         } else if (_scEntry.phase === 'digit_hunt') {
-
-                        /* ── PHASE 2: DIGIT HUNT — wait for unique entry digit ── */
+                            /* ── PHASE 2: DIGIT HUNT — wait for unique entry digit ── */
                             _scEntry.digitHuntTicks++;
                             var ed = _scEntry.entryDigit;
                             /* Check if this tick IS the unique entry digit */

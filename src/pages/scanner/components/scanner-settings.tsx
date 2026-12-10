@@ -15,7 +15,7 @@ const ScannerSettings = observer(() => {
     return (
         <div className='scanner__settings'>
             <label className='scanner__settings-label' htmlFor='scanner-min-ticks'>
-                {localize('Minimum ticks per asset')}
+                {localize('Min. ticks per asset')}
             </label>
             <input
                 id='scanner-min-ticks'

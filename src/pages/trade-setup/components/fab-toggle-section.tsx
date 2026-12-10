@@ -1,5 +1,6 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import ToggleSwitch from '@/components/shared_ui/toggle-switch';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
@@ -16,7 +17,7 @@ const FabToggleSection = observer(() => {
         <div className='trade-setup__section'>
             <div className='trade-setup__fab-toggle-row'>
                 <span className='trade-setup__section-title trade-setup__section-title--inline'>
-                    {'🎯 '}
+                    <AppIcon name='target' className='icon-text__icon' />
                     <Localize i18n_default_text='Floating Bot Button' />
                 </span>
                 <ToggleSwitch

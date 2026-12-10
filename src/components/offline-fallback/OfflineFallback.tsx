@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useOfflineDetection } from '@/hooks/useOfflineDetection';
 import { localize } from '@deriv-com/translations';
 import './OfflineFallback.scss';
@@ -52,7 +53,9 @@ const OfflineFallback: React.FC<OfflineFallbackProps> = ({ children, fallbackCom
         return (
             <div className='offline-fallback'>
                 <div className='offline-fallback__container'>
-                    <div className='offline-fallback__icon'>📱</div>
+                    <div className='offline-fallback__icon'>
+                        <AppIcon name='phone' size={48} />
+                    </div>
                     <h1 className='offline-fallback__title'>{localize('Offline Mode')}</h1>
                     <p className='offline-fallback__message'>
                         {localize('You are currently offline. Some features may be limited.')}

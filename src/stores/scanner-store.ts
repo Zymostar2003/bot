@@ -505,7 +505,7 @@ export default class ScannerStore {
         ew.ticks_seen++;
 
         if (ew.ticks_seen > MAX_WAIT_TICKS) {
-            toast.info(`⏱ No entry point found for ${result.assetLabel} — stopped watching.`);
+            toast.info(`No entry point found for ${result.assetLabel} — stopped watching.`);
             this.stopEntryWatch();
             return;
         }
@@ -592,7 +592,7 @@ export default class ScannerStore {
 
         this.root_store.trade_setup.applyFromScanner(result);
         this.root_store.dashboard.setActiveTab(DBOT_TABS.TRADE_SETUP);
-        toast.success(`✅ ${result.assetLabel} | ${result.ctLabel} — ready!`);
+        toast.success(`${result.assetLabel} | ${result.ctLabel} — ready!`);
 
         this.results = this.results.filter(r => r !== result);
         this.all_scored = this.all_scored.filter(r => r !== result);

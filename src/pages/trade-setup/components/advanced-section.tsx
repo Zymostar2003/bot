@@ -17,7 +17,7 @@ const AdvancedSection = observer(() => {
     const { martingale_size, take_profit, stop_loss, setMartingaleSize, setTakeProfit, setStopLoss } = trade_setup;
 
     return (
-        <TradeSetupSection title={`⚙️ ${localize('Advanced — Bot Controls')}`}>
+        <TradeSetupSection title={localize('Advanced — Bot Controls')}>
             <div className='trade-setup__bot-row'>
                 <span className='trade-setup__lbl'>
                     <Localize i18n_default_text='Martingale ×' />

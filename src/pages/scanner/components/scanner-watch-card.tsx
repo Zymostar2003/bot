@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppIcon, IconText } from '@/components/shared/app-icon';
 import { TScanResult } from '@/utils/scanner/types';
 import { Localize } from '@deriv-com/translations';
 import ScannerScoreBar from './scanner-score-bar';
@@ -16,7 +17,8 @@ type TScannerWatchCardProps = {
 const ScannerWatchCard = ({ result }: TScannerWatchCardProps) => (
     <div className='scanner-result-card scanner-result-card--reject'>
         <div className='scanner-result-card__banner'>
-            <Localize i18n_default_text="🔍 Closest candidate — didn't clear the signal bar this scan" />
+            <AppIcon name='search' className='icon-text__icon' />
+            <Localize i18n_default_text="Closest candidate — didn't clear the signal bar this scan" />
         </div>
         <div className='scanner-result-card__main'>
             <span className='scanner-result-card__asset'>{result.assetLabel}</span>
@@ -28,7 +30,9 @@ const ScannerWatchCard = ({ result }: TScannerWatchCardProps) => (
         <ul className='scanner-result-card__reasons'>
             {result.reasons.map((reason, idx) => (
                 // eslint-disable-next-line react/no-array-index-key
-                <li key={idx}>{reason}</li>
+                <li key={idx}>
+                    <IconText text={reason} />
+                </li>
             ))}
         </ul>
     </div>

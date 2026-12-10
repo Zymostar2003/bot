@@ -1,10 +1,8 @@
 import React, { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
 import ScannerApplyDialog from './components/scanner-apply-dialog';
-import ScannerHeader from './components/scanner-header';
 import ScannerResults from './components/scanner-results';
 import ScannerScanControls from './components/scanner-scan-controls';
-import ScannerSettings from './components/scanner-settings';
 import ScannerTabs from './components/scanner-tabs';
 import { useScannerStore } from './use-scanner-store';
 import './scanner.scss';
@@ -27,10 +25,8 @@ const Scanner = observer(() => {
 
     return (
         <div className='scanner'>
-            <ScannerHeader />
             <div className='scanner__body'>
                 <ScannerTabs />
-                <ScannerSettings />
                 <ScannerScanControls />
                 <ScannerResults />
             </div>

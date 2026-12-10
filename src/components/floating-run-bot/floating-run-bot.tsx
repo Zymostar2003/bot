@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import './floating-run-bot.scss';
 
@@ -132,7 +133,9 @@ const FloatingRunBot = observer(() => {
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
         >
-            <span className='floating-run-bot__icon'>{run_panel.is_running ? '⏹' : '▶'}</span>
+            <span className='floating-run-bot__icon'>
+                <AppIcon name={run_panel.is_running ? 'stop' : 'play'} />
+            </span>
             <span className='floating-run-bot__label'>{run_panel.is_running ? 'STOP' : 'RUN'}</span>
         </button>
     );

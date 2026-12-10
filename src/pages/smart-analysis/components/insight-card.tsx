@@ -1,5 +1,6 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import { TInsightTip } from '@/utils/smart-analysis/types';
 import { Localize } from '@deriv-com/translations';
@@ -13,7 +14,7 @@ const renderTip = (tip: TInsightTip, key: number) => {
         case 'streak':
             return (
                 <li key={key}>
-                    {'🔥 '}
+                    <AppIcon name='flame' className='icon-text__icon' color='var(--status-warning)' />
                     <Localize
                         i18n_default_text='<0>{{direction}}</0> has run {{len}} times in a row — {{note}}'
                         values={{
@@ -29,25 +30,32 @@ const renderTip = (tip: TInsightTip, key: number) => {
             return (
                 <li key={key}>
                     {tip.direction === 'up' ? (
-                        <Localize
-                            i18n_default_text='📈 <0>{{pct}}%</0> of last 50 ticks went UP — buyers are in control'
-                            values={{ pct: tip.pct }}
-                            components={[<strong key={0} />]}
-                        />
+                        <>
+                            <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
+                            <Localize
+                                i18n_default_text='<0>{{pct}}%</0> of last 50 ticks went UP — buyers are in control'
+                                values={{ pct: tip.pct }}
+                                components={[<strong key={0} />]}
+                            />
+                        </>
                     ) : (
-                        <Localize
-                            i18n_default_text='📉 Only <0>{{pct}}%</0> of last 50 ticks went UP — sellers are in control'
-                            values={{ pct: tip.pct }}
-                            components={[<strong key={0} />]}
-                        />
+                        <>
+                            <AppIcon name='trend-down' className='icon-text__icon' color='var(--status-danger)' />
+                            <Localize
+                                i18n_default_text='Only <0>{{pct}}%</0> of last 50 ticks went UP — sellers are in control'
+                                values={{ pct: tip.pct }}
+                                components={[<strong key={0} />]}
+                            />
+                        </>
                     )}
                 </li>
             );
         case 'hot_cold':
             return (
                 <li key={key}>
+                    <AppIcon name='thermometer' className='icon-text__icon' />
                     <Localize
-                        i18n_default_text='🌡️ Hottest digit: <0>{{hot_digit}}</0> ({{hot_pct}}%)  |  Coldest: <1>{{cold_digit}}</1> ({{cold_pct}}%)'
+                        i18n_default_text='Hottest digit: <0>{{hot_digit}}</0> ({{hot_pct}}%)  |  Coldest: <1>{{cold_digit}}</1> ({{cold_pct}}%)'
                         values={{
                             hot_digit: tip.hot_digit,
                             hot_pct: tip.hot_pct.toFixed(1),
@@ -61,7 +69,7 @@ const renderTip = (tip: TInsightTip, key: number) => {
         case 'even_odd_lead':
             return (
                 <li key={key}>
-                    {'🔢 '}
+                    <AppIcon name='hash' className='icon-text__icon' />
                     <Localize
                         i18n_default_text='{{leader}} side leads by <0>{{gap}}%</0> — {{leader}} signal active'
                         values={{ leader: tip.leader, gap: tip.gap.toFixed(1) }}
@@ -72,9 +80,9 @@ const renderTip = (tip: TInsightTip, key: number) => {
         case 'even_odd_streak':
             return (
                 <li key={key}>
-                    {'⚡ '}
+                    <AppIcon name='bolt' className='icon-text__icon' color='var(--status-warning)' />
                     <Localize
-                        i18n_default_text='Last <0>{{len}}</0> digits were all <1>{{parity}}</1> — consider entering {{parity}} now'
+                        i18n_default_text='Last <0>{{len}}</0> digits were all <1>{{parity}}</1> — {{parity}} signal'
                         values={{ len: tip.len, parity: tip.parity }}
                         components={[<strong key={0} />, <strong key={1} />]}
                     />
@@ -83,7 +91,7 @@ const renderTip = (tip: TInsightTip, key: number) => {
         case 'over_under':
             return (
                 <li key={key}>
-                    {'🔼 '}
+                    <AppIcon name='arrow-up-circle' className='icon-text__icon' />
                     <Localize
                         i18n_default_text='Over (5–9): <0>{{over_pct}}%</0>  |  Under (0–4): <1>{{under_pct}}%</1> → <2>{{leader}}</2>'
                         values={{
@@ -118,7 +126,7 @@ const InsightCard = observer(() => {
     return (
         <div className='smart-analysis-insight'>
             <div className='smart-analysis-insight__title'>
-                {'🧠 '}
+                <AppIcon name='lightbulb' className='icon-text__icon' />
                 <Localize i18n_default_text='Smart Insight' />
             </div>
             {insight_tips ? (

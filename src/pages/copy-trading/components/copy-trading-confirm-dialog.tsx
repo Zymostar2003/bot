@@ -25,9 +25,7 @@ const CopyTradingConfirmDialog = observer(() => {
         >
             <div className='copy-trading-confirm-dialog'>
                 <Text as='p' size='xs' color='prominent'>
-                    {localize(
-                        'Copying a trader mirrors their trades on your account automatically, including losses. Before you continue, please:'
-                    )}
+                    {localize('You copy all their trades, losses included. Please:')}
                 </Text>
                 <ul className='copy-trading-confirm-dialog__checklist'>
                     <li>
@@ -37,9 +35,7 @@ const CopyTradingConfirmDialog = observer(() => {
                     <li>{localize('Only risk what you can afford to lose')}</li>
                 </ul>
                 <Text as='p' size='xxs' color='less-prominent'>
-                    {localize(
-                        'Past performance is not a guarantee of future results. You are responsible for every trade copied to your account.'
-                    )}
+                    {localize('Past results do not guarantee future ones.')}
                 </Text>
                 {pending_token && (
                     <Text as='p' size='xs' weight='bold'>

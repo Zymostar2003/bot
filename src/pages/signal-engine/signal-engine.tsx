@@ -1,5 +1,6 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import { localize } from '@deriv-com/translations';
 import RiseFallPanel from './components/rise-fall-panel';
@@ -29,7 +30,7 @@ const SignalEngine = observer(() => {
                         aria-pressed={sound_enabled}
                         aria-label={localize('Toggle signal sound')}
                     >
-                        {sound_enabled ? '🔊' : '🔇'}
+                        {sound_enabled ? <AppIcon name='sound-on' size={18} /> : <AppIcon name='sound-off' size={18} />}
                     </button>
                 </aside>
                 <main className='signal-engine__main'>

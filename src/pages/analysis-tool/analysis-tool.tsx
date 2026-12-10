@@ -68,13 +68,13 @@ const AnalysisTool = () => {
                 </div>
 
                 <p className='analysis-tool__note'>
-                    <Localize i18n_default_text='Statistics only: how often each last digit appeared in past ticks. Past frequencies do not predict the next tick, and this is not a trading signal.' />
+                    <Localize i18n_default_text='Past digit frequency only. Not a signal.' />
                 </p>
 
                 {status === 'live' && digits.length < window_size && (
                     <p className='analysis-tool__note'>
                         <Localize
-                            i18n_default_text='Only {{available}} ticks of history are available for this market, so the distribution uses {{available}} instead of {{requested}}.'
+                            i18n_default_text='Using {{available}} of {{requested}} ticks (all available).'
                             values={{ available: digits.length, requested: window_size }}
                         />
                     </p>

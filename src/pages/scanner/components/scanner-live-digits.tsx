@@ -1,6 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import { heatColor } from '@/pages/signal-engine/components/digit-color';
 import { extractBarrierDigit } from '@/stores/scanner-store';
 import { driftOf } from '@/utils/signal-engine/pro-signal';
@@ -34,10 +35,8 @@ const ScannerLiveDigits = observer(() => {
             <div className='scanner-live-digits'>
                 <div className='scanner-live-digits__header'>
                     <span className='scanner-live-digits__title'>
-                        <Localize
-                            i18n_default_text='📡 Last 50 — {{asset}}'
-                            values={{ asset: top_result.assetLabel }}
-                        />
+                        <AppIcon name='radio' className='icon-text__icon' />
+                        <Localize i18n_default_text='Last 50 — {{asset}}' values={{ asset: top_result.assetLabel }} />
                     </span>
                     <span className='scanner-live-digits__count'>
                         <Localize i18n_default_text='{{count}} / 50 ticks' values={{ count: last_50.length }} />
@@ -63,10 +62,8 @@ const ScannerLiveDigits = observer(() => {
         <div className='scanner-live-digits'>
             <div className='scanner-live-digits__header'>
                 <span className='scanner-live-digits__title'>
-                    <Localize
-                        i18n_default_text='📡 Live Digits — {{asset}}'
-                        values={{ asset: top_result.assetLabel }}
-                    />
+                    <AppIcon name='radio' className='icon-text__icon' />
+                    <Localize i18n_default_text='Live Digits — {{asset}}' values={{ asset: top_result.assetLabel }} />
                 </span>
                 <span className='scanner-live-digits__count'>
                     <Localize i18n_default_text='{{count}} / 1000 ticks' values={{ count: tick_count }} />

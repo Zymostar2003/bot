@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -61,6 +61,7 @@ const Agent = lazy(() => import('../agent'));
 const CopyTrading = lazy(() => import('../copy-trading'));
 const AnalysisTool = lazy(() => import('../analysis-tool'));
 const ManualTrader = lazy(() => import('../manual-trader'));
+const DTrader = lazy(() => import('../dtrader'));
 const RiskCalculator = lazy(() => import('../risk-calculator'));
 
 const AppWrapper = observer(() => {
@@ -88,7 +89,12 @@ const AppWrapper = observer(() => {
     } = run_panel;
     const { is_open } = quick_strategy;
     const { cancel_button_text, ok_button_text, title, message, dismissable, is_closed_on_cancel } = dialog_options as {
-        [key: string]: string;
+        cancel_button_text?: string;
+        ok_button_text?: string;
+        title?: string;
+        message?: string;
+        dismissable?: boolean;
+        is_closed_on_cancel?: boolean;
     };
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
@@ -110,13 +116,12 @@ const AppWrapper = observer(() => {
         'copy_trading',
         'analysis_tool',
         'manual_trader',
+        'dtrader',
         'risk_calculator',
     ];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
-    const [left_tab_shadow, setLeftTabShadow] = useState<boolean>(false);
-    const [right_tab_shadow, setRightTabShadow] = useState<boolean>(false);
 
     // On desktop the tab bar wraps onto more rows and the Run strip sits under it, so it is
     // taller than the single 4.9rem row that fixed offsets (Bot Builder's top, the run panel's
@@ -152,53 +157,6 @@ const AppWrapper = observer(() => {
     const { onRenderTMBCheck, isTmbEnabled } = useTMB();
 
     React.useEffect(() => {
-        const el_dashboard = document.getElementById('id-dbot-dashboard');
-        const el_last_tab = document.getElementById('id-risk-calculator');
-
-        const observer_dashboard = new window.IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    setLeftTabShadow(false);
-                    return;
-                }
-                setLeftTabShadow(true);
-            },
-            {
-                root: null,
-                threshold: 0.5, // set offset 0.1 means trigger if atleast 10% of element in viewport
-            }
-        );
-
-        const observer_last_tab = new window.IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    setRightTabShadow(false);
-                    return;
-                }
-                setRightTabShadow(true);
-            },
-            {
-                root: null,
-                threshold: 0.5, // set offset 0.1 means trigger if atleast 10% of element in viewport
-            }
-        );
-        if (el_dashboard) observer_dashboard.observe(el_dashboard);
-        if (el_last_tab) observer_last_tab.observe(el_last_tab);
-
-        // No dependency array previously meant this ran on every re-render (this component
-        // re-renders often — it's mobx observer()-wrapped) without ever disconnecting the
-        // prior pair of observers, so they accumulated for the lifetime of the session: dozens
-        // of stale observers all still firing setLeftTabShadow/setRightTabShadow from old DOM
-        // references, racing each other. That's consistent with layout that "sometimes" looks
-        // right and "sometimes" doesn't — it gets worse the longer the session runs, not on a
-        // fixed trigger. Mount-once + disconnect-on-unmount instead.
-        return () => {
-            observer_dashboard.disconnect();
-            observer_last_tab.disconnect();
-        };
-    }, []);
-
-    React.useEffect(() => {
         if (connectionStatus !== CONNECTION_STATUS.OPENED) {
             const is_bot_running = document.getElementById('db-animation__stop-button') !== null;
             if (is_bot_running) {
@@ -210,23 +168,7 @@ const AppWrapper = observer(() => {
         }
     }, [clear, connectionStatus, setWebSocketState, stopBot]);
 
-    // Update tab shadows height to match bot builder height
-    const updateTabShadowsHeight = () => {
-        const botBuilderEl = document.getElementById('id-bot-builder');
-        const leftShadow = document.querySelector('.tabs-shadow--left') as HTMLElement;
-        const rightShadow = document.querySelector('.tabs-shadow--right') as HTMLElement;
-
-        if (botBuilderEl && leftShadow && rightShadow) {
-            const height = botBuilderEl.offsetHeight;
-            leftShadow.style.height = `${height}px`;
-            rightShadow.style.height = `${height}px`;
-        }
-    };
-
     React.useEffect(() => {
-        // Run on mount and when active tab changes
-        updateTabShadowsHeight();
-
         if (is_open) {
             setTourDialogVisibility(false);
         }
@@ -260,7 +202,13 @@ const AppWrapper = observer(() => {
 
     React.useEffect(() => {
         const trashcan_init_id = setTimeout(() => {
-            if (active_tab === BOT_BUILDER && Blockly?.derivWorkspace?.trashcan) {
+            // derivWorkspace is set on the global Blockly by DBot at runtime; Blockly's own types don't know it.
+            const trashcan = (
+                window.Blockly as unknown as {
+                    derivWorkspace?: { trashcan?: { setTrashcanPosition: (x: number, y: number) => void } };
+                }
+            )?.derivWorkspace?.trashcan;
+            if (active_tab === BOT_BUILDER && trashcan) {
                 const trashcanY = window.innerHeight - 250;
                 let trashcanX;
                 if (is_drawer_open) {
@@ -268,7 +216,7 @@ const AppWrapper = observer(() => {
                 } else {
                     trashcanX = isDbotRTL() ? 20 : window.innerWidth - 100;
                 }
-                Blockly?.derivWorkspace?.trashcan?.setTrashcanPosition(trashcanX, trashcanY);
+                trashcan.setTrashcanPosition(trashcanX, trashcanY);
             }
         }, 100);
 
@@ -307,7 +255,10 @@ const AppWrapper = observer(() => {
         [active_tab]
     );
 
-    const { isOAuth2Enabled } = useOauth2();
+    useOauth2();
+    // useOauth2() has never returned isOAuth2Enabled, so this was always undefined and the legacy
+    // login below is what has always run. Kept explicit so the behaviour doesn't change silently.
+    const isOAuth2Enabled = false;
     const handleLoginGeneration = async () => {
         if (!isOAuth2Enabled) {
             window.location.replace(generateOAuthURL());
@@ -353,7 +304,6 @@ const AppWrapper = observer(() => {
                     })}
                 >
                     <div>
-                        {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}{' '}
                         <Tabs
                             active_index={active_tab}
                             className='main__tabs'
@@ -683,6 +633,25 @@ const AppWrapper = observer(() => {
                             <div
                                 label={
                                     <>
+                                        <LabelPairedChartLineCaptionRegularIcon
+                                            height='24px'
+                                            width='24px'
+                                            fill='var(--tab-icon-dtrader)'
+                                        />
+                                        <Localize i18n_default_text='DTrader' />
+                                    </>
+                                }
+                                id='id-dtrader'
+                            >
+                                <Suspense
+                                    fallback={<ChunkLoader message={localize('Please wait, loading DTrader...')} />}
+                                >
+                                    <DTrader />
+                                </Suspense>
+                            </div>
+                            <div
+                                label={
+                                    <>
                                         <LabelPairedShieldCheckCaptionRegularIcon
                                             height='24px'
                                             width='24px'
@@ -702,7 +671,6 @@ const AppWrapper = observer(() => {
                                 </Suspense>
                             </div>
                         </Tabs>
-                        {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}{' '}
                     </div>
                 </div>
             </div>
@@ -721,9 +689,9 @@ const AppWrapper = observer(() => {
                 has_close_icon
                 is_mobile_full_width={false}
                 is_visible={is_dialog_open}
-                onCancel={onCancelButtonClick}
+                onCancel={onCancelButtonClick ?? undefined}
                 onClose={onCloseDialog}
-                onConfirm={onOkButtonClick || onCloseDialog}
+                onConfirm={onOkButtonClick ?? onCloseDialog}
                 portal_element_id='modal_root'
                 title={title}
                 login={handleLoginGeneration}

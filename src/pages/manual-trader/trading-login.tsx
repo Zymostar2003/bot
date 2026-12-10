@@ -15,12 +15,7 @@ const TradingLogin = observer(() => {
     if (!store.has_token) {
         return (
             <section className='manual-trader__notice' role='status'>
-                <p>
-                    {store.signed_out_reason ||
-                        localize(
-                            'Live quotes are shown below. To buy, log in with Deriv’s new trading login. It is separate from the main login and lasts until you reload the page.'
-                        )}
-                </p>
+                <p>{store.signed_out_reason || localize('Log in to trade. Quotes are live below.')}</p>
                 {is_configured ? (
                     <button
                         type='button'
@@ -41,7 +36,7 @@ const TradingLogin = observer(() => {
                     </button>
                 ) : (
                     <p className='manual-trader__hint'>
-                        <Localize i18n_default_text='Trading login is not set up on this site yet, so the Buy buttons are disabled.' />
+                        <Localize i18n_default_text='Trading login unavailable. Buying is off.' />
                     </p>
                 )}
                 {error && <p className='manual-trader__error'>{error}</p>}

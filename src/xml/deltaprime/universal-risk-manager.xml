@@ -1,0 +1,464 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<xml xmlns="https://developers.google.com/blockly/xml" is_dbot="true" collection="false">
+  <variables>
+    <variable id="L@/b)sz/N}%09a72BPX;">Stake</variable>
+    <variable id="is-FMy]az2Q0g8j+I|5%">Initial Stake</variable>
+    <variable id="c5=hz$~!=]^.)CA:21Zd">Martingale</variable>
+    <variable id="counter123456789">Counter</variable>
+    <variable id="lossstreak_2026">Consecutive Losses</variable>
+    <variable id="maxloss_2026">Max Consecutive Losses</variable>
+    <variable id="tp_input_2026">Take Profit</variable>
+    <variable id="sl_input_2026">Stop Loss</variable>
+  </variables>
+  <block type="trade_definition" id="fast_trade" x="0" y="0">
+    <statement name="TRADE_OPTIONS">
+      <block type="trade_definition_market" id="market_config">
+        <field name="MARKET_LIST">synthetic_index</field>
+        <field name="SUBMARKET_LIST">random_index</field>
+        <field name="SYMBOL_LIST">R_10</field>
+        <next>
+          <block type="trade_definition_tradetype" id="type_config">
+            <field name="TRADETYPECAT_LIST">callput</field>
+            <field name="TRADETYPE_LIST">callputequal</field>
+            <next>
+              <block type="trade_definition_contracttype" id="contract_config">
+                <field name="TYPE_LIST">both</field>
+                <next>
+                  <block type="trade_definition_candleinterval" id="candle_config">
+                    <field name="CANDLEINTERVAL_LIST">60</field>
+                    <next>
+                      <block type="trade_definition_restartbuysell" id="restart_config">
+                        <field name="TIME_MACHINE_ENABLED">FALSE</field>
+                        <next>
+                          <block type="trade_definition_restartonerror" id="error_config">
+                            <field name="RESTARTONERROR">TRUE</field>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="INITIALIZATION">
+      <block type="variables_set" id="init_stake">
+        <field name="VAR" id="L@/b)sz/N}%09a72BPX;">Stake</field>
+        <value name="VALUE">
+          <block type="math_number">
+            <field name="NUM">1</field>
+          </block>
+        </value>
+        <next>
+          <block type="variables_set" id="init_base">
+            <field name="VAR" id="is-FMy]az2Q0g8j+I|5%">Initial Stake</field>
+            <value name="VALUE">
+              <block type="math_number">
+                <field name="NUM">1</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="init_mart">
+                <field name="VAR" id="c5=hz$~!=]^.)CA:21Zd">Martingale</field>
+                <value name="VALUE">
+                  <block type="math_number">
+                    <field name="NUM">2</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="variables_set" id="init_counter">
+                    <field name="VAR" id="counter123456789">Counter</field>
+                    <value name="VALUE">
+                      <block type="math_number">
+                        <field name="NUM">0</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="init_loss_streak">
+                        <field name="VAR" id="lossstreak_2026">Consecutive Losses</field>
+                        <value name="VALUE">
+                          <block type="math_number">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="init_max_loss">
+                            <field name="VAR" id="maxloss_2026">Max Consecutive Losses</field>
+                            <value name="VALUE">
+                              <block type="math_number">
+                                <field name="NUM">3</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="init_take_profit">
+                                <field name="VAR" id="tp_input_2026">Take Profit</field>
+                                <value name="VALUE">
+                                  <block type="math_number">
+                                    <field name="NUM">3</field>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="variables_set" id="init_stop_loss">
+                                    <field name="VAR" id="sl_input_2026">Stop Loss</field>
+                                    <value name="VALUE">
+                                      <block type="math_number">
+                                        <field name="NUM">6</field>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="SUBMARKET">
+      <block type="trade_definition_tradeoptions" id="submarket_config">
+        <mutation has_prediction="false"/>
+        <field name="DURATIONTYPE_LIST">t</field>
+        <value name="DURATION">
+          <shadow type="math_number">
+            <field name="NUM">1</field>
+          </shadow>
+        </value>
+        <value name="AMOUNT">
+          <block type="variables_get">
+            <field name="VAR" id="L@/b)sz/N}%09a72BPX;">Stake</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+  <block type="before_purchase" id="purchase_logic" x="0" y="650">
+    <statement name="BEFOREPURCHASE_STACK">
+      <block type="controls_if" id="check_rise1">
+        <mutation elseif="2" else="1"/>
+        <value name="IF0">
+          <block type="logic_compare" id="check_0">
+            <field name="OP">EQ</field>
+            <value name="A">
+              <block type="variables_get">
+                <field name="VAR" id="counter123456789">Counter</field>
+              </block>
+            </value>
+            <value name="B">
+              <block type="math_number">
+                <field name="NUM">0</field>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="purchase" id="buy_rise1">
+            <field name="PURCHASE_LIST">CALL</field>
+          </block>
+        </statement>
+        <value name="IF1">
+          <block type="logic_compare" id="check_1">
+            <field name="OP">EQ</field>
+            <value name="A">
+              <block type="variables_get">
+                <field name="VAR" id="counter123456789">Counter</field>
+              </block>
+            </value>
+            <value name="B">
+              <block type="math_number">
+                <field name="NUM">1</field>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO1">
+          <block type="purchase" id="buy_rise2">
+            <field name="PURCHASE_LIST">CALL</field>
+          </block>
+        </statement>
+        <value name="IF2">
+          <block type="logic_compare" id="check_2">
+            <field name="OP">EQ</field>
+            <value name="A">
+              <block type="variables_get">
+                <field name="VAR" id="counter123456789">Counter</field>
+              </block>
+            </value>
+            <value name="B">
+              <block type="math_number">
+                <field name="NUM">2</field>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO2">
+          <block type="purchase" id="buy_fall1">
+            <field name="PURCHASE_LIST">PUT</field>
+          </block>
+        </statement>
+        <statement name="ELSE">
+          <block type="purchase" id="buy_fall2">
+            <field name="PURCHASE_LIST">PUT</field>
+          </block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+  <block type="after_purchase" id="after_logic" x="0" y="900">
+    <statement name="AFTERPURCHASE_STACK">
+      <block type="controls_if" id="takeprofit_stoploss_guard">
+        <mutation else="1"/>
+        <value name="IF0">
+          <block type="logic_operation">
+            <field name="OP">AND</field>
+            <value name="A">
+              <block type="logic_compare">
+                <field name="OP">LT</field>
+                <value name="A">
+                  <block type="total_profit"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get">
+                    <field name="VAR" id="tp_input_2026">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <value name="B">
+              <block type="logic_compare">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="total_profit"/>
+                </value>
+                <value name="B">
+                  <block type="math_single">
+                    <field name="OP">NEG</field>
+                    <value name="NUM">
+                      <block type="variables_get">
+                        <field name="VAR" id="sl_input_2026">Stop Loss</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="controls_if" id="check_win">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="contract_check_result" id="win_check">
+                <field name="CHECK_RESULT">win</field>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="notify" id="winning_trade_sound">
+                <field name="NOTIFICATION_TYPE">success</field>
+                <field name="NOTIFICATION_SOUND">earned-money</field>
+                <value name="MESSAGE">
+                  <shadow type="text">
+                    <field name="TEXT">Winning trade!</field>
+                  </shadow>
+                </value>
+                <next/>
+                <next>
+                  <block type="variables_set" id="reset_stake">
+                    <field name="VAR" id="L@/b)sz/N}%09a72BPX;">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get">
+                        <field name="VAR" id="is-FMy]az2Q0g8j+I|5%">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="reset_loss_streak">
+                        <field name="VAR" id="lossstreak_2026">Consecutive Losses</field>
+                        <value name="VALUE">
+                          <block type="math_number">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="notify" id="losing_trade_sound">
+                <field name="NOTIFICATION_TYPE">warn</field>
+                <field name="NOTIFICATION_SOUND">severe-error</field>
+                <value name="MESSAGE">
+                  <shadow type="text">
+                    <field name="TEXT">Losing trade!</field>
+                  </shadow>
+                </value>
+                <next/>
+                <next>
+                  <block type="variables_set" id="apply_mart">
+                    <field name="VAR" id="L@/b)sz/N}%09a72BPX;">Stake</field>
+                    <value name="VALUE">
+                      <block type="math_arithmetic" id="calc_mart">
+                        <field name="OP">MULTIPLY</field>
+                        <value name="A">
+                          <block type="variables_get">
+                            <field name="VAR" id="L@/b)sz/N}%09a72BPX;">Stake</field>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="variables_get">
+                            <field name="VAR" id="c5=hz$~!=]^.)CA:21Zd">Martingale</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="increment_loss_streak">
+                        <field name="VAR" id="lossstreak_2026">Consecutive Losses</field>
+                        <value name="VALUE">
+                          <block type="math_arithmetic" id="increment_loss_streak_math">
+                            <field name="OP">ADD</field>
+                            <value name="A">
+                              <block type="variables_get">
+                                <field name="VAR" id="lossstreak_2026">Consecutive Losses</field>
+                              </block>
+                            </value>
+                            <value name="B">
+                              <block type="math_number">
+                                <field name="NUM">1</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <next>
+              <block type="variables_set" id="increment_counter">
+                <field name="VAR" id="counter123456789">Counter</field>
+                <value name="VALUE">
+                  <block type="math_modulo" id="modulo_calc">
+                    <value name="DIVIDEND">
+                      <block type="math_arithmetic" id="add_one">
+                        <field name="OP">ADD</field>
+                        <value name="A">
+                          <block type="variables_get">
+                            <field name="VAR" id="counter123456789">Counter</field>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="math_number">
+                            <field name="NUM">1</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="DIVISOR">
+                      <block type="math_number">
+                        <field name="NUM">4</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <next>
+                  <block type="controls_if" id="stop_after_max_losses">
+                    <mutation else="1"/>
+                    <value name="IF0">
+                      <block type="logic_compare" id="loss_limit_check">
+                        <field name="OP">LT</field>
+                        <value name="A">
+                          <block type="variables_get">
+                            <field name="VAR" id="lossstreak_2026">Consecutive Losses</field>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="variables_get">
+                            <field name="VAR" id="maxloss_2026">Max Consecutive Losses</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <statement name="DO0">
+                      <block type="trade_again" id="repeat"/>
+                    </statement>
+                    <statement name="ELSE">
+                      <block type="variables_set" id="reset_stake_at_max_losses">
+                        <field name="VAR" id="L@/b)sz/N}%09a72BPX;">Stake</field>
+                        <value name="VALUE">
+                          <block type="variables_get">
+                            <field name="VAR" id="is-FMy]az2Q0g8j+I|5%">Initial Stake</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="reset_loss_streak_at_max_losses">
+                            <field name="VAR" id="lossstreak_2026">Consecutive Losses</field>
+                            <value name="VALUE">
+                              <block type="math_number">
+                                <field name="NUM">0</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="trade_again" id="repeat_after_max_losses"/>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </statement>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </statement>
+        <statement name="ELSE">
+          <block type="controls_if" id="which_limit_hit">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="logic_compare">
+                <field name="OP">GTE</field>
+                <value name="A">
+                  <block type="total_profit"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get">
+                    <field name="VAR" id="tp_input_2026">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="text_print" id="print_kichele">
+                <value name="TEXT">
+                  <shadow type="text">
+                    <field name="TEXT">Kichele</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="text_print" id="print_manyoya">
+                <value name="TEXT">
+                  <shadow type="text">
+                    <field name="TEXT">Manyoya</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+          </block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+</xml>

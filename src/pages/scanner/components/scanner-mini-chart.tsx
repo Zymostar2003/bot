@@ -1,5 +1,6 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
+import { AppIcon } from '@/components/shared/app-icon';
 import SelectNative from '@/components/shared_ui/select-native';
 import { useStore } from '@/hooks/useStore';
 import SignalEngineChart from '@/pages/signal-engine/components/signal-engine-chart';
@@ -35,7 +36,8 @@ const ScannerMiniChart = observer(() => {
         <div className='scanner-mini-chart'>
             <div className='scanner-mini-chart__header'>
                 <span className='scanner-mini-chart__title'>
-                    {localize('📈 {{asset}}', { asset: top_result.assetLabel })}
+                    <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
+                    {top_result.assetLabel}
                 </span>
                 <SelectNative
                     className='scanner-mini-chart__timeframe'
