@@ -22,7 +22,7 @@ jest.mock('../bots', () => ({
             id: 'universal-risk-manager',
             name: 'Universal Risk Manager',
             description: 'Test bot',
-            tags: ['Rise/Fall'],
+            badge: 'PREMIUM',
             loadXml: () => Promise.resolve('<xml is_dbot="true"><block type="trade_definition"/></xml>'),
         },
     ],
@@ -68,6 +68,13 @@ describe('Deltaprime Bots', () => {
 
         expect(await screen.findByRole('alert')).toHaveTextContent('Could not open Universal Risk Manager.');
         expect(mockSetActiveTab).not.toHaveBeenCalled();
+    });
+
+    it('keeps every bot description to 30 characters or fewer', () => {
+        const { DELTAPRIME_BOTS } = jest.requireActual('../bots');
+        DELTAPRIME_BOTS.forEach(({ description }: { description: string }) => {
+            expect(description.length).toBeLessThanOrEqual(30);
+        });
     });
 
     it('ships a well-formed Universal Risk Manager XML with the expected blocks', () => {

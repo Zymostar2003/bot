@@ -95,13 +95,6 @@ const DeltaprimeBots = observer(() => {
                             ))}
                         </div>
                         <p className='deltaprime-bots__description'>{bot.description}</p>
-                        <div className='deltaprime-bots__tags'>
-                            {bot.tags.map(tag => (
-                                <span key={tag} className='deltaprime-bots__tag'>
-                                    {tag}
-                                </span>
-                            ))}
-                        </div>
                         <button
                             type='button'
                             className='deltaprime-bots__load'
