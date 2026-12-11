@@ -25,11 +25,8 @@ import {
     LabelPairedChartLineCaptionRegularIcon,
     LabelPairedChartTradingviewCaptionRegularIcon,
     LabelPairedGaugeMaxCaptionRegularIcon,
-    LabelPairedGearCaptionRegularIcon,
     LabelPairedGrid2CaptionRegularIcon,
-    LabelPairedLightbulbCaptionRegularIcon,
     LabelPairedObjectsColumnCaptionRegularIcon,
-    LabelPairedPercentCaptionRegularIcon,
     LabelPairedPuzzlePieceTwoCaptionBoldIcon,
     LabelPairedSearchCaptionRegularIcon,
     LabelPairedShieldCheckCaptionRegularIcon,
@@ -48,18 +45,6 @@ import Dashboard from '../dashboard';
 import RunStrategy from '../dashboard/run-strategy';
 import './main.scss';
 
-// Digit Forecast tab icon: a forecasting orb with a spark over a gold stand.
-const DigitForecastTabIcon = () => (
-    <svg width='24' height='24' viewBox='0 0 24 24' aria-hidden='true'>
-        <circle cx='12' cy='10' r='8' fill='none' stroke='var(--tab-icon-digit-forecast)' strokeWidth='1.8' />
-        <path
-            d='M12 5.5l1.2 2.8 2.8 1.2-2.8 1.2L12 13.5l-1.2-2.8L8 9.5l2.8-1.2z'
-            fill='var(--tab-icon-digit-forecast)'
-        />
-        <path d='M6.5 21h11l-1.4-3H7.9z' fill='var(--tab-icon-digit-forecast)' />
-    </svg>
-);
-
 const DeltaprimeBots = lazy(() => import('../deltaprime-bots'));
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
@@ -68,15 +53,11 @@ const SignalEngine = lazy(() => import('../signal-engine'));
 const SmartAnalysis = lazy(() => import('../smart-analysis'));
 const Scanner = lazy(() => import('../scanner'));
 const TradeSetup = lazy(() => import('../trade-setup'));
-const DigitPsychology = lazy(() => import('../digit-psychology'));
-const Tools = lazy(() => import('../tools'));
 const Agent = lazy(() => import('../agent'));
 const CopyTrading = lazy(() => import('../copy-trading'));
-const AnalysisTool = lazy(() => import('../analysis-tool'));
 const ManualTrader = lazy(() => import('../manual-trader'));
 const DTrader = lazy(() => import('../dtrader'));
 const RiskCalculator = lazy(() => import('../risk-calculator'));
-const DigitForecast = lazy(() => import('../digit-forecast'));
 
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
@@ -124,11 +105,8 @@ const AppWrapper = observer(() => {
         'smart_analysis',
         'scanner',
         'trade_setup',
-        'digit_psychology',
-        'tools',
         'agent',
         'copy_trading',
-        'analysis_tool',
         'manual_trader',
         'dtrader',
         'risk_calculator',
@@ -164,7 +142,8 @@ const AppWrapper = observer(() => {
     const GetHashedValue = (tab: number) => {
         tab_value = location.hash?.split('#')[1];
         if (!tab_value) return tab;
-        return Number(hash.indexOf(String(tab_value)));
+        // Unknown names (e.g. a bookmark to a tab that has been removed) open the Dashboard.
+        return Math.max(hash.indexOf(String(tab_value)), DASHBOARD);
     };
     const active_hash_tab = GetHashedValue(active_tab);
 
@@ -525,46 +504,6 @@ const AppWrapper = observer(() => {
                             <div
                                 label={
                                     <>
-                                        <LabelPairedLightbulbCaptionRegularIcon
-                                            height='24px'
-                                            width='24px'
-                                            fill='var(--tab-icon-digit-psychology)'
-                                        />
-                                        <Localize i18n_default_text='Digit Psychology' />
-                                    </>
-                                }
-                                id='id-digit-psychology'
-                            >
-                                <Suspense
-                                    fallback={
-                                        <ChunkLoader message={localize('Please wait, loading digit psychology...')} />
-                                    }
-                                >
-                                    <DigitPsychology />
-                                </Suspense>
-                            </div>
-                            <div
-                                label={
-                                    <>
-                                        <LabelPairedGearCaptionRegularIcon
-                                            height='24px'
-                                            width='24px'
-                                            fill='var(--tab-icon-tools)'
-                                        />
-                                        <Localize i18n_default_text='Tools' />
-                                    </>
-                                }
-                                id='id-tools'
-                            >
-                                <Suspense
-                                    fallback={<ChunkLoader message={localize('Please wait, loading tools...')} />}
-                                >
-                                    <Tools />
-                                </Suspense>
-                            </div>
-                            <div
-                                label={
-                                    <>
                                         <LabelPairedAndroidCaptionIcon
                                             height='24px'
                                             width='24px'
@@ -600,27 +539,6 @@ const AppWrapper = observer(() => {
                                     }
                                 >
                                     <CopyTrading />
-                                </Suspense>
-                            </div>
-                            <div
-                                label={
-                                    <>
-                                        <LabelPairedPercentCaptionRegularIcon
-                                            height='24px'
-                                            width='24px'
-                                            fill='var(--tab-icon-analysis-tool)'
-                                        />
-                                        <Localize i18n_default_text='Analysis Tool' />
-                                    </>
-                                }
-                                id='id-analysis-tool'
-                            >
-                                <Suspense
-                                    fallback={
-                                        <ChunkLoader message={localize('Please wait, loading analysis tool...')} />
-                                    }
-                                >
-                                    <AnalysisTool />
                                 </Suspense>
                             </div>
                             <div
@@ -682,23 +600,6 @@ const AppWrapper = observer(() => {
                                     }
                                 >
                                     <RiskCalculator />
-                                </Suspense>
-                            </div>
-                            <div
-                                label={
-                                    <>
-                                        <DigitForecastTabIcon />
-                                        <Localize i18n_default_text='Digit Forecast' />
-                                    </>
-                                }
-                                id='id-digit-forecast'
-                            >
-                                <Suspense
-                                    fallback={
-                                        <ChunkLoader message={localize('Please wait, loading digit forecast...')} />
-                                    }
-                                >
-                                    <DigitForecast />
                                 </Suspense>
                             </div>
                         </Tabs>
