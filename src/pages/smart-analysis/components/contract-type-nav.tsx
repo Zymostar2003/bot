@@ -7,7 +7,8 @@ import { Localize } from '@deriv-com/translations';
 
 // Faithful port of .sa-contract-grid (reference: index-335-black-bars.html, lines 4525-4530,
 // click handler at 10932-10940) — hidden entirely for categories where the reference's
-// showNav gate is false (Crash & Boom, Step; see shouldShowContractNav).
+// showNav gate is false (anything other than Volatility and Jump indices; see
+// SmartAnalysisStore.show_contract_nav).
 const CONTRACT_TYPES: { key: TSaContractType; label: React.ReactNode }[] = [
     { key: 'rise_fall', label: <Localize i18n_default_text='Rise / Fall' /> },
     { key: 'even_odd', label: <Localize i18n_default_text='Even / Odd' /> },

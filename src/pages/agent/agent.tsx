@@ -1,8 +1,17 @@
 import React from 'react';
+import { observer } from 'mobx-react-lite';
 import SelectNative from '@/components/shared_ui/select-native';
 import { api_base } from '@/external/bot-skeleton';
+import useActiveSymbols from '@/hooks/useActiveSymbols';
+import { useStore } from '@/hooks/useStore';
 import { DerivStream } from '@/utils/deriv-websocket';
-import { SCAN_ASSETS } from '@/utils/scanner/constants';
+import {
+    DERIVED_MARKET,
+    getFirstSymbolOfMarket,
+    getMarketOfSymbol,
+    getMarketOptions,
+    getSymbolOptions,
+} from '@/utils/market-options';
 import { Localize, localize } from '@deriv-com/translations';
 import './agent.scss';
 
@@ -14,7 +23,7 @@ import './agent.scss';
 // AlreadySubscribed, and (3) read live ticks off the shared api_base.onMessage() stream — so it
 // works whether or not the symbol is already subscribed elsewhere.
 
-const ASSET_OPTIONS = SCAN_ASSETS.map(a => ({ text: a.l, value: a.v }));
+const DEFAULT_SYMBOL = 'R_10';
 const TICK_OPTIONS = [
     { text: localize('120 ticks'), value: '120' },
     { text: localize('500 ticks'), value: '500' },
@@ -47,8 +56,39 @@ const digitPct = (arr: number[]): number[] => {
     return counts.map(c => (c / n) * 100);
 };
 
-const Agent = () => {
-    const [symbol, setSymbol] = React.useState(SCAN_ASSETS[0].v);
+const Agent = observer(() => {
+    const { dashboard, chart_store } = useStore();
+    const bot_builder_symbol = dashboard?.bot_builder_symbol;
+    const active_symbols = useActiveSymbols();
+
+    // Starts on the Bot Builder's / Charts' asset and follows the Bot Builder's market from then
+    // on, as Charts does. The market dropdown follows the asset unless the user picks a market.
+    const [symbol, setSymbol] = React.useState<string>(
+        () => bot_builder_symbol || chart_store?.symbol || DEFAULT_SYMBOL
+    );
+    const [picked_market, setPickedMarket] = React.useState('');
+    React.useEffect(() => {
+        if (!bot_builder_symbol) return;
+        setSymbol(bot_builder_symbol);
+        setPickedMarket('');
+    }, [bot_builder_symbol]);
+
+    const market = picked_market || getMarketOfSymbol(active_symbols, symbol) || DERIVED_MARKET;
+    const market_options = React.useMemo(() => getMarketOptions(active_symbols), [active_symbols]);
+    const symbol_options = React.useMemo(() => getSymbolOptions(active_symbols, market), [active_symbols, market]);
+
+    const onMarketChange = (new_market: string) => {
+        setPickedMarket(new_market);
+        if (getMarketOfSymbol(active_symbols, symbol) !== new_market) {
+            const first = getFirstSymbolOfMarket(active_symbols, new_market);
+            if (first) setSymbol(first);
+        }
+    };
+    const onSymbolChange = (new_symbol: string) => {
+        setSymbol(new_symbol);
+        setPickedMarket('');
+    };
+
     const [tick_count, setTickCount] = React.useState(120);
     const [digits, setDigits] = React.useState<number[]>([]);
 
@@ -138,11 +178,19 @@ const Agent = () => {
             <div className='agent__header'>
                 <SelectNative
                     className='agent__select'
-                    list_items={ASSET_OPTIONS}
+                    list_items={market_options}
+                    value={market}
+                    should_show_empty_option={false}
+                    placeholder={localize('Market')}
+                    onChange={e => onMarketChange(e.target.value)}
+                />
+                <SelectNative
+                    className='agent__select'
+                    list_items={symbol_options}
                     value={symbol}
                     should_show_empty_option={false}
                     placeholder={localize('Asset')}
-                    onChange={e => setSymbol(e.target.value)}
+                    onChange={e => onSymbolChange(e.target.value)}
                 />
                 <SelectNative
                     className='agent__select agent__select--small'
@@ -223,6 +271,6 @@ const Agent = () => {
             </div>
         </div>
     );
-};
+});
 
 export default Agent;

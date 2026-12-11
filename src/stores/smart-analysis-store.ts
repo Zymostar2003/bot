@@ -5,19 +5,25 @@ import {
     connectionStatus$,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { DerivStream } from '@/utils/deriv-websocket';
+import {
+    DERIVED_MARKET,
+    getFirstSymbolOfMarket,
+    getMarketOfSymbol,
+    getMarketOptions,
+    getSymbolOptions,
+} from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { createHysteresisState, dPcts, proSignal } from '@/utils/signal-engine/pro-signal';
 import { TFullHistoryTick, THysteresisState, TProSignalResult, TTick } from '@/utils/signal-engine/types';
 import { filterSymbolsByCategory, shouldShowContractNav } from '@/utils/smart-analysis/category';
 import { rankDigits } from '@/utils/smart-analysis/digit-rank';
 import { buildLast50Stats } from '@/utils/smart-analysis/last-50';
-import { TDigitRank, TLast50Stats, TSaCategory, TSaContractType, TSaView } from '@/utils/smart-analysis/types';
+import { TDigitRank, TLast50Stats, TSaContractType, TSaView } from '@/utils/smart-analysis/types';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-// Faithful default from the reference's saActiveCat/saActiveType/_saActiveView/saActiveBarrier
-// globals (index-335-black-bars.html, lines 10868-10870, 10909).
-const DEFAULT_CATEGORY: TSaCategory = 'volatility';
+// Faithful default from the reference's saActiveType/_saActiveView/saActiveBarrier globals
+// (index-335-black-bars.html, lines 10868-10870, 10909).
 const DEFAULT_CONTRACT_TYPE: TSaContractType = 'rise_fall';
 const DEFAULT_VIEW: TSaView = 'digits';
 
@@ -34,14 +40,14 @@ export default class SmartAnalysisStore {
     _hysteresis_state: THysteresisState = createHysteresisState();
 
     symbol = '';
-    category: TSaCategory = DEFAULT_CATEGORY;
+    market = DERIVED_MARKET;
     contract_type: TSaContractType = DEFAULT_CONTRACT_TYPE;
     active_view: TSaView = DEFAULT_VIEW;
     active_barrier: number | null = null;
     tick_history: TTick[] = [];
     is_subscribed = false;
 
-    // Local observable copy of api_base.active_symbols scoped to synthetic indices only —
+    // Local observable copy of api_base.active_symbols (every market, as on Charts) —
     // same reuse rationale as SignalEngineStore.available_symbols (see that store's field
     // comment): dbot already fetches this once at connection open, so Smart Analysis doesn't
     // open its own separate `active_symbols:'brief'` socket call the way the reference does
@@ -53,7 +59,7 @@ export default class SmartAnalysisStore {
     constructor(root_store: RootStore) {
         makeObservable(this, {
             symbol: observable,
-            category: observable,
+            market: observable,
             contract_type: observable,
             active_view: observable,
             active_barrier: observable,
@@ -67,10 +73,10 @@ export default class SmartAnalysisStore {
             digit_ranks: computed,
             last50_stats: computed,
             show_contract_nav: computed,
-            filtered_symbols: computed,
+            market_options: computed,
             symbol_options: computed,
             setSymbol: action.bound,
-            setCategory: action.bound,
+            setMarket: action.bound,
             setContractType: action.bound,
             setActiveView: action.bound,
             setActiveBarrier: action.bound,
@@ -93,18 +99,30 @@ export default class SmartAnalysisStore {
             }
         });
 
-        // Faithful port of saRenderList's "dispatch change on the first symbol of the filtered
-        // list" auto-select (reference lines 11163-11170) — fires once, the first time the
-        // active category's symbol list becomes non-empty. Structural change: the reference
-        // re-derives this on every active_symbols refresh (guarded by a "did the leading
-        // symbol change" check); here it only ever runs once because Smart Analysis has its
-        // own one-way symbol sync (setSymbol) once a symbol is chosen, same as SignalEngine.
+        // Initial asset, picked once the symbol list first loads: the Bot Builder's / Charts'
+        // current asset if there is one, otherwise the first Derived asset.
         reaction(
-            () => this.filtered_symbols,
-            filtered => {
-                if (this.has_set_initial_symbol || !filtered.length) return;
+            () => this.available_symbols,
+            symbols => {
+                if (this.has_set_initial_symbol || !symbols.length) return;
                 this.has_set_initial_symbol = true;
-                this.setSymbol(filtered[0].symbol);
+                const { dashboard, chart_store } = this.root_store;
+                const preferred = [dashboard?.bot_builder_symbol, chart_store?.symbol].find(
+                    s => s && getMarketOfSymbol(symbols, s)
+                );
+                const initial = preferred ?? getFirstSymbolOfMarket(symbols, this.market);
+                if (initial) this.setSymbol(initial);
+            }
+        );
+
+        // Follow the market picked in the Bot Builder's Trade parameters block, the same way the
+        // Charts tab does (DashboardStore.setBotBuilderSymbol).
+        reaction(
+            () => this.root_store.dashboard?.bot_builder_symbol,
+            bot_builder_symbol => {
+                if (!bot_builder_symbol) return;
+                this.has_set_initial_symbol = true;
+                this.setSymbol(bot_builder_symbol);
             }
         );
 
@@ -143,16 +161,22 @@ export default class SmartAnalysisStore {
         return buildLast50Stats(this.full_history, this.contract_type, this.active_barrier);
     }
 
+    // Contract nav only for Volatility and Jump indices (see shouldShowContractNav).
     get show_contract_nav(): boolean {
-        return shouldShowContractNav(this.category);
+        const current = this.available_symbols.filter(s => s.symbol === this.symbol);
+        return (['volatility', 'jump'] as const).some(
+            category => shouldShowContractNav(category) && filterSymbolsByCategory(current, category).length > 0
+        );
     }
 
-    get filtered_symbols(): ActiveSymbols {
-        return filterSymbolsByCategory(this.available_symbols, this.category);
+    // Market dropdown options: every market Charts offers, Derived first.
+    get market_options() {
+        return getMarketOptions(this.available_symbols);
     }
 
+    // Asset dropdown options for the selected market, grouped by submarket.
     get symbol_options() {
-        return this.filtered_symbols.map(s => ({ text: s.display_name, value: s.symbol }));
+        return getSymbolOptions(this.available_symbols, this.market);
     }
 
     // ── proSignal side-effect setter (called from the reaction above) ──
@@ -165,8 +189,7 @@ export default class SmartAnalysisStore {
 
     loadAvailableSymbols = async () => {
         if (api_base.has_active_symbols && (api_base.active_symbols as any[])?.length) {
-            const symbols = (api_base.active_symbols ?? []) as ActiveSymbols;
-            this.setAvailableSymbols(symbols.filter(s => s.market === 'synthetic_index'));
+            this.setAvailableSymbols((api_base.active_symbols ?? []) as ActiveSymbols);
             return;
         }
 
@@ -174,8 +197,7 @@ export default class SmartAnalysisStore {
             this.stream = new DerivStream({ tag: 'SmartAnalysis' });
         }
         this.stream.requestActiveSymbols(symbols => {
-            const synth = (symbols || []).filter((s: any) => s.market === 'synthetic_index');
-            this.setAvailableSymbols(synth as ActiveSymbols);
+            this.setAvailableSymbols((symbols || []) as ActiveSymbols);
         });
     };
 
@@ -236,20 +258,19 @@ export default class SmartAnalysisStore {
     setSymbol = (symbol: string) => {
         if (!symbol || symbol === this.symbol) return;
         this.symbol = symbol;
+        this.market = getMarketOfSymbol(this.available_symbols, symbol) ?? this.market;
         this.tick_history = [];
         this.startMonitoring();
     };
 
-    // Faithful port of saSetCategory + saRenderList's auto-dispatch-on-change (reference
-    // lines 10926-10929, 11163-11170): switching category re-scopes the asset list, and if
-    // the current symbol falls outside the new category, jumps to that category's first
-    // symbol (matching the reference's behavior of always having *some* symbol selected).
-    setCategory = (category: TSaCategory) => {
-        if (category === this.category) return;
-        this.category = category;
-        const filtered = filterSymbolsByCategory(this.available_symbols, category);
-        if (filtered.length && !filtered.some(s => s.symbol === this.symbol)) {
-            this.setSymbol(filtered[0].symbol);
+    // Switching market re-scopes the asset list, and if the current symbol falls outside the
+    // new market, jumps to that market's first asset (so some asset is always selected).
+    setMarket = (market: string) => {
+        if (!market || market === this.market) return;
+        this.market = market;
+        if (getMarketOfSymbol(this.available_symbols, this.symbol) !== market) {
+            const first = getFirstSymbolOfMarket(this.available_symbols, market);
+            if (first) this.setSymbol(first);
         }
     };
 
@@ -277,5 +298,6 @@ export default class SmartAnalysisStore {
 
     setAvailableSymbols = (available_symbols: ActiveSymbols) => {
         this.available_symbols = available_symbols;
+        this.market = getMarketOfSymbol(available_symbols, this.symbol) ?? this.market;
     };
 }

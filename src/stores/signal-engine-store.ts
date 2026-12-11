@@ -5,6 +5,13 @@ import {
     connectionStatus$,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { DerivStream } from '@/utils/deriv-websocket';
+import {
+    DERIVED_MARKET,
+    getFirstSymbolOfMarket,
+    getMarketOfSymbol,
+    getMarketOptions,
+    getSymbolOptions,
+} from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { checkGravitonPulseCross } from '@/utils/signal-engine/crossover';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
@@ -82,6 +89,7 @@ export default class SignalEngineStore {
     _audio_ctx: AudioContext | null = null;
 
     symbol = '';
+    market = DERIVED_MARKET;
     granularity = 60;
     active_tab: TSignalEngineTab = 'ou';
     tick_history: TTick[] = [];
@@ -98,7 +106,7 @@ export default class SignalEngineStore {
     active_barrier = 5;
     active_dir: TOUDirection = 'over';
 
-    // Asset picker options — a local observable copy of active symbols scoped to synthetic indices only
+    // Asset picker options — a local observable copy of every active symbol (all markets, as on Charts)
     available_symbols: ActiveSymbols = [];
 
     // Written by the reaction watching vfpi_results, mirroring the reference's
@@ -113,6 +121,7 @@ export default class SignalEngineStore {
     constructor(root_store: RootStore) {
         makeObservable(this, {
             symbol: observable,
+            market: observable,
             granularity: observable,
             active_tab: observable,
             tick_history: observable,
@@ -138,8 +147,10 @@ export default class SignalEngineStore {
             rf_gating: computed,
             ou_gating: computed,
             eo_gating: computed,
+            market_options: computed,
             symbol_options: computed,
             setSymbol: action.bound,
+            setMarket: action.bound,
             setGranularity: action.bound,
             setActiveTab: action.bound,
             setActiveBarrier: action.bound,
@@ -175,6 +186,15 @@ export default class SignalEngineStore {
                 this.loadAvailableSymbols();
             }
         });
+
+        // Follow the market picked in the Bot Builder's Trade parameters block, the same way the
+        // Charts tab does (DashboardStore.setBotBuilderSymbol).
+        reaction(
+            () => this.root_store.dashboard?.bot_builder_symbol,
+            bot_builder_symbol => {
+                if (bot_builder_symbol) this.setSymbol(bot_builder_symbol);
+            }
+        );
 
         // _lastVfpiValue is "sticky" in the reference (only updateVFP's non-empty branch
         // writes it) — replicated here instead of as a plain `computed` (see field comment).
@@ -360,14 +380,15 @@ export default class SignalEngineStore {
         };
     }
 
-    // Asset dropdown options, grouped by submarket (e.g. "Volatility Indices", "Crash/Boom
-    // Indices") — SelectNative groups automatically via each item's `group` field.
+    // Market dropdown options: every market Charts offers, Derived first.
+    get market_options() {
+        return getMarketOptions(this.available_symbols);
+    }
+
+    // Asset dropdown options for the selected market, grouped by submarket (e.g. "Continuous
+    // Indices", "Major Pairs") — SelectNative groups automatically via each item's `group` field.
     get symbol_options() {
-        return this.available_symbols.map(s => ({
-            text: s.display_name,
-            value: s.symbol,
-            group: s.submarket_display_name,
-        }));
+        return getSymbolOptions(this.available_symbols, this.market);
     }
 
     // ── Sound (lazy AudioContext, matching the reference's beep()) ──
@@ -426,11 +447,10 @@ export default class SignalEngineStore {
         this.has_set_initial_symbol = true;
     };
 
-    // Load available synthetic index symbols
+    // Load every active symbol (all markets, as on Charts)
     loadAvailableSymbols = async () => {
         if (api_base.has_active_symbols && (api_base.active_symbols as any[])?.length) {
-            const symbols = (api_base.active_symbols ?? []) as ActiveSymbols;
-            this.setAvailableSymbols(symbols.filter(s => s.market === 'synthetic_index'));
+            this.setAvailableSymbols((api_base.active_symbols ?? []) as ActiveSymbols);
             return;
         }
 
@@ -443,8 +463,7 @@ export default class SignalEngineStore {
             });
         }
         this.stream.requestActiveSymbols(symbols => {
-            const synth = (symbols || []).filter((s: any) => s.market === 'synthetic_index');
-            this.setAvailableSymbols(synth as ActiveSymbols);
+            this.setAvailableSymbols((symbols || []) as ActiveSymbols);
         });
     };
 
@@ -547,6 +566,7 @@ export default class SignalEngineStore {
     setSymbol = (symbol: string) => {
         if (!symbol || symbol === this.symbol) return;
         this.symbol = symbol;
+        this.market = getMarketOfSymbol(this.available_symbols, symbol) ?? this.market;
         this.tick_history = [];
         this.candle_history = [];
         this.startMonitoring();
@@ -581,6 +601,18 @@ export default class SignalEngineStore {
 
     setAvailableSymbols = (available_symbols: ActiveSymbols) => {
         this.available_symbols = available_symbols;
+        this.market = getMarketOfSymbol(available_symbols, this.symbol) ?? this.market;
+    };
+
+    // Switching market keeps the current asset if it belongs to the new market, otherwise
+    // jumps to that market's first asset (so there's always a live asset selected).
+    setMarket = (market: string) => {
+        if (!market || market === this.market) return;
+        this.market = market;
+        if (getMarketOfSymbol(this.available_symbols, this.symbol) !== market) {
+            const first = getFirstSymbolOfMarket(this.available_symbols, market);
+            if (first) this.setSymbol(first);
+        }
     };
 
     // Faithful port of the reference app's isUpdate ordering-enforcement
