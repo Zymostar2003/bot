@@ -2,10 +2,13 @@ import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import SelectNative from '@/components/shared_ui/select-native';
+import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
 import useActiveSymbols from '@/hooks/useActiveSymbols';
 import { useStore } from '@/hooks/useStore';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
+import { configureEvenOddBot } from '@/utils/agent/even-odd-bot';
+import { backtestSignal, evaluateSignal, isSupported, parityOf, TParity, TSignal } from '@/utils/agent/even-odd-signal';
 import { DerivStream } from '@/utils/deriv-websocket';
 import {
     DERIVED_MARKET,
@@ -20,8 +23,11 @@ import {
     LabelPairedMagnifyingGlassMinusMdRegularIcon,
     LabelPairedMagnifyingGlassPlusMdRegularIcon,
     LabelPairedPercentMdRegularIcon,
+    LabelPairedSignalMdRegularIcon,
 } from '@deriv/quill-icons/LabelPaired';
 import { Localize, localize } from '@deriv-com/translations';
+import { DELTAPRIME_BOTS } from '../deltaprime-bots/bots';
+import { loadBotIntoBuilder } from '../deltaprime-bots/open-bot';
 import './agent.scss';
 
 // Live digit-flow graph. Deliberately does NOT go through a fresh TicksService instance: that
@@ -57,6 +63,17 @@ const DVB_PAD = 24; // vertical breathing room so the strength line never touche
 const DELTA_H = 120; // Δ lines panel viewBox height
 const DELTA_PAD = 10;
 
+// Even/Odd signal (see utils/agent/even-odd-signal.ts). Offered on Continuous Indices, which have
+// Even/Odd contracts. A signal stays on screen for SIGNAL_HOLD_MS so there's time to tap it.
+const SIGNAL_SUBMARKETS = ['random_index'];
+const SIGNAL_HOLD_MS = 8000;
+// The history check replays the rule over the ticks in memory (up to 1000), so it can only use
+// windows up to 500 — the 1000 window needs more history than that.
+const BACKTEST_WINDOWS = [500, 300, 100, 50];
+const BACKTEST_MAX_WINDOW = 500;
+
+type TActiveSignal = TSignal & { at: number };
+
 const lastDigitOf = (price: number, pip: number): number => parseInt(Number(price).toFixed(pip).slice(-1), 10);
 
 const fmtDelta = (delta: number) => `${delta >= 0 ? '▲' : '▼'}${Math.abs(delta).toFixed(1)}`;
@@ -68,6 +85,11 @@ type TRailButton = {
     onClick: () => void;
     is_active?: boolean;
     is_disabled?: boolean;
+    /** Pulses to draw the eye, e.g. a fresh signal waiting to be tapped. */
+    is_pulsing?: boolean;
+    /** Short text shown instead of the icon. */
+    badge?: string;
+    tone?: 'even' | 'odd';
 };
 
 // Narrow icon rail down the left edge, like the Bot Builder's toolbar on phones.
@@ -77,7 +99,11 @@ const AgentRail = ({ buttons }: { buttons: TRailButton[] }) => (
             <button
                 key={b.id}
                 type='button'
-                className={classNames('agent-rail__btn', { 'agent-rail__btn--active': b.is_active })}
+                className={classNames('agent-rail__btn', {
+                    'agent-rail__btn--active': b.is_active,
+                    'agent-rail__btn--pulse': b.is_pulsing,
+                    [`agent-rail__btn--${b.tone}`]: b.tone,
+                })}
                 title={b.label}
                 aria-label={b.label}
                 aria-pressed={b.is_active}
@@ -85,7 +111,7 @@ const AgentRail = ({ buttons }: { buttons: TRailButton[] }) => (
                 onClick={b.onClick}
                 data-testid={`dt_agent_rail_${b.id}`}
             >
-                {b.icon}
+                {b.badge ? <span className='agent-rail__badge'>{b.badge}</span> : b.icon}
             </button>
         ))}
     </nav>
@@ -126,19 +152,23 @@ const Agent = observer(() => {
 
     const [tick_count, setTickCount] = React.useState(120);
     const [digits, setDigits] = React.useState<number[]>([]);
+    // Epoch of the latest tick, so the signal watcher runs once per new tick (repeats are ignored).
+    const [tick_seq, setTickSeq] = React.useState(0);
 
     // Subscribes to the symbol's live ticks (conflict-proof, see file header). Re-runs on symbol
     // change and on reconnect.
     React.useEffect(() => {
         setDigits([]);
+        setTickSeq(0);
         const pipOf = (s: string) => (api_base.pip_sizes as Record<string, number>)?.[s] ?? 2;
         const stream = new DerivStream({
             symbol,
             tag: 'Agent',
             count: FETCH_COUNT,
-            onTick: (_tick, allTicks, pips) => {
+            onTick: (tick, allTicks, pips) => {
                 const pip = pips || pipOf(symbol);
                 setDigits(allTicks.map(t => lastDigitOf(t.quote, pip)).slice(-MAX_BUFFER));
+                setTickSeq(tick.epoch);
             },
         });
         stream.start();
@@ -230,7 +260,94 @@ const Agent = observer(() => {
 
     const ready = digits.length >= WINDOW;
 
+    // ── Even/Odd signal watcher ──
+    const symbol_info = active_symbols.find(s => s.symbol === symbol);
+    const can_signal = SIGNAL_SUBMARKETS.includes(symbol_info?.submarket ?? '');
+    // History check: how the rule has done over the ticks in memory, re-run on every tick.
+    const backtest = React.useMemo(
+        () =>
+            can_signal
+                ? backtestSignal(digits, {
+                      windows: BACKTEST_WINDOWS,
+                      hot_window: Math.min(rolling_window, BACKTEST_MAX_WINDOW),
+                  })
+                : { samples: 0, wins: 0 },
+        [can_signal, digits, rolling_window]
+    );
+    const [signal, setSignal] = React.useState<TActiveSignal | null>(null);
+    // This session's live record: each signal is scored on the very next tick.
+    const [record, setRecord] = React.useState({ wins: 0, losses: 0 });
+    const pending_ref = React.useRef<{ side: TParity; seq: number } | null>(null);
+    React.useEffect(() => {
+        setSignal(null);
+        setRecord({ wins: 0, losses: 0 });
+        pending_ref.current = null;
+    }, [symbol]);
+    React.useEffect(() => {
+        if (!tick_seq || !digits.length) return;
+        const pending = pending_ref.current;
+        if (pending && tick_seq > pending.seq) {
+            const won = parityOf(digits[digits.length - 1]) === pending.side;
+            setRecord(r => (won ? { ...r, wins: r.wins + 1 } : { ...r, losses: r.losses + 1 }));
+            pending_ref.current = null;
+        }
+        if (!can_signal || digits.length < rolling_window) return;
+        const found = evaluateSignal(digits, {
+            windows: ROLLING_WINDOWS.filter(w => w <= digits.length),
+            hot_window: rolling_window,
+        });
+        if (found && isSupported(backtest)) {
+            setSignal({ ...found, at: Date.now() });
+            pending_ref.current = { side: found.side, seq: tick_seq };
+        }
+    }, [tick_seq]); // eslint-disable-line react-hooks/exhaustive-deps
+    React.useEffect(() => {
+        if (!signal) return undefined;
+        const timer = setTimeout(() => setSignal(null), Math.max(0, signal.at + SIGNAL_HOLD_MS - Date.now()));
+        return () => clearTimeout(timer);
+    }, [signal]);
+
+    // Tapping the signal opens the Universal Risk Manager in Bot Builder, set to trade the signalled
+    // side on this asset; the user only changes the stake, or just presses Run.
+    const [bot_status, setBotStatus] = React.useState<'idle' | 'loading' | 'error'>('idle');
+    const openSignalBot = async () => {
+        if (!signal || !symbol_info || bot_status === 'loading') return;
+        const bot = DELTAPRIME_BOTS.find(b => b.id === 'universal-risk-manager');
+        if (!bot) return;
+        setBotStatus('loading');
+        try {
+            const xml = configureEvenOddBot(await bot.loadXml(), {
+                side: signal.side,
+                symbol,
+                market: symbol_info.market,
+                submarket: symbol_info.submarket,
+            });
+            await loadBotIntoBuilder(xml, `${bot.name} (${signal.side === 'EVEN' ? 'Even' : 'Odd'})`);
+            setBotStatus('idle');
+            dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);
+        } catch (e) {
+            setBotStatus('error');
+            // eslint-disable-next-line no-console
+            console.error('Failed to open the Even/Odd bot:', e);
+        }
+    };
+    const backtest_rate = backtest.samples ? Math.round((backtest.wins / backtest.samples) * 100) : null;
+
     const rail_buttons: TRailButton[] = [
+        {
+            id: 'signal',
+            label: signal
+                ? localize('{{side}} signal: open the Universal Risk Manager set to {{side}}', { side: signal.side })
+                : can_signal
+                  ? localize('Waiting for an Even/Odd signal')
+                  : localize('Even/Odd signals are for Continuous Indices'),
+            icon: <LabelPairedSignalMdRegularIcon />,
+            badge: signal ? signal.side : undefined,
+            tone: signal ? (signal.side === 'EVEN' ? 'even' : 'odd') : undefined,
+            is_pulsing: !!signal && bot_status !== 'loading',
+            is_disabled: !signal || bot_status === 'loading',
+            onClick: openSignalBot,
+        },
         {
             id: 'delta_lines',
             label: localize('Δ lines for every window'),
@@ -333,6 +450,57 @@ const Agent = observer(() => {
                         ))}
                     </div>
                 </div>
+
+                {/* Even/Odd signal status: the live signal, the history check and this session's record. */}
+                {can_signal && ready && (
+                    <div
+                        className={classNames('agent-signal', {
+                            [`agent-signal--${signal?.side.toLowerCase()}`]: signal,
+                        })}
+                        role='status'
+                        data-testid='dt_agent_signal'
+                    >
+                        {signal ? (
+                            <>
+                                <b className='agent-signal__side'>{signal.side}</b>
+                                <span className='agent-signal__why'>
+                                    <Localize
+                                        i18n_default_text='Δ lines agree (spread {{spread}}) · digit {{digit}} at {{share}}% · tap the signal on the left'
+                                        values={{
+                                            spread: signal.spread.toFixed(1),
+                                            digit: signal.hot_digit,
+                                            share: signal.hot_share.toFixed(1),
+                                        }}
+                                    />
+                                </span>
+                            </>
+                        ) : (
+                            <span className='agent-signal__why'>
+                                <Localize i18n_default_text='Watching for an Even/Odd signal…' />
+                            </span>
+                        )}
+                        <span className='agent-signal__stats'>
+                            {backtest_rate === null ? (
+                                <Localize i18n_default_text='History: no signals yet' />
+                            ) : (
+                                <Localize
+                                    i18n_default_text='History: {{rate}}% of {{samples}}'
+                                    values={{ rate: backtest_rate, samples: backtest.samples }}
+                                />
+                            )}
+                            {' · '}
+                            <Localize
+                                i18n_default_text='Live: {{wins}}–{{losses}}'
+                                values={{ wins: record.wins, losses: record.losses }}
+                            />
+                        </span>
+                        {bot_status === 'error' && (
+                            <span className='agent-signal__error' role='alert'>
+                                <Localize i18n_default_text='Could not open the bot. Please try again.' />
+                            </span>
+                        )}
+                    </div>
+                )}
 
                 <div className={classNames('agent__body', { 'agent__body--with-delta': show_delta_lines })}>
                     {!ready && (
