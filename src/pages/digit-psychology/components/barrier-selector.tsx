@@ -1,4 +1,3 @@
-import React from 'react';
 import classNames from 'classnames';
 import DigitCircle, { getDigitExtremes, getDigitTone } from '@/components/shared/digit-circle';
 import { driftOf } from '@/utils/signal-engine/pro-signal';

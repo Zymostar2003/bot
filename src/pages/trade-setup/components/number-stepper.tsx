@@ -1,5 +1,3 @@
-import React from 'react';
-
 type TNumberStepperProps = {
     value: number | null;
     min: number;

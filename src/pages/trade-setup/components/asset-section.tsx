@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import SelectNative from '@/components/shared_ui/select-native';
 import { useStore } from '@/hooks/useStore';
@@ -10,10 +9,11 @@ import TradeSetupSection from './trade-setup-section';
 // Faithful port of Trade Setup's Asset section (reference lines 5061-5130: tp-cat-select +
 // tp-market-select) — category options limited to volatility/jump, see
 // TRADE_SETUP_CATEGORIES's comment in trade-setup-store.ts for why.
-const CATEGORY_OPTIONS: { value: TSaCategory; text: string }[] = [
+const ALL_CATEGORY_OPTIONS: { value: TSaCategory; text: string }[] = [
     { value: 'volatility', text: 'Volatility' },
     { value: 'jump', text: 'Jump Indices' },
-].filter(o => TRADE_SETUP_CATEGORIES.includes(o.value));
+];
+const CATEGORY_OPTIONS = ALL_CATEGORY_OPTIONS.filter(o => TRADE_SETUP_CATEGORIES.includes(o.value));
 
 const AssetSection = observer(() => {
     const { trade_setup } = useStore();

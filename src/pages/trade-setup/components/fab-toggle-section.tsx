@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
 import ToggleSwitch from '@/components/shared_ui/toggle-switch';

@@ -1,4 +1,3 @@
-import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';

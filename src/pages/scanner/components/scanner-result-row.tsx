@@ -1,4 +1,3 @@
-import React from 'react';
 import classNames from 'classnames';
 import { TScanResult } from '@/utils/scanner/types';
 import { localize } from '@deriv-com/translations';

@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { Localize } from '@deriv-com/translations';
 import { useScannerStore } from '../use-scanner-store';

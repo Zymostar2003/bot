@@ -1,4 +1,3 @@
-import React from 'react';
 import { TRegimeCounts } from '@/utils/scanner/types';
 import { Localize } from '@deriv-com/translations';
 

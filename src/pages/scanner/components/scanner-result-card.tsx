@@ -1,4 +1,3 @@
-import React from 'react';
 import { AppIcon, IconText } from '@/components/shared/app-icon';
 import { TScanResult } from '@/utils/scanner/types';
 import { Localize } from '@deriv-com/translations';

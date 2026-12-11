@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import AppTabs, { TAppTab } from '@/components/shared/app-tabs';
 import SelectNative from '@/components/shared_ui/select-native';
