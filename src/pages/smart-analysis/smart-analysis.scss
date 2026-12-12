@@ -100,38 +100,13 @@ $smart-analysis-compact-width: 640px;
     }
 }
 
-// Faithful port of .sa-contract-grid / .sa-contract-btn (reference:
-// index-335-black-bars.html, lines 4525-4530, 1290-1325).
+// Contract-type chips (AppTabs `chips` variant, as on the Scanner), on one line.
 .smart-analysis-contract-nav {
-    display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
     flex-shrink: 0;
-    border-bottom: 1px solid var(--border-normal);
     box-sizing: border-box;
     width: 100%;
     max-width: 60rem;
     margin-inline: auto;
-
-    &__btn {
-        flex: 1 1 12rem;
-        padding: 0.8rem 1rem;
-        font-size: var(--text-size-xxs);
-        font-weight: bold;
-        text-transform: uppercase;
-        letter-spacing: 0.04rem;
-        color: var(--text-less-prominent);
-        background: transparent;
-        border: none;
-        border-bottom: 2.5px solid transparent;
-        cursor: pointer;
-        transition: all 0.2s ease;
-
-        &--active {
-            color: var(--status-success);
-            border-bottom-color: var(--status-success);
-        }
-    }
 }
 
 // Faithful port of #sa-live-price (reference: index-335-black-bars.html, line 4535,

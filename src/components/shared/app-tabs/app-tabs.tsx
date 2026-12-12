@@ -8,7 +8,8 @@ import './app-tabs.scss';
 // sits above the label so all tabs fit in one row. The `chips` variant instead shows each tab
 // as a small rounded card (icon, then label) like a browser's search bar, and fills the active
 // one purple.
-export type TAppTab<T extends string> = { key: T; icon: TAppIconName; label: string };
+// `icon` is optional: chips without one show just the label.
+export type TAppTab<T extends string> = { key: T; icon?: TAppIconName; label: string };
 
 type TAppTabsProps<T extends string> = {
     tabs: TAppTab<T>[];
@@ -45,7 +46,9 @@ const AppTabs = <T extends string>({
                 className={classNames('app-tabs__tab', { 'app-tabs__tab--active': active === tab.key })}
                 onClick={() => onChange(tab.key)}
             >
-                <AppIcon name={tab.icon} size={variant === 'chips' ? 13 : 16} className='app-tabs__icon' />
+                {tab.icon && (
+                    <AppIcon name={tab.icon} size={variant === 'chips' ? 13 : 16} className='app-tabs__icon' />
+                )}
                 <span className='app-tabs__label'>{tab.label}</span>
             </button>
         ))}
