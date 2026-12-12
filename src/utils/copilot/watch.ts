@@ -2,8 +2,8 @@
 // something worth knowing happens. Runs locally on each tick (no outside calls); see chat-store
 // for how alerts reach the chat and when Gemini is asked to comment on one.
 //
-// Alerts, per contract unless noted:
-// - a call becomes ready, or a ready call is dropped;
+// Signals themselves (EVEN, ODD, OVER 3…) come from the AI node's ready picks; see chat-store.
+// Alerts, in plain words, per contract unless noted:
 // - the leading side flips on Even/Odd or Over/Under (only once the new leader is as far ahead as the AI node's own minimum
 //   edge for that contract, so a near-tie doesn't flap);
 // - the AI node switches between follow and balance;
@@ -14,7 +14,7 @@ import { MIN_EDGE, TDigitGroup } from '@/utils/agent/average-analysis';
 import { forecastAccuracy, GROUP_NAME, GROUPS } from '@/utils/agent-db/analysis';
 import { DB_WINDOWS, TTickRecord } from '@/utils/agent-db/record';
 
-export type TAlertKind = 'ready' | 'dropped' | 'lead' | 'mode' | 'shift' | 'drift';
+export type TAlertKind = 'lead' | 'mode' | 'shift' | 'drift';
 export type TAlertTone = 'high' | 'info' | 'warn';
 export type TWatchAlert = { kind: TAlertKind; tone: TAlertTone; key: string; text: string; epoch: number };
 
@@ -29,8 +29,6 @@ export const DRIFT_MIN_CALLS = 30;
 export const DRIFT_PP = 8;
 /** Ticks before the same alert can fire again. */
 export const COOLDOWN: Record<TAlertKind, number> = {
-    ready: 0,
-    dropped: 0,
     lead: 100,
     mode: 50,
     shift: 30,
@@ -61,7 +59,6 @@ export class CopilotWatcher {
     check(records: TTickRecord[]): TWatchAlert[] {
         const cur = records[0];
         if (!cur) return [];
-        const prev = records[1];
         this.ticks += 1;
         const out: TWatchAlert[] = [];
         const push = (kind: TAlertKind, tone: TAlertTone, key: string, text: string) => {
@@ -75,34 +72,15 @@ export class CopilotWatcher {
             const row = cur.groups[g];
             if (!row) return;
             const name = GROUP_NAME[g];
-            const before = prev?.groups[g];
-
-            if (before) {
-                if (row.level === 'ready' && (before.level !== 'ready' || before.call !== row.call)) {
-                    push(
-                        'ready',
-                        'high',
-                        `ready:${g}`,
-                        `${name}: **${row.call}** is ready (${row.mode}) · ${fmt(row.chance)}% vs fair ${fmt(row.fair)}%`
-                    );
-                } else if (before.level === 'ready' && row.level !== 'ready') {
-                    push('dropped', 'warn', `dropped:${g}`, `${name}: the ${before.call} call was dropped`);
-                }
-            }
 
             // First sight of a contract sets the baseline silently.
             // Matches/Differs' leader swaps between a hot digit (Matches) and a cold one (Differs) all
-            // the time, so its lead isn't announced; its ready and mode alerts cover it.
+            // the time, so its lead isn't announced; its signals and mode alerts cover it.
             if (g === 'matchesdiffers') {
                 // no lead alerts
             } else if (this.lead[g] === undefined) this.lead[g] = row.lead;
             else if (sideOf(row.lead) !== sideOf(this.lead[g]) && row.lead_edge >= MIN_EDGE[g]) {
-                push(
-                    'lead',
-                    'info',
-                    `lead:${g}`,
-                    `${name}: lead changed ${this.lead[g]} → **${row.lead}** (+${fmt(row.lead_edge)} pp, ${row.phase})`
-                );
+                push('lead', 'info', `lead:${g}`, `${name} now leaning **${row.lead.toUpperCase()}**`);
                 this.lead[g] = row.lead;
             }
 
@@ -113,8 +91,8 @@ export class CopilotWatcher {
                     'high',
                     `mode:${g}`,
                     row.mode === 'balance'
-                        ? `${name}: switched to **balance**: after setups like this the market has swung back, so the call is now ${row.call}`
-                        : `${name}: switched to **follow**: the leading side (${row.lead}) has been coming next`
+                        ? `${name}: market swinging back → **${row.call.toUpperCase()}**`
+                        : `${name}: following the leader → **${row.call.toUpperCase()}**`
                 );
                 this.mode[g] = row.mode;
             }
@@ -139,13 +117,13 @@ export class CopilotWatcher {
                         'shift',
                         'info',
                         `shift:${window}`,
-                        `Digit **${best}** ${move > 0 ? 'surging' : 'dropping'} in the ${window} window: ${fmt(old.shares[w][best])}% → ${fmt(cur.shares[w][best])}% over ${SHIFT_SPAN} ticks`
+                        `Digit **${best}** ${move > 0 ? 'rising' : 'falling'} fast (last ${window} ticks: ${fmt(old.shares[w][best])}% → ${fmt(cur.shares[w][best])}%)`
                     );
                 }
             });
         }
 
-        // How the ready calls are really doing.
+        // How the ready calls are really doing (per tick they were ready).
         if (this.ticks % DRIFT_EVERY === 0) {
             const acc = forecastAccuracy(records.slice(0, 1000));
             GROUPS.forEach(g => {
@@ -164,8 +142,8 @@ export class CopilotWatcher {
                         state === 'up' ? 'high' : 'warn',
                         `drift:${g}`,
                         state === 'up'
-                            ? `${GROUP_NAME[g]}: ready calls are winning ${fmt(r.actual)}% vs fair ${fmt(r.fair)}% over ${r.n} calls`
-                            : `${GROUP_NAME[g]}: ready calls are losing: ${fmt(r.actual)}% vs fair ${fmt(r.fair)}% over ${r.n} calls. Be careful`
+                            ? `${GROUP_NAME[g]} signals are winning: ${fmt(r.actual)}% vs ${fmt(r.fair)}% fair (${r.n} ticks)`
+                            : `${GROUP_NAME[g]} signals are losing: ${fmt(r.actual)}% vs ${fmt(r.fair)}% fair (${r.n} ticks). Be careful`
                     );
                 }
                 if (r.n >= DRIFT_MIN_CALLS) this.drift[g] = state;

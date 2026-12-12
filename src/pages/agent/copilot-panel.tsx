@@ -1,7 +1,8 @@
 import React from 'react';
 import classNames from 'classnames';
+import { GROUP_NAME } from '@/utils/agent-db/analysis';
 import { QUICK_ACTIONS, TCopilotSnapshot } from '@/utils/copilot/analyst';
-import { copilotChat, TChatMessage, useCopilotChat } from '@/utils/copilot/chat-store';
+import { copilotChat, SIGNAL_MS, TChatMessage, TCopilotSignal, useCopilotChat } from '@/utils/copilot/chat-store';
 import { plainText, recognitionClass, speak, speechOk, TRecognition } from '@/utils/copilot/speech';
 import {
     LabelPairedCopyMdRegularIcon,
@@ -71,10 +72,109 @@ export const Formatted = ({ text }: { text: string }) => {
 type TCopilotPanelProps = {
     getSnapshot: () => TCopilotSnapshot;
     onClose: () => void;
+    /** Opens the bot set to the signal, as the AI node's "Open bot" does. */
+    onOpenBot: (signal: TCopilotSignal) => void;
+    can_trade: boolean;
+    is_loading: boolean;
 };
 
-const CopilotPanel = ({ getSnapshot, onClose }: TCopilotPanelProps) => {
-    const { messages, is_busy, voice_on, watch_on } = useCopilotChat();
+const toneOfWord = (word: string) => (word === 'EVEN' ? 'even' : word === 'ODD' ? 'odd' : 'ai');
+
+// The signal in one word, held for SIGNAL_MS with a countdown, and a button to set the bot up.
+const SignalCard = ({
+    signal,
+    watch_on,
+    can_trade,
+    is_loading,
+    onOpenBot,
+}: {
+    signal: TCopilotSignal | null;
+    watch_on: boolean;
+    can_trade: boolean;
+    is_loading: boolean;
+    onOpenBot: (signal: TCopilotSignal) => void;
+}) => {
+    const [now, setNow] = React.useState(Date.now());
+    const is_live = !!signal && !signal.done;
+    React.useEffect(() => {
+        if (!is_live) return;
+        const timer = setInterval(() => setNow(Date.now()), 250);
+        return () => clearInterval(timer);
+    }, [is_live]);
+
+    if (!signal) {
+        return (
+            <div className='agent-copilot__signal agent-copilot__signal--idle' data-testid='dt_copilot_signal'>
+                {watch_on ? (
+                    <Localize i18n_default_text='Waiting for a signal… It will show here for 15 seconds.' />
+                ) : (
+                    <Localize i18n_default_text='Turn on Watch to get signals.' />
+                )}
+            </div>
+        );
+    }
+    const left = Math.max(0, Math.ceil((signal.ends - now) / 1000));
+    const share = Math.max(0, Math.min(1, (signal.ends - now) / SIGNAL_MS));
+    return (
+        <div
+            className={classNames('agent-copilot__signal', `agent-copilot__signal--${toneOfWord(signal.word)}`, {
+                'agent-copilot__signal--done': signal.done,
+            })}
+            data-testid='dt_copilot_signal'
+        >
+            <b className='agent-copilot__signal-word' data-testid='dt_copilot_signal_word'>
+                {signal.word}
+            </b>
+            <span className='agent-copilot__signal-info'>
+                {GROUP_NAME[signal.group]} · {signal.chance.toFixed(1)}%{' '}
+                <small>
+                    <Localize i18n_default_text='(fair {{fair}}%)' values={{ fair: signal.fair.toFixed(0) }} />
+                </small>
+                {' · '}
+                <small>
+                    {signal.done ? (
+                        <Localize
+                            i18n_default_text='Ended · won {{wins}} of {{ticks}} ticks'
+                            values={{ wins: signal.wins, ticks: signal.ticks }}
+                        />
+                    ) : (
+                        <Localize
+                            i18n_default_text='{{left}} s left · {{wins}}/{{ticks}} ticks won so far'
+                            values={{ left, wins: signal.wins, ticks: signal.ticks }}
+                        />
+                    )}
+                </small>
+            </span>
+            <button
+                type='button'
+                className='agent-copilot__signal-bot'
+                disabled={signal.done || !can_trade || is_loading}
+                title={
+                    can_trade
+                        ? localize('Open the bot set to {{word}} on {{asset}}', {
+                              word: signal.word,
+                              asset: signal.symbol_name,
+                          })
+                        : localize('Digit bots open for Continuous Indices only.')
+                }
+                onClick={() => onOpenBot(signal)}
+                data-testid='dt_copilot_signal_bot'
+            >
+                {is_loading ? <Localize i18n_default_text='Opening…' /> : <Localize i18n_default_text='Set up bot' />}
+            </button>
+            {!signal.done && (
+                <i
+                    className='agent-copilot__signal-time'
+                    style={{ transform: `scaleX(${share})` }}
+                    aria-hidden='true'
+                />
+            )}
+        </div>
+    );
+};
+
+const CopilotPanel = ({ getSnapshot, onClose, onOpenBot, can_trade, is_loading }: TCopilotPanelProps) => {
+    const { messages, is_busy, voice_on, watch_on, signal } = useCopilotChat();
     const [input, setInput] = React.useState('');
     const [is_listening, setListening] = React.useState(false);
     const [copied, setCopied] = React.useState<number | null>(null);
@@ -172,6 +272,14 @@ const CopilotPanel = ({ getSnapshot, onClose }: TCopilotPanelProps) => {
                     ✕
                 </button>
             </div>
+
+            <SignalCard
+                signal={signal}
+                watch_on={watch_on}
+                can_trade={can_trade}
+                is_loading={is_loading}
+                onOpenBot={onOpenBot}
+            />
 
             <div className='agent-copilot__list' ref={list_ref} aria-live='polite'>
                 {!messages.length && (

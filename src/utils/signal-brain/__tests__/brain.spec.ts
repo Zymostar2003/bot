@@ -1,9 +1,9 @@
 import {
     analyseBrain,
     complementOf,
-    CONFIRM_TICKS,
     heldOf,
     learnedWeights,
+    READY_TICKS,
     replayBrain,
     TBrainReport,
     voteScore,
@@ -141,14 +141,14 @@ describe('signal brain', () => {
         expect(voteScore(-0.5, true, 0.5)).toBeLessThan(0);
     });
 
-    it('needs a pick to hold for CONFIRM_TICKS ticks live before it is ready', () => {
+    it('needs a pick to hold for READY_TICKS ticks live before it is ready', () => {
         const digits = oddHeavy(1200);
         let held = {};
         let report: TBrainReport | null = null;
-        for (let i = 0; i < CONFIRM_TICKS; i++) {
+        for (let i = 0; i < READY_TICKS; i++) {
             report = analyseBrain({ digits, held });
             const eo = report.picks.find(p => p.group === 'evenodd')!;
-            expect(eo.level).toBe(i + 1 >= CONFIRM_TICKS ? 'ready' : 'watch');
+            expect(eo.level).toBe(i + 1 >= READY_TICKS ? 'ready' : 'watch');
             held = heldOf(report);
         }
     });

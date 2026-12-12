@@ -1,7 +1,8 @@
 import { TDigitGroup } from '@/utils/agent/average-analysis';
 import { forecastAccuracy } from '@/utils/agent-db/analysis';
 import { TGroupRow, TTickRecord } from '@/utils/agent-db/record';
-import { COMMENT_EVERY_MS, CopilotChat } from '../chat-store';
+import { TBrainPick } from '@/utils/signal-brain/brain';
+import { COMMENT_EVERY_MS, CopilotChat, SIGNAL_MS } from '../chat-store';
 import { askRemote } from '../client';
 import { CopilotWatcher, DRIFT_EVERY, TWatchAlert } from '../watch';
 
@@ -55,19 +56,6 @@ describe('Copilot watch', () => {
         expect(alerts.flat()).toEqual([]);
     });
 
-    it('announces ready calls and dropped calls', () => {
-        const alerts = feed(new CopilotWatcher(), [
-            row(),
-            row({ level: 'ready', chance: 56 }),
-            row({ level: 'ready' }),
-            row(),
-        ]);
-        expect(alerts[1].map(a => a.kind)).toEqual(['ready']);
-        expect(alerts[1][0].text).toContain('**Even** is ready (follow) · 56.0% vs fair 50.0%');
-        expect(alerts[2]).toEqual([]);
-        expect(alerts[3].map(a => a.kind)).toEqual(['dropped']);
-    });
-
     it('announces a lead change only once the new leader is clearly ahead, and not again for a while', () => {
         const alerts = feed(new CopilotWatcher(), [
             row(),
@@ -76,14 +64,14 @@ describe('Copilot watch', () => {
             row({ lead: 'Even', lead_edge: 2.5 }), // flips straight back: inside the cooldown
         ]);
         expect(alerts[1]).toEqual([]);
-        expect(alerts[2].map(a => a.text)).toEqual(['Even/Odd: lead changed Even → **Odd** (+2.5 pp, rising)']);
+        expect(alerts[2].map(a => a.text)).toEqual(['Even/Odd now leaning **ODD**']);
         expect(alerts[3]).toEqual([]);
     });
 
     it('announces a switch between follow and balance', () => {
         const alerts = feed(new CopilotWatcher(), [row(), row({ mode: 'balance', call: 'Odd' })]);
         expect(alerts[1][0]).toMatchObject({ kind: 'mode', tone: 'high' });
-        expect(alerts[1][0].text).toContain('switched to **balance**');
+        expect(alerts[1][0].text).toBe('Even/Odd: market swinging back → **ODD**');
     });
 
     it('spots a sharp share move in the 100 window', () => {
@@ -91,9 +79,7 @@ describe('Copilot watch', () => {
         surge[3][7] = 18; // digit 7 in the 100 window: 10% → 18%
         const rows = [...Array.from({ length: 25 }, () => row()), row({}, surge)];
         const alerts = feed(new CopilotWatcher(), rows);
-        expect(alerts[25].map(a => a.text)).toEqual([
-            'Digit **7** surging in the 100 window: 10.0% → 18.0% over 25 ticks',
-        ]);
+        expect(alerts[25].map(a => a.text)).toEqual(['Digit **7** rising fast (last 100 ticks: 10.0% → 18.0%)']);
     });
 
     it('warns when ready calls lose well below fair, once', () => {
@@ -108,10 +94,10 @@ describe('Copilot watch', () => {
 describe('Copilot chat with Watch mode', () => {
     const snapshot = { symbol: 'R', symbol_name: 'Vol 10', records: [], report: null, stored_rows: 0 };
     const high: TWatchAlert = {
-        kind: 'ready',
+        kind: 'mode',
         tone: 'high',
-        key: 'ready:evenodd',
-        text: '**Even** is ready',
+        key: 'mode:evenodd',
+        text: 'Even/Odd: following the leader → **EVEN**',
         epoch: 1,
     };
     const info: TWatchAlert = { kind: 'lead', tone: 'info', key: 'lead:evenodd', text: 'lead changed', epoch: 1 };
@@ -126,7 +112,7 @@ describe('Copilot chat with Watch mode', () => {
         const chat = new CopilotChat();
         expect(chat.get().watch_on).toBe(true);
         chat.pushAlerts([info, info], snapshot);
-        expect(chat.get().messages.map(m => m.text)).toEqual(['Vol 10 · lead changed', 'Vol 10 · lead changed']);
+        expect(chat.get().messages.map(m => m.text)).toEqual(['lead changed', 'lead changed']);
         expect(chat.get().unread).toBe(2);
         expect(ask_mock).not.toHaveBeenCalled(); // info alerts never go to Gemini
         chat.setOpen(true);
@@ -150,10 +136,12 @@ describe('Copilot chat with Watch mode', () => {
         chat.pushAlerts([info, high], snapshot);
         await Promise.resolve();
         expect(ask_mock).toHaveBeenCalledTimes(1);
-        expect(ask_mock.mock.calls[0][0].question).toContain('Watch alert on Vol 10: Even is ready');
+        expect(ask_mock.mock.calls[0][0].question).toContain(
+            'Watch alert on Vol 10: Even/Odd: following the leader → EVEN'
+        );
         expect(ask_mock.mock.calls[0][0].previous_id).toBeNull();
         await new Promise(r => setTimeout(r, 0));
-        expect(chat.get().messages.find(m => m.text.includes('ready'))?.comment).toBe('* Small edge only');
+        expect(chat.get().messages.find(m => m.text.includes('EVEN'))?.comment).toBe('* Small edge only');
 
         now += COMMENT_EVERY_MS / 2;
         chat.pushAlerts([high], snapshot);
@@ -173,5 +161,63 @@ describe('Copilot chat with Watch mode', () => {
         chat.pushAlerts([high], snapshot);
         await chat.ask('again', snapshot);
         expect(ask_mock).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Copilot signal', () => {
+    const pick = (patch: Partial<TBrainPick> = {}) =>
+        ({
+            group: 'evenodd',
+            contract: 'DIGITODD',
+            barrier: null,
+            chance: 55.4,
+            fair: 50,
+            level: 'ready',
+            forecast: { mode: 'follow' },
+            ...patch,
+        }) as TBrainPick;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        localStorage.clear();
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('shows a ready pick as one plain word and holds it for 15 seconds', () => {
+        const chat = new CopilotChat();
+        chat.offerSignal(pick({ level: 'watch' }), 'R_10', 'Vol 10');
+        expect(chat.get().signal).toBeNull();
+        chat.offerSignal(pick(), 'R_10', 'Vol 10');
+        expect(chat.get().signal).toMatchObject({ word: 'ODD', contract: 'DIGITODD', done: false });
+        expect(chat.get().messages[0].text).toContain('Signal: **ODD** · Even/Odd · 55.4%');
+        expect(chat.get().unread).toBe(1);
+
+        // Held: a new pick doesn't replace it, and ticks are counted against it.
+        chat.offerSignal(pick({ contract: 'DIGITEVEN' }), 'R_10', 'Vol 10');
+        expect(chat.get().signal?.word).toBe('ODD');
+        [1, 3, 4, 7].forEach(d => chat.tickSignal('R_10', d));
+        chat.tickSignal('1HZ10V', 1); // another asset: ignored
+        expect(chat.get().signal).toMatchObject({ ticks: 4, wins: 3 });
+
+        jest.advanceTimersByTime(SIGNAL_MS - 1);
+        expect(chat.get().signal?.done).toBe(false);
+        jest.advanceTimersByTime(1);
+        expect(chat.get().signal?.done).toBe(true);
+        expect(chat.get().messages.at(-1)?.text).toBe('**ODD** ended: won 3 of 4 ticks');
+
+        // Then the next ready pick can take over.
+        chat.offerSignal(pick({ contract: 'DIGITOVER', barrier: 3, group: 'overunder' }), 'R_10', 'Vol 10');
+        expect(chat.get().signal).toMatchObject({ word: 'OVER 3', done: false });
+    });
+
+    it('ends the signal when the asset changes, and gives none while Watch is off', () => {
+        const chat = new CopilotChat();
+        chat.offerSignal(pick(), 'R_10', 'Vol 10');
+        chat.endSignal('asset');
+        expect(chat.get().signal?.done).toBe(true);
+        expect(chat.get().messages.at(-1)?.text).toBe('**ODD** ended (asset changed): no ticks came in');
+        chat.setWatch(false);
+        chat.offerSignal(pick({ contract: 'DIGITEVEN' }), 'R_10', 'Vol 10');
+        expect(chat.get().signal?.word).toBe('ODD');
     });
 });

@@ -29,7 +29,7 @@
 //
 // A pick is a candidate when the Av rule fires, the consensus is at least READY_CONSENSUS, at least
 // MIN_AGREE branches back it and no branch is strongly against it. It becomes "ready" once it has
-// stayed a candidate for CONFIRM_TICKS ticks in a row (the Agent) or straight away for a one-off
+// stayed a candidate for READY_TICKS ticks in a row (the Agent) or straight away for a one-off
 // snapshot (the Scanner). The chance shown is calibrated: the raw edge is scaled by how much the
 // branches back it, so a pick only a few branches like doesn't claim its full raw edge.
 //
@@ -72,6 +72,9 @@ export const LIVE_WINDOWS = [1000, 500, 300, 100, 50];
 // 1000 window.
 export const REPLAY_WINDOWS = [500, 300, 100, 50];
 
+/** Ticks a candidate must hold before the AI node calls it ready. Simulated: 3 instead of 10 gives
+ * about 3× as many signals, each within a few ticks of the setup, and keeps most of the edge. */
+export const READY_TICKS = 3;
 export const READY_CONSENSUS = 0.3;
 export const WATCH_CONSENSUS = 0.1;
 export const MIN_AGREE = 3;
@@ -136,7 +139,7 @@ export type TBrainPick = {
     against: number;
     /** 0-100: 50 + 50 × consensus. */
     score: number;
-    /** Every check passes except holding for CONFIRM_TICKS ticks. */
+    /** Every check passes except holding for READY_TICKS ticks. */
     is_candidate: boolean;
     /** Ticks in a row this pick has been a candidate (0 for a snapshot). */
     held: number;
@@ -512,10 +515,19 @@ export type TBrainInput = {
     replay?: TReplay;
     /** Ticks each group's pick has already been a candidate, keyed by group; omit for a snapshot. */
     held?: Partial<Record<TDigitGroup, { key: string; count: number }>>;
+    /** Ticks a candidate must hold before it is ready (default READY_TICKS). */
+    ready_ticks?: number;
 };
 
 // Runs every branch on the latest tick and combines them into one verdict per digit group.
-export const analyseBrain = ({ digits, scanner, learned, replay: given_replay, held }: TBrainInput): TBrainReport => {
+export const analyseBrain = ({
+    digits,
+    scanner,
+    learned,
+    replay: given_replay,
+    held,
+    ready_ticks = READY_TICKS,
+}: TBrainInput): TBrainReport => {
     const replay = given_replay ?? replayBrain(digits);
     const weights = learnedWeights(replay.sources, learned ?? {});
     const windows = LIVE_WINDOWS.filter(w => w <= digits.length);
@@ -588,7 +600,7 @@ export const analyseBrain = ({ digits, scanner, learned, replay: given_replay, h
         const key = pickKey(call);
         const before = held?.[s.group];
         const held_count = held ? (is_candidate ? (before?.key === key ? before.count : 0) + 1 : 0) : 0;
-        const is_ready = is_candidate && (!held || held_count >= CONFIRM_TICKS);
+        const is_ready = is_candidate && (!held || held_count >= ready_ticks);
         let level: TBrainLevel = 'wait';
         if (is_ready) level = 'ready';
         else if (is_candidate || (consensus >= WATCH_CONSENSUS && s.edge > 0)) level = 'watch';

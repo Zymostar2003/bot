@@ -28,8 +28,11 @@ export class BrainSession {
     private replay: TReplay | null = null;
     private ticks_since_replay = 0;
 
-    constructor(symbol: string) {
+    private ready_ticks?: number;
+
+    constructor(symbol: string, ready_ticks?: number) {
         this.symbol = symbol;
+        this.ready_ticks = ready_ticks;
     }
 
     update(digits: number[], scanner?: TScannerScores): TBrainReport {
@@ -46,6 +49,7 @@ export class BrainSession {
             learned: brainMemory.tallies(this.symbol),
             replay: this.replay,
             held: this.held,
+            ready_ticks: this.ready_ticks,
         });
         this.held = heldOf(report);
         this.pending = report.picks;

@@ -24,7 +24,7 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import {
-    CONFIRM_TICKS,
+    READY_TICKS,
     SOURCE_IDS,
     SOURCE_LABEL,
     TBrainPick,
@@ -141,7 +141,7 @@ const GROUP_TITLE: Record<TDigitGroup, string> = {
 const shortPick = (p: Pick<TBrainPick, 'contract' | 'barrier'>) =>
     p.barrier === null ? (p.contract === 'DIGITEVEN' ? 'EVEN' : 'ODD') : `${p.contract.charAt(5)}${p.barrier}`;
 
-const toneOf = (p: TBrainPick | null) =>
+const toneOf = (p: Pick<TBrainPick, 'contract'> | null) =>
     p?.contract === 'DIGITEVEN' ? 'even' : p?.contract === 'DIGITODD' ? 'odd' : p ? 'ai' : undefined;
 
 // Which side the past record counts: the side that led at the time, or the other side.
@@ -242,14 +242,14 @@ const BrainPanel = ({
                                         ? localize('Open the bot set to {{pick}}', { pick: signalText(p) })
                                         : p.is_candidate
                                           ? localize('Confirming: the call must hold for {{ticks}} ticks', {
-                                                ticks: CONFIRM_TICKS,
+                                                ticks: READY_TICKS,
                                             })
                                           : localize('Needs the Av rule and at least 3 branches behind it')
                                 }
                                 onClick={() => onOpen(p)}
                             >
                                 {ready && <Localize i18n_default_text='Open bot' />}
-                                {!ready && p.is_candidate && `${Math.min(p.held, CONFIRM_TICKS)}/${CONFIRM_TICKS}`}
+                                {!ready && p.is_candidate && `${Math.min(p.held, READY_TICKS)}/${READY_TICKS}`}
                                 {!p.is_candidate && p.level === 'watch' && <Localize i18n_default_text='Watch' />}
                                 {p.level === 'wait' && <Localize i18n_default_text='Wait' />}
                             </button>
@@ -474,6 +474,7 @@ const Agent = observer(() => {
         recorder_ref.current = new TickRecorder(symbol, getAgentStore());
         stored_ref.current = 0;
         watcher_ref.current.reset();
+        copilotChat.endSignal('asset');
         setReport(null);
     }, [symbol]);
     const brain_ready = digits.length >= ROLLING_WINDOWS[0];
@@ -482,6 +483,10 @@ const Agent = observer(() => {
         if (!tick_seq || !session || session.symbol !== symbol || digits.length < ROLLING_WINDOWS[0]) return;
         const next = session.update(digits, scoreDigitContracts(hist_ref.current));
         setReport(next);
+        // The Copilot's 15-second signal: count this tick against the running one, then offer the
+        // node's best pick as the next one.
+        copilotChat.tickSignal(symbol, digits[digits.length - 1]);
+        copilotChat.offerSignal(next.best, symbol, symbol_info?.display_name ?? symbol);
         const recorder = recorder_ref.current;
         const last = hist_ref.current[hist_ref.current.length - 1];
         if (recorder?.symbol === symbol && last) {
@@ -521,7 +526,8 @@ const Agent = observer(() => {
         stored_rows: Math.max(stored_ref.current, recorder_ref.current?.recent.length ?? 0),
     });
     const getSnapshot = React.useCallback(() => snapshot_ref.current!(), []);
-    const { unread: copilot_unread, watch_on } = useCopilotChat();
+    const { unread: copilot_unread, watch_on, signal: copilot_signal } = useCopilotChat();
+    const live_signal = copilot_signal && !copilot_signal.done ? copilot_signal : null;
 
     // Opening a call loads the Universal Risk Manager in Bot Builder, set to the pick on this asset;
     // the user only changes the stake, or just presses Run.
@@ -576,9 +582,18 @@ const Agent = observer(() => {
                   ? localize('AI Copilot: watching the data')
                   : localize('AI Copilot: ask about the data'),
             icon: <LabelPairedMessagesQuestionMdRegularIcon />,
-            badge: copilot_unread && panel !== 'copilot' ? String(Math.min(copilot_unread, 99)) : undefined,
-            tone: copilot_unread && panel !== 'copilot' ? 'ai' : undefined,
-            is_pulsing: !!copilot_unread && panel !== 'copilot',
+            // While a signal runs, the button shows it (EVEN, ODD, O3…); otherwise the unread count.
+            badge:
+                panel === 'copilot'
+                    ? undefined
+                    : live_signal
+                      ? shortPick(live_signal)
+                      : copilot_unread
+                        ? String(Math.min(copilot_unread, 99))
+                        : undefined,
+            tone:
+                panel === 'copilot' ? undefined : live_signal ? toneOf(live_signal) : copilot_unread ? 'ai' : undefined,
+            is_pulsing: panel !== 'copilot' && (!!live_signal || !!copilot_unread),
             onClick: () => togglePanel('copilot'),
             is_active: panel === 'copilot',
         },
@@ -911,7 +926,15 @@ const Agent = observer(() => {
                     onClose={() => setPanel(null)}
                 />
             )}
-            {panel === 'copilot' && <CopilotPanel getSnapshot={getSnapshot} onClose={() => setPanel(null)} />}
+            {panel === 'copilot' && (
+                <CopilotPanel
+                    getSnapshot={getSnapshot}
+                    onClose={() => setPanel(null)}
+                    onOpenBot={sig => openDigitBot(sig.contract, sig.barrier)}
+                    can_trade={can_signal}
+                    is_loading={bot_status === 'loading'}
+                />
+            )}
             {panel === 'data' && (
                 <DataPanel
                     recorder={recorder_ref.current}

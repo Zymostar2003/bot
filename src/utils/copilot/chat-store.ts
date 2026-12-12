@@ -2,10 +2,18 @@
 // adding alerts while the panel is closed, and the conversation is still there when it reopens.
 // Components read it with useCopilotChat() (useSyncExternalStore).
 //
+// Signals: when the AI node calls a pick ready, the Copilot shows it as one plain word (EVEN, ODD,
+// OVER 3, DIFFERS 7…) and holds it for SIGNAL_MS, whatever the node does in between, so there is
+// time to act on it; it counts how the ticks went while it lasted. One signal at a time.
+//
 // Gemini is asked to comment on an alert only for important ones, at most once per COMMENT_EVERY_MS,
 // and never while it is answering a question; everything else is local and free.
 
 import React from 'react';
+import { signalText, TDigitGroup } from '@/utils/agent/average-analysis';
+import type { TDigitContract } from '@/utils/agent/even-odd-bot';
+import { GROUP_NAME } from '@/utils/agent-db/analysis';
+import { isWin, TBrainPick, TMode } from '@/utils/signal-brain/brain';
 import { answerLocally, buildContext, intentOf, TCopilotSnapshot, TIntent } from './analyst';
 import { askRemote } from './client';
 import { speak, stopSpeaking } from './speech';
@@ -24,7 +32,29 @@ export type TChatMessage = {
     epoch?: number;
 };
 
+export type TCopilotSignal = {
+    id: number;
+    symbol: string;
+    symbol_name: string;
+    group: TDigitGroup;
+    contract: TDigitContract;
+    barrier: number | null;
+    /** The call in one plain word: "EVEN", "ODD", "OVER 3", "DIFFERS 7"… */
+    word: string;
+    chance: number;
+    fair: number;
+    mode: TMode;
+    started: number;
+    ends: number;
+    /** Ticks since the signal started, and how many of them the call would have won. */
+    ticks: number;
+    wins: number;
+    done: boolean;
+};
+
 export type TChatState = {
+    /** The current signal, or the last one (done) until the next arrives. */
+    signal: TCopilotSignal | null;
     messages: TChatMessage[];
     is_busy: boolean;
     is_open: boolean;
@@ -36,6 +66,9 @@ export type TChatState = {
 
 export const MAX_MESSAGES = 200;
 export const COMMENT_EVERY_MS = 60_000;
+export const SIGNAL_MS = 15_000;
+
+export const signalWord = (p: Pick<TBrainPick, 'contract' | 'barrier'>) => signalText(p).toUpperCase();
 const WATCH_KEY = 'agent_copilot_watch';
 
 const readWatch = () => {
@@ -56,10 +89,12 @@ export class CopilotChat {
     private is_commenting = false;
     private abort: AbortController | null = null;
     private now: () => number;
+    private signal_timer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(now: () => number = Date.now) {
         this.now = now;
         this.state = {
+            signal: null,
             messages: [],
             is_busy: false,
             is_open: false,
@@ -148,7 +183,7 @@ export class CopilotChat {
         const ids = this.add(
             alerts.map(a => ({
                 role: 'alert' as const,
-                text: `${snapshot.symbol_name} · ${a.text}`,
+                text: a.text,
                 tone: a.tone,
                 epoch: a.epoch,
             }))
@@ -178,6 +213,71 @@ export class CopilotChat {
         this.is_commenting = false;
         if (!result.ok && result.reason === 'not_configured') this.remote_off = true;
         this.update(id, { is_commenting: false, comment: result.ok ? result.text : undefined });
+    }
+
+    /** The signal still running, if any. */
+    activeSignal() {
+        const sig = this.state.signal;
+        return sig && !sig.done ? sig : null;
+    }
+
+    /** Each new tick: count it against the running signal (before offering a new one). */
+    tickSignal(symbol: string, digit: number) {
+        const sig = this.activeSignal();
+        if (!sig || sig.symbol !== symbol) return;
+        this.set({ signal: { ...sig, ticks: sig.ticks + 1, wins: sig.wins + (isWin(sig, digit) ? 1 : 0) } });
+    }
+
+    /** Each new tick: the AI node's best pick. A ready one becomes the signal unless one is running. */
+    offerSignal(pick: TBrainPick | null, symbol: string, symbol_name: string) {
+        if (!this.state.watch_on || !pick || pick.level !== 'ready' || this.activeSignal()) return;
+        const now = this.now();
+        const sig: TCopilotSignal = {
+            id: this.next_id++,
+            symbol,
+            symbol_name,
+            group: pick.group,
+            contract: pick.contract,
+            barrier: pick.barrier,
+            word: signalWord(pick),
+            chance: pick.chance,
+            fair: pick.fair,
+            mode: pick.forecast.mode,
+            started: now,
+            ends: now + SIGNAL_MS,
+            ticks: 0,
+            wins: 0,
+            done: false,
+        };
+        this.set({ signal: sig });
+        this.add([
+            {
+                role: 'alert',
+                tone: 'high',
+                text: `Signal: **${sig.word}** · ${GROUP_NAME[sig.group]} · ${sig.chance.toFixed(1)}% (fair ${sig.fair.toFixed(0)}%) · ${SIGNAL_MS / 1000} s`,
+            },
+        ]);
+        if (!this.state.is_open) this.set({ unread: this.state.unread + 1 });
+        if (this.state.voice_on) speak(sig.word);
+        if (this.signal_timer) clearTimeout(this.signal_timer);
+        this.signal_timer = setTimeout(() => this.endSignal(), SIGNAL_MS);
+    }
+
+    /** Ends the running signal (its 15 s are up, or the asset changed) and posts how it went. */
+    endSignal(reason: 'time' | 'asset' = 'time') {
+        if (this.signal_timer) clearTimeout(this.signal_timer);
+        this.signal_timer = null;
+        const sig = this.activeSignal();
+        if (!sig) return;
+        this.set({ signal: { ...sig, done: true } });
+        const result = sig.ticks ? `won ${sig.wins} of ${sig.ticks} ticks` : 'no ticks came in';
+        this.add([
+            {
+                role: 'alert',
+                tone: 'info',
+                text: `**${sig.word}** ended${reason === 'asset' ? ' (asset changed)' : ''}: ${result}`,
+            },
+        ]);
     }
 
     clear() {
