@@ -34,6 +34,9 @@ import {
     TScanTrend,
     TScoreResult,
 } from '@/utils/scanner/types';
+import { analyseBrain, TBrainReport, TScannerScores } from '@/utils/signal-brain/brain';
+import { brainMemory } from '@/utils/signal-brain/memory';
+import { DIGIT_CTS, isDigitContract, mergeWithBrain, scoreDigitContracts } from '@/utils/signal-brain/scanner-bridge';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { dPcts } from '@/utils/signal-engine/pro-signal';
 import { beep } from '@/utils/signal-engine/sound';
@@ -331,29 +334,60 @@ export default class ScannerStore {
         const regime_counts: TRegimeCounts = { quiet: 0, normal: 0, volatile: 0, spiking: 0 };
         const next_scores: Record<string, number> = {};
 
-        SCAN_ASSETS.forEach(asset => {
+        const scan_digits = activeCTs.some(isDigitContract);
+        for (const asset of SCAN_ASSETS) {
+            // The AI node replays ~700 ticks per asset; let the page breathe between assets.
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise(resolve => setTimeout(resolve, 0));
+            if (token !== this.scan_token) return;
+
             const rawTicks = historyMap.get(asset.v);
-            if (!rawTicks || rawTicks.length < minTicks) return;
+            if (!rawTicks || rawTicks.length < minTicks) continue;
             const pip_size = (api_base.pip_sizes as Record<string, number>)?.[asset.v] ?? 2;
             const hist: TFullHistoryTick[] = toFullHistoryTicks(rawTicks, pip_size);
-            if (hist.length < minTicks) return;
+            if (hist.length < minTicks) continue;
 
             regime_counts[dsRegime(hist)]++;
+
+            const scores: TScannerScores = {};
+            for (const ct of activeCTs) {
+                scores[ct] = applyScannerFilters(scoreCombo(hist, ct), hist, ct);
+            }
+
+            // The AI node (utils/signal-brain) checks every digit result: it runs Av, stats, Δ lines,
+            // this scorer and its own self-check on the same ticks, weighted by what it has learned
+            // on this asset (also on the Agent tab).
+            let brain_report: TBrainReport | null = null;
+            if (scan_digits) {
+                Object.assign(
+                    scores,
+                    scoreDigitContracts(
+                        hist,
+                        DIGIT_CTS.filter(ct => !scores[ct])
+                    )
+                );
+                brain_report = analyseBrain({
+                    digits: hist.map(t => t.digit),
+                    scanner: scores,
+                    learned: brainMemory.tallies(asset.v),
+                });
+            }
 
             // Best-by-score regardless of quality (REJECT included) — `results` below still
             // only keeps SIGNAL/WATCH, so the Apply flow's guarantees are unchanged; this
             // wider `best` only feeds `all_scored`, the read-only Market Watch fallback.
-            let best: (TScoreResult & { ct: TContractType }) | null = null;
+            let best: (TScoreResult & { ct: TContractType; brain?: TScanResult['brain'] }) | null = null;
             for (const ct of activeCTs) {
-                let res = scoreCombo(hist, ct);
-                res = applyScannerFilters(res, hist, ct);
-                if (best === null || res.score > best.score) {
-                    best = { ...res, ct };
+                const merged = isDigitContract(ct)
+                    ? mergeWithBrain(ct, scores[ct] as TScoreResult, brain_report)
+                    : { res: scores[ct] as TScoreResult };
+                if (best === null || merged.res.score > best.score) {
+                    best = { ...merged.res, ct, brain: merged.brain };
                 }
             }
 
             if (best !== null) {
-                const found: TScoreResult & { ct: TContractType } = best;
+                const found = best;
                 const prev_score = this._previous_scores[asset.v];
                 let trend: TScanTrend | undefined;
                 if (prev_score !== undefined) {
@@ -375,14 +409,22 @@ export default class ScannerStore {
                     barrier: found.barrier ?? null,
                     quality: found.quality,
                     trend,
+                    brain: found.brain,
                 };
+                // Tell the Agent what the Scanner last made of this asset.
+                brainMemory.noteScan(asset.v, {
+                    at: Date.now(),
+                    text: `${found.dir} ${found.quality === 'REJECT' ? 'no signal' : found.quality.toLowerCase()}`,
+                    level: found.quality === 'SIGNAL' ? 'ready' : found.quality === 'WATCH' ? 'watch' : 'wait',
+                    score: found.score,
+                });
                 // Same object reference in both arrays on purpose — dismissResult/
                 // confirmApply filter by identity, so acting on an entry removes it from
                 // both the qualifying list and the Market Watch fallback in one step.
                 all_scored.push(entry);
                 if (found.quality !== 'REJECT') results.push(entry);
             }
-        });
+        }
 
         results.sort((a, b) => b.score - a.score);
         all_scored.sort((a, b) => b.score - a.score);

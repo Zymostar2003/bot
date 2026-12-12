@@ -3,6 +3,7 @@ import { AppIcon } from '@/components/shared/app-icon';
 import { TScanResult } from '@/utils/scanner/types';
 import { Localize } from '@deriv-com/translations';
 import { getContractText } from './contract-text';
+import ScannerBrainBadge from './scanner-brain-badge';
 import ScannerScoreBar from './scanner-score-bar';
 import ScannerWhy from './scanner-why';
 
@@ -37,6 +38,7 @@ const ScannerResultCard = ({ result, onApply, onDismiss, onFindEntry }: TScanner
                 </span>
                 <span className='scanner-result-card__asset'>{result.assetLabel}</span>
                 <span className='scanner-result-card__contract'>{getContractText(result)}</span>
+                <ScannerBrainBadge brain={result.brain} />
                 {result.trend && (
                     <span
                         className={classNames(

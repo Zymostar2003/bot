@@ -6,21 +6,9 @@ import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
 import useActiveSymbols from '@/hooks/useActiveSymbols';
 import { useStore } from '@/hooks/useStore';
-import {
-    analyseWindows,
-    averagePcts,
-    CONFIRM_TICKS,
-    isConfirmed,
-    MIN_EDGE,
-    nextStreaks,
-    signalText,
-    TAverageSignal,
-    TDigitGroup,
-    TStreaks,
-} from '@/utils/agent/average-analysis';
+import { averagePcts, signalText, TDigitGroup } from '@/utils/agent/average-analysis';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
 import { configureDigitBot, TDigitContract } from '@/utils/agent/even-odd-bot';
-import { backtestSignal, evaluateSignal, isSupported, parityOf, TParity, TSignal } from '@/utils/agent/even-odd-signal';
 import { DerivStream } from '@/utils/deriv-websocket';
 import {
     DERIVED_MARKET,
@@ -30,12 +18,24 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import {
+    CONFIRM_TICKS,
+    SOURCE_IDS,
+    SOURCE_LABEL,
+    TBrainPick,
+    TBrainReport,
+    VOTE_DEADBAND,
+} from '@/utils/signal-brain/brain';
+import { brainMemory } from '@/utils/signal-brain/memory';
+import { scoreDigitContracts } from '@/utils/signal-brain/scanner-bridge';
+import { BrainSession } from '@/utils/signal-brain/session';
+import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
+import { TFullHistoryTick } from '@/utils/signal-engine/types';
+import {
     LabelPairedArrowRightToLineMdRegularIcon,
     LabelPairedChartLineUpDownMdRegularIcon,
     LabelPairedMagnifyingGlassMinusMdRegularIcon,
     LabelPairedMagnifyingGlassPlusMdRegularIcon,
     LabelPairedPercentMdRegularIcon,
-    LabelPairedSignalMdRegularIcon,
 } from '@deriv/quill-icons/LabelPaired';
 import { Localize, localize } from '@deriv-com/translations';
 import { DELTAPRIME_BOTS } from '../deltaprime-bots/bots';
@@ -75,16 +75,8 @@ const DVB_PAD = 24; // vertical breathing room so the strength line never touche
 const DELTA_H = 120; // Δ lines panel viewBox height
 const DELTA_PAD = 10;
 
-// Even/Odd signal (see utils/agent/even-odd-signal.ts). Offered on Continuous Indices, which have
-// Even/Odd contracts. A signal stays on screen for SIGNAL_HOLD_MS so there's time to tap it.
+// Digit bots open on Continuous Indices, which have every digit contract.
 const SIGNAL_SUBMARKETS = ['random_index'];
-const SIGNAL_HOLD_MS = 8000;
-// The history check replays the rule over the ticks in memory (up to 1000), so it can only use
-// windows up to 500 — the 1000 window needs more history than that.
-const BACKTEST_WINDOWS = [500, 300, 100, 50];
-const BACKTEST_MAX_WINDOW = 500;
-
-type TActiveSignal = TSignal & { at: number };
 
 const lastDigitOf = (price: number, pip: number): number => parseInt(Number(price).toFixed(pip).slice(-1), 10);
 
@@ -101,7 +93,7 @@ type TRailButton = {
     is_pulsing?: boolean;
     /** Short text shown instead of the icon. */
     badge?: string;
-    tone?: 'even' | 'odd';
+    tone?: 'even' | 'odd' | 'ai';
 };
 
 // Narrow icon rail down the left edge, like the Bot Builder's toolbar on phones.
@@ -135,24 +127,31 @@ const GROUP_TITLE: Record<TDigitGroup, string> = {
     matchesdiffers: 'Matches/Differs',
 };
 
-type TAverageAnalysisProps = {
-    signals: TAverageSignal[];
-    streaks: TStreaks;
+// Short pick for the rail badge: "ODD", "O3", "U6", "M4", "D7".
+const shortPick = (p: Pick<TBrainPick, 'contract' | 'barrier'>) =>
+    p.barrier === null ? (p.contract === 'DIGITEVEN' ? 'EVEN' : 'ODD') : `${p.contract.charAt(5)}${p.barrier}`;
+
+const toneOf = (p: TBrainPick | null) =>
+    p?.contract === 'DIGITEVEN' ? 'even' : p?.contract === 'DIGITODD' ? 'odd' : p ? 'ai' : undefined;
+
+const voteState = (value: number) => (value >= VOTE_DEADBAND ? 'yes' : value <= -VOTE_DEADBAND ? 'no' : 'none');
+
+type TBrainPanelProps = {
+    report: TBrainReport | null;
     is_ready: boolean;
     tick_count: number;
     can_trade: boolean;
     is_loading: boolean;
     has_error: boolean;
-    onOpen: (signal: TAverageSignal) => void;
+    onOpen: (pick: TBrainPick) => void;
     onClose: () => void;
 };
 
-// Small popup shown with Av on: one row per digit contract with its best pick from the averages,
-// the chance it gives, which windows agree with it, and how long it has held. "Open bot" opens
-// the bot set to that pick once the signal is confirmed.
-const AverageAnalysis = ({
-    signals,
-    streaks,
+// The AI node's details: one row per digit contract with the node's pick, its calibrated chance,
+// and a chip per branch (green: for it, red: against it, grey: no view). "Open bot" opens the bot
+// set to the pick once the node calls it ready.
+const BrainPanel = ({
+    report,
     is_ready,
     tick_count,
     can_trade,
@@ -160,21 +159,19 @@ const AverageAnalysis = ({
     has_error,
     onOpen,
     onClose,
-}: TAverageAnalysisProps) => (
-    <div className='agent-av' role='dialog' aria-label={localize('Average analysis')} data-testid='dt_agent_av'>
+}: TBrainPanelProps) => (
+    <div className='agent-av' role='dialog' aria-label={localize('AI node')} data-testid='dt_agent_av'>
         <div className='agent-av__head'>
             <span className='agent-av__live' aria-hidden='true' />
             <b className='agent-av__title'>
-                <Localize i18n_default_text='Av analysis' />
+                <Localize i18n_default_text='AI node' />
             </b>
-            <span className='agent-av__sub'>
-                <Localize i18n_default_text='1000 · 500 · 300 · 100 · 50' />
-            </span>
+            <span className='agent-av__sub'>{SOURCE_IDS.map(id => SOURCE_LABEL[id]).join(' · ')}</span>
             <button type='button' className='agent-av__close' aria-label={localize('Close')} onClick={onClose}>
                 ✕
             </button>
         </div>
-        {!is_ready ? (
+        {!is_ready || !report ? (
             <p className='agent-av__note'>
                 <Localize
                     i18n_default_text='Analysing… {{count}} / {{total}} ticks'
@@ -183,67 +180,62 @@ const AverageAnalysis = ({
             </p>
         ) : (
             <ul className='agent-av__list'>
-                {signals.map(s => {
-                    const confirmed = isConfirmed(s, streaks);
-                    const held = s.is_signal ? Math.min(streaks[s.group]?.count ?? 0, CONFIRM_TICKS) : 0;
+                {report.picks.map(p => {
+                    const ready = p.level === 'ready';
                     return (
                         <li
-                            key={s.group}
+                            key={p.group}
                             className={classNames('agent-av__row', {
-                                'agent-av__row--signal': s.is_signal,
-                                'agent-av__row--confirmed': confirmed,
+                                'agent-av__row--signal': p.is_candidate,
+                                'agent-av__row--confirmed': ready,
                             })}
-                            data-testid={`dt_agent_av_${s.group}`}
+                            data-testid={`dt_agent_av_${p.group}`}
                         >
                             <span className='agent-av__name'>
-                                <span className='agent-av__group'>{GROUP_TITLE[s.group]}</span>
-                                <b className='agent-av__pick'>{signalText(s)}</b>
+                                <span className='agent-av__group'>{GROUP_TITLE[p.group]}</span>
+                                <b className='agent-av__pick'>{signalText(p)}</b>
                             </span>
-                            <span className='agent-av__chance'>
-                                {s.chance.toFixed(1)}%{' '}
-                                <small>
-                                    {s.edge >= 0 ? '+' : ''}
-                                    {s.edge.toFixed(1)}
+                            <span
+                                className='agent-av__chance'
+                                title={localize('Chance by the averages: {{raw}}% (fair {{fair}}%)', {
+                                    raw: p.raw_chance.toFixed(1),
+                                    fair: p.fair,
+                                })}
+                            >
+                                {p.chance.toFixed(1)}%{' '}
+                                <small title={localize('AI score: 50 is no view, 100 is every branch fully behind it')}>
+                                    AI {p.score}
                                 </small>
                             </span>
                             <button
                                 type='button'
                                 className='agent-av__open'
-                                disabled={!confirmed || !can_trade || is_loading}
+                                disabled={!ready || !can_trade || is_loading}
                                 title={
-                                    confirmed
-                                        ? localize('Open the bot set to {{pick}}', { pick: signalText(s) })
-                                        : s.is_signal
-                                          ? localize('Confirming: the signal must hold for {{ticks}} ticks', {
+                                    ready
+                                        ? localize('Open the bot set to {{pick}}', { pick: signalText(p) })
+                                        : p.is_candidate
+                                          ? localize('Confirming: the call must hold for {{ticks}} ticks', {
                                                 ticks: CONFIRM_TICKS,
                                             })
-                                          : localize('Needs +{{edge}} on the average and an edge in every window', {
-                                                edge: MIN_EDGE[s.group],
-                                            })
+                                          : localize('Needs the Av rule and at least 3 branches behind it')
                                 }
-                                onClick={() => onOpen(s)}
+                                onClick={() => onOpen(p)}
                             >
-                                {confirmed && <Localize i18n_default_text='Open bot' />}
-                                {!confirmed && s.is_signal && `${held}/${CONFIRM_TICKS}`}
-                                {!s.is_signal && <Localize i18n_default_text='Weak' />}
+                                {ready && <Localize i18n_default_text='Open bot' />}
+                                {!ready && p.is_candidate && `${Math.min(p.held, CONFIRM_TICKS)}/${CONFIRM_TICKS}`}
+                                {!p.is_candidate && p.level === 'watch' && <Localize i18n_default_text='Watch' />}
+                                {p.level === 'wait' && <Localize i18n_default_text='Wait' />}
                             </button>
-                            {/* Which windows agree with the pick: Av, then each window. */}
-                            <span className='agent-av__align' aria-label={localize('Windows that agree')}>
-                                <i
-                                    className={classNames('agent-av__win', {
-                                        'agent-av__win--ok': s.edge >= MIN_EDGE[s.group],
-                                    })}
-                                >
-                                    Av
-                                </i>
-                                {ROLLING_WINDOWS.map((w, k) => (
+                            {/* The branches feeding the node, each coloured by its vote on this pick. */}
+                            <span className='agent-av__align' aria-label={localize('Branches')}>
+                                {p.votes.map(v => (
                                     <i
-                                        key={w}
-                                        className={classNames('agent-av__win', {
-                                            'agent-av__win--ok': (s.window_edges[k] ?? 0) > 0,
-                                        })}
+                                        key={v.id}
+                                        className={`agent-av__win agent-av__win--${voteState(v.value)}`}
+                                        title={v.note}
                                     >
-                                        {w}
+                                        {SOURCE_LABEL[v.id]}
                                     </i>
                                 ))}
                             </span>
@@ -302,12 +294,15 @@ const Agent = observer(() => {
     const [digits, setDigits] = React.useState<number[]>([]);
     // Epoch of the latest tick, so the signal watcher runs once per new tick (repeats are ignored).
     const [tick_seq, setTickSeq] = React.useState(0);
+    // The same ticks with prices, for the Scanner's scorer (one of the AI node's branches).
+    const hist_ref = React.useRef<TFullHistoryTick[]>([]);
 
     // Subscribes to the symbol's live ticks (conflict-proof, see file header). Re-runs on symbol
     // change and on reconnect.
     React.useEffect(() => {
         setDigits([]);
         setTickSeq(0);
+        hist_ref.current = [];
         const pipOf = (s: string) => (api_base.pip_sizes as Record<string, number>)?.[s] ?? 2;
         const stream = new DerivStream({
             symbol,
@@ -315,7 +310,9 @@ const Agent = observer(() => {
             count: FETCH_COUNT,
             onTick: (tick, allTicks, pips) => {
                 const pip = pips || pipOf(symbol);
-                setDigits(allTicks.map(t => lastDigitOf(t.quote, pip)).slice(-MAX_BUFFER));
+                const recent = allTicks.slice(-MAX_BUFFER);
+                hist_ref.current = toFullHistoryTicks(recent, pip);
+                setDigits(recent.map(t => lastDigitOf(t.quote, pip)));
                 setTickSeq(tick.epoch);
             },
         });
@@ -339,13 +336,9 @@ const Agent = observer(() => {
     const freq_hi = Math.max(...digit_freq);
     const freq_lo = Math.min(...digit_freq);
 
-    // "Av": each digit's share averaged over every rolling window. While it's on, the digit boxes
-    // show these averages and the analysis popup reads them.
-    const [show_avg, setShowAvg] = React.useState(false);
+    // "Av": each digit's share averaged over every rolling window, shown in the digit boxes while
+    // the AI node's panel is open.
     const avg_pcts = React.useMemo(() => averagePcts(ROLLING_WINDOWS.map(w => window_pcts[w])), [window_pcts]);
-    const box_pcts = show_avg ? avg_pcts : digit_freq;
-    const box_hi = Math.max(...box_pcts);
-    const box_lo = Math.min(...box_pcts);
     // Map a strength% to a viewBox y, scaled to the current spread (padded) so the line uses the
     // height well without ever touching the top/bottom walls.
     const strengthY = React.useMemo(() => {
@@ -416,58 +409,43 @@ const Agent = observer(() => {
 
     const ready = digits.length >= WINDOW;
 
-    // ── Even/Odd signal watcher ──
+    // ── The AI node ──
+    // One node runs every digit-signal logic (Av, stats, Δ lines, the Scanner's scorer and its own
+    // self-check) on each new tick and combines them; see utils/signal-brain/brain.ts. What it learns
+    // here is shared with the Scanner through brainMemory.
     const symbol_info = active_symbols.find(s => s.symbol === symbol);
     const can_signal = SIGNAL_SUBMARKETS.includes(symbol_info?.submarket ?? '');
-    // History check: how the rule has done over the ticks in memory, re-run on every tick.
-    const backtest = React.useMemo(
-        () =>
-            can_signal
-                ? backtestSignal(digits, {
-                      windows: BACKTEST_WINDOWS,
-                      hot_window: Math.min(rolling_window, BACKTEST_MAX_WINDOW),
-                  })
-                : { samples: 0, wins: 0 },
-        [can_signal, digits, rolling_window]
-    );
-    const [signal, setSignal] = React.useState<TActiveSignal | null>(null);
-    // This session's live record: each signal is scored on the very next tick.
-    const [record, setRecord] = React.useState({ wins: 0, losses: 0 });
-    const pending_ref = React.useRef<{ side: TParity; seq: number } | null>(null);
+    const session_ref = React.useRef<BrainSession | null>(null);
+    const [report, setReport] = React.useState<TBrainReport | null>(null);
     React.useEffect(() => {
-        setSignal(null);
-        setRecord({ wins: 0, losses: 0 });
-        pending_ref.current = null;
+        session_ref.current = new BrainSession(symbol);
+        setReport(null);
     }, [symbol]);
+    const brain_ready = digits.length >= ROLLING_WINDOWS[0];
     React.useEffect(() => {
-        if (!tick_seq || !digits.length) return;
-        const pending = pending_ref.current;
-        if (pending && tick_seq > pending.seq) {
-            const won = parityOf(digits[digits.length - 1]) === pending.side;
-            setRecord(r => (won ? { ...r, wins: r.wins + 1 } : { ...r, losses: r.losses + 1 }));
-            pending_ref.current = null;
-        }
-        if (!can_signal || digits.length < rolling_window) return;
-        const found = evaluateSignal(digits, {
-            windows: ROLLING_WINDOWS.filter(w => w <= digits.length),
-            hot_window: rolling_window,
-        });
-        if (found && isSupported(backtest)) {
-            setSignal({ ...found, at: Date.now() });
-            pending_ref.current = { side: found.side, seq: tick_seq };
-        }
+        const session = session_ref.current;
+        if (!tick_seq || !session || session.symbol !== symbol || digits.length < ROLLING_WINDOWS[0]) return;
+        setReport(session.update(digits, scoreDigitContracts(hist_ref.current)));
     }, [tick_seq]); // eslint-disable-line react-hooks/exhaustive-deps
-    React.useEffect(() => {
-        if (!signal) return undefined;
-        const timer = setTimeout(() => setSignal(null), Math.max(0, signal.at + SIGNAL_HOLD_MS - Date.now()));
-        return () => clearTimeout(timer);
-    }, [signal]);
+    const best = report?.best ?? null;
+    const best_ready = best?.level === 'ready' ? best : null;
+    const record = report ? brainMemory.record(symbol) : { wins: 0, losses: 0 };
+    const self_check = React.useMemo(() => {
+        if (!report) return null;
+        const checks = Object.values(report.replay.checks);
+        const calls = checks.reduce((n, c) => n + c.calls, 0);
+        const hits = checks.reduce((n, c) => n + c.hits, 0);
+        const expected = checks.reduce((n, c) => n + c.expected, 0);
+        return calls ? { calls, rate: (hits / calls) * 100, fair: (expected / calls) * 100 } : null;
+    }, [report]);
+    const last_scan = brainMemory.lastScan(symbol);
 
-    // Tapping the signal opens the Universal Risk Manager in Bot Builder, set to trade the signalled
-    // side on this asset; the user only changes the stake, or just presses Run.
+    // The node's panel. While it's open the digit boxes show the Av averages it reads.
+    const [show_avg, setShowAvg] = React.useState(false);
+
+    // Opening a call loads the Universal Risk Manager in Bot Builder, set to the pick on this asset;
+    // the user only changes the stake, or just presses Run.
     const [bot_status, setBotStatus] = React.useState<'idle' | 'loading' | 'error'>('idle');
-    // Loads the Universal Risk Manager set to one digit contract (and its barrier) on this asset,
-    // then switches to Bot Builder.
     const openDigitBot = async (contract: TDigitContract, barrier: number | null) => {
         if (!symbol_info || bot_status === 'loading') return;
         const bot = DELTAPRIME_BOTS.find(b => b.id === 'universal-risk-manager');
@@ -491,44 +469,22 @@ const Agent = observer(() => {
             console.error('Failed to open the digit bot:', e);
         }
     };
-    const openSignalBot = () => {
-        if (signal) openDigitBot(signal.side === 'EVEN' ? 'DIGITEVEN' : 'DIGITODD', null);
-    };
 
-    // Av analysis: Even/Odd, Over/Under and Matches/Differs read from the averaged shares.
-    const avg_signals = React.useMemo(() => analyseWindows(ROLLING_WINDOWS.map(w => window_pcts[w])), [window_pcts]);
-    const avg_ready = digits.length >= ROLLING_WINDOWS[0];
-    // Confirmation: on every new tick while Av is open, count how many ticks in a row each pick has
-    // stayed a signal. Starts again when Av is opened or the asset changes.
-    const [avg_streaks, setAvgStreaks] = React.useState<TStreaks>({});
-    React.useEffect(() => {
-        setAvgStreaks({});
-    }, [show_avg, symbol]);
-    React.useEffect(() => {
-        if (show_avg && avg_ready && tick_seq) setAvgStreaks(prev => nextStreaks(prev, avg_signals));
-    }, [tick_seq]); // eslint-disable-line react-hooks/exhaustive-deps
-    const backtest_rate = backtest.samples ? Math.round((backtest.wins / backtest.samples) * 100) : null;
+    const box_pcts = show_avg ? avg_pcts : digit_freq;
+    const box_hi = Math.max(...box_pcts);
+    const box_lo = Math.min(...box_pcts);
 
     const rail_buttons: TRailButton[] = [
         {
-            id: 'signal',
-            label: signal
-                ? localize('{{side}} signal: open the Universal Risk Manager set to {{side}}', { side: signal.side })
-                : can_signal
-                  ? localize('Waiting for an Even/Odd signal')
-                  : localize('Even/Odd signals are for Continuous Indices'),
-            icon: <LabelPairedSignalMdRegularIcon />,
-            badge: signal ? signal.side : undefined,
-            tone: signal ? (signal.side === 'EVEN' ? 'even' : 'odd') : undefined,
-            is_pulsing: !!signal && bot_status !== 'loading',
-            is_disabled: !signal || bot_status === 'loading',
-            onClick: openSignalBot,
-        },
-        {
-            id: 'average',
-            label: localize('Av: average of all windows, with Even/Odd, Over/Under and Matches/Differs analysis'),
+            id: 'brain',
+            label: best_ready
+                ? localize('AI node: {{pick}} is ready. Open the details', { pick: signalText(best_ready) })
+                : localize('AI node: every signal logic in one place'),
             icon: null,
-            badge: 'Av',
+            badge: best_ready ? shortPick(best_ready) : 'AI',
+            // The coloured call badge only while the panel is closed; open, the button shows as active.
+            tone: best_ready && !show_avg ? toneOf(best_ready) : undefined,
+            is_pulsing: !!best_ready && !show_avg,
             onClick: () => setShowAvg(v => !v),
             is_active: show_avg,
         },
@@ -638,55 +594,72 @@ const Agent = observer(() => {
                     </div>
                 </div>
 
-                {/* Even/Odd signal status: the live signal, the history check and this session's record. */}
-                {can_signal && ready && (
-                    <div
+                {/* The AI node in one line: its best call, how its calls have done, and the Scanner's last
+                    word on this asset. Tap for the details. */}
+                {brain_ready && (
+                    <button
+                        type='button'
                         className={classNames('agent-signal', {
-                            [`agent-signal--${signal?.side.toLowerCase()}`]: signal,
+                            [`agent-signal--${toneOf(best)}`]: best,
+                            'agent-signal--ready': best_ready,
                         })}
-                        role='status'
+                        onClick={() => setShowAvg(v => !v)}
+                        aria-expanded={show_avg}
                         data-testid='dt_agent_signal'
                     >
-                        {signal ? (
-                            <>
-                                <b className='agent-signal__side'>{signal.side}</b>
-                                <span className='agent-signal__why'>
-                                    <Localize
-                                        i18n_default_text='Δ lines agree (spread {{spread}}) · digit {{digit}} at {{share}}% · tap the signal on the left'
-                                        values={{
-                                            spread: signal.spread.toFixed(1),
-                                            digit: signal.hot_digit,
-                                            share: signal.hot_share.toFixed(1),
-                                        }}
-                                    />
-                                </span>
-                            </>
-                        ) : (
-                            <span className='agent-signal__why'>
-                                <Localize i18n_default_text='Watching for an Even/Odd signal…' />
-                            </span>
-                        )}
-                        <span className='agent-signal__stats'>
-                            {backtest_rate === null ? (
-                                <Localize i18n_default_text='History: no signals yet' />
-                            ) : (
+                        <b className='agent-signal__side'>AI</b>
+                        <span className='agent-signal__why'>
+                            {!report && <Localize i18n_default_text='Starting the AI node…' />}
+                            {report && best_ready && (
                                 <Localize
-                                    i18n_default_text='History: {{rate}}% of {{samples}}'
-                                    values={{ rate: backtest_rate, samples: backtest.samples }}
+                                    i18n_default_text='{{pick}} ready · {{agree}}/{{total}} branches · {{chance}}%'
+                                    values={{
+                                        pick: signalText(best_ready),
+                                        agree: best_ready.agree,
+                                        total: best_ready.votes.length,
+                                        chance: best_ready.chance.toFixed(1),
+                                    }}
                                 />
+                            )}
+                            {report && best && !best_ready && (
+                                <Localize
+                                    i18n_default_text='Watching {{pick}} · {{agree}}/{{total}} branches'
+                                    values={{ pick: signalText(best), agree: best.agree, total: best.votes.length }}
+                                />
+                            )}
+                            {report && !best && <Localize i18n_default_text='No call: the branches disagree' />}
+                        </span>
+                        <span className='agent-signal__stats'>
+                            {self_check ? (
+                                <Localize
+                                    i18n_default_text='Self-check {{rate}}% of {{calls}} (fair {{fair}}%)'
+                                    values={{
+                                        rate: self_check.rate.toFixed(0),
+                                        calls: self_check.calls,
+                                        fair: self_check.fair.toFixed(0),
+                                    }}
+                                />
+                            ) : (
+                                <Localize i18n_default_text='Self-check: no calls yet' />
                             )}
                             {' · '}
                             <Localize
                                 i18n_default_text='Live: {{wins}}–{{losses}}'
                                 values={{ wins: record.wins, losses: record.losses }}
                             />
+                            {last_scan && (
+                                <>
+                                    {' · '}
+                                    <Localize i18n_default_text='Scanner: {{text}}' values={{ text: last_scan.text }} />
+                                </>
+                            )}
                         </span>
                         {bot_status === 'error' && (
                             <span className='agent-signal__error' role='alert'>
                                 <Localize i18n_default_text='Could not open the bot. Please try again.' />
                             </span>
                         )}
-                    </div>
+                    </button>
                 )}
 
                 <div className={classNames('agent__body', { 'agent__body--with-delta': show_delta_lines })}>
@@ -819,15 +792,14 @@ const Agent = observer(() => {
             </div>
 
             {show_avg && (
-                <AverageAnalysis
-                    signals={avg_signals}
-                    streaks={avg_streaks}
-                    is_ready={avg_ready}
+                <BrainPanel
+                    report={report}
+                    is_ready={brain_ready}
                     tick_count={digits.length}
                     can_trade={can_signal}
                     is_loading={bot_status === 'loading'}
                     has_error={bot_status === 'error'}
-                    onOpen={s => openDigitBot(s.contract, s.barrier)}
+                    onOpen={p => openDigitBot(p.contract, p.barrier)}
                     onClose={() => setShowAvg(false)}
                 />
             )}
