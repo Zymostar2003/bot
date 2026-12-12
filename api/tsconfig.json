@@ -1,0 +1,10 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "module": "CommonJS",
+        "moduleResolution": "node",
+        "noEmit": false,
+        "types": ["node"]
+    },
+    "include": ["./**/*.ts", "../server/**/*.ts", "../src/utils/deriv-oauth/client-id.ts"]
+}
