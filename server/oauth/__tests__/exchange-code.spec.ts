@@ -71,6 +71,10 @@ describe('exchangeCode', () => {
         );
         const response = await exchangeCode(post({ code: 'c', code_verifier: 'v' }), env);
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({ error: 'invalid_grant', error_description: 'Code expired' });
+        expect(await response.json()).toEqual({
+            error: 'invalid_grant',
+            error_description: 'Code expired',
+            upstream_status: 400,
+        });
     });
 });

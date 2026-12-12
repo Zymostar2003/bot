@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import { completeOAuthLogin, OAuthError } from '../deriv-oauth';
+import { completeOAuthLogin, exchangeErrorText, OAuthError } from '../deriv-oauth';
 import { createCodeChallenge, createCodeVerifier } from '../pkce';
 
 // Minimal sessionStorage for the node environment (Web Crypto is native there).
@@ -69,5 +69,20 @@ describe('completeOAuthLogin', () => {
         expect(url).toBe('/api/oauth/token');
         expect(JSON.parse(init.body)).toEqual({ code: 'abc', code_verifier: 'verifier-1' });
         expect(sessionStorage.getItem('deriv_oauth_pending')).toBeNull();
+    });
+});
+
+describe('exchangeErrorText', () => {
+    it('names the reason and status of a failed exchange', () => {
+        expect(exchangeErrorText(404, null)).toBe(
+            'The login service did not answer (HTTP 404). Please try again later.'
+        );
+        expect(exchangeErrorText(403, { error: 'forbidden_origin' })).toContain('forbidden_origin');
+        expect(exchangeErrorText(403, { error: 'token_exchange_failed', upstream_status: 403 })).toBe(
+            'Login failed (token_exchange_failed, HTTP 403, Deriv HTTP 403). Please try again.'
+        );
+        expect(
+            exchangeErrorText(400, { error: 'invalid_grant', error_description: 'Code expired', upstream_status: 400 })
+        ).toBe('Code expired (invalid_grant, HTTP 400, Deriv HTTP 400)');
     });
 });

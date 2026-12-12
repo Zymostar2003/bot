@@ -68,6 +68,19 @@ const takePending = (): TPending | null => {
 
 export class OAuthError extends Error {}
 
+// What went wrong at /api/oauth/token, with the code and HTTP status so a failed login can be traced.
+// Never includes the code, verifier or token.
+export const exchangeErrorText = (status: number, data: Record<string, unknown> | null): string => {
+    const error = typeof data?.error === 'string' ? data.error : '';
+    const description = typeof data?.error_description === 'string' ? data.error_description : '';
+    const upstream = typeof data?.upstream_status === 'number' ? `, Deriv HTTP ${data.upstream_status}` : '';
+    if (!data) return `The login service did not answer (HTTP ${status}). Please try again later.`;
+    if (error === 'oauth_not_configured') return 'The new Deriv login is not configured on the server yet.';
+    if (error === 'forbidden_origin') return `The login service refused this page's address (forbidden_origin).`;
+    const detail = `${error || 'token_exchange_failed'}, HTTP ${status}${upstream}`;
+    return description ? `${description} (${detail})` : `Login failed (${detail}). Please try again.`;
+};
+
 // Handles the redirect back from Deriv: verifies state, then exchanges the code server-side.
 export const completeOAuthLogin = async (search: string): Promise<TOAuthToken & { return_to: string }> => {
     const params = new URLSearchParams(search);
@@ -96,13 +109,8 @@ export const completeOAuthLogin = async (search: string): Promise<TOAuthToken & 
     } catch {
         throw new OAuthError('Could not reach the login service. Check your connection and try again.');
     }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || typeof data.access_token !== 'string') {
-        throw new OAuthError(
-            data?.error === 'oauth_not_configured'
-                ? 'The new Deriv login is not configured on the server yet.'
-                : data?.error_description || 'Login failed. Please try again.'
-        );
-    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok || typeof data?.access_token !== 'string')
+        throw new OAuthError(exchangeErrorText(response.status, data));
     return { access_token: data.access_token, expires_in: data.expires_in, return_to: pending.return_to };
 };

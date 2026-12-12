@@ -73,6 +73,8 @@ export const exchangeCode = async (request: Request, env: TOAuthServerEnv): Prom
         return json(response.ok ? 502 : response.status, {
             error: typeof data.error === 'string' ? data.error : 'token_exchange_failed',
             error_description: typeof data.error_description === 'string' ? data.error_description : undefined,
+            // Deriv's own status, so a refusal (e.g. a 403 page that isn't JSON) can be told apart.
+            upstream_status: response.status,
         });
     }
 
