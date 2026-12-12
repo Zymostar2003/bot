@@ -1,0 +1,134 @@
+.deriv-account {
+    position: relative;
+    margin-inline-end: 0.8rem;
+
+    &__button {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        height: 3.6rem;
+        padding: 0 1rem;
+        border: 0.1rem solid var(--border-normal);
+        border-radius: 1.8rem;
+        background: var(--general-main-1);
+        color: var(--text-prominent);
+        font-size: 1.3rem;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    &__type {
+        padding: 0.2rem 0.6rem;
+        border-radius: 0.8rem;
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #fff;
+        background: #7c3aed;
+
+        &--real {
+            background: #16a34a;
+        }
+    }
+
+    &__balance {
+        font-weight: 700;
+    }
+
+    &__caret {
+        width: 0.6rem;
+        height: 0.6rem;
+        border-right: 0.15rem solid currentcolor;
+        border-bottom: 0.15rem solid currentcolor;
+        transform: rotate(45deg) translateY(-0.2rem);
+    }
+
+    &__menu {
+        position: absolute;
+        top: calc(100% + 0.6rem);
+        right: 0;
+        z-index: 100;
+        width: 26rem;
+        max-width: calc(100vw - 1.6rem);
+        padding: 0.6rem;
+        border: 0.1rem solid var(--border-normal);
+        border-radius: 1rem;
+        background: var(--general-main-1);
+        box-shadow: 0 0.8rem 2.4rem rgb(0 0 0 / 18%);
+    }
+
+    &__item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.8rem;
+        width: 100%;
+        padding: 0.8rem;
+        border: 0;
+        border-radius: 0.8rem;
+        background: none;
+        color: var(--text-prominent);
+        font-size: 1.3rem;
+        text-align: start;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--general-hover);
+        }
+
+        &--selected {
+            background: var(--general-section-1);
+            font-weight: 700;
+        }
+    }
+
+    &__item-name {
+        display: flex;
+        flex-direction: column;
+
+        small {
+            font-size: 1.1rem;
+            font-weight: 400;
+            color: var(--text-less-prominent);
+        }
+    }
+
+    &__actions {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 0.4rem;
+        padding: 0.6rem 0.8rem 0.2rem;
+        border-top: 0.1rem solid var(--border-normal);
+    }
+
+    &__link {
+        border: 0;
+        background: none;
+        color: var(--text-prominent);
+        font-size: 1.3rem;
+        cursor: pointer;
+
+        &--logout {
+            color: #dc2626;
+            font-weight: 700;
+        }
+    }
+
+    &__error,
+    &__hint {
+        margin: 0.6rem 0.8rem;
+        font-size: 1.2rem;
+        color: var(--text-less-prominent);
+    }
+
+    &__error {
+        color: #dc2626;
+    }
+
+    @media (width <= 600px) {
+        &__button {
+            height: 3.2rem;
+            padding: 0 0.8rem;
+            font-size: 1.2rem;
+        }
+    }
+}

@@ -1,4 +1,3 @@
-import React from 'react';
 import { Localize } from '@deriv-com/translations';
 
 type TDualBarProps = {

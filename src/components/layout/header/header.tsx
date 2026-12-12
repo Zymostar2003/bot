@@ -1,8 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
 import PWAInstallButton from '@/components/pwa-install-button';
-import { generateOAuthURL, standalone_routes } from '@/components/shared';
+import { standalone_routes } from '@/components/shared';
 import Button from '@/components/shared_ui/button';
 import useActiveAccount from '@/hooks/api/account/useActiveAccount';
 import { useOauth2 } from '@/hooks/auth/useOauth2';
@@ -10,15 +10,16 @@ import { useFirebaseCountriesConfig } from '@/hooks/firebase/useFirebaseCountrie
 import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
 import useTMB from '@/hooks/useTMB';
-import { clearAuthData, handleOidcAuthFailure } from '@/utils/auth-utils';
+import { manual_trader_store } from '@/pages/manual-trader/manual-trader-store';
+import { startOAuthLogin } from '@/utils/deriv-oauth/deriv-oauth';
 import { StandaloneCircleUserRegularIcon } from '@deriv/quill-icons/Standalone';
-import { requestOidcAuthentication } from '@deriv-com/auth-client';
 import { Localize, useTranslations } from '@deriv-com/translations';
 import { Header, useDevice, Wrapper } from '@deriv-com/ui';
 import { Tooltip } from '@deriv-com/ui';
 import { AppLogo } from '../app-logo';
 import AccountsInfoLoader from './account-info-loader';
 import AccountSwitcher from './account-switcher';
+import DerivAccountBadge from './deriv-account-badge';
 import MenuItems from './menu-items';
 import MobileMenu from './mobile-menu';
 import PlatformSwitcher from './platform-switcher';
@@ -45,6 +46,8 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
     const { hubEnabledCountryList } = useFirebaseCountriesConfig();
     const { onRenderTMBCheck, isTmbEnabled } = useTMB();
     const is_tmb_enabled = isTmbEnabled() || window.is_tmb_enabled === true;
+    const [is_redirecting, setRedirecting] = useState(false);
+    const [login_error, setLoginError] = useState('');
     // No need for additional state management here since we're handling it in the layout component
 
     const renderAccountSection = useCallback(() => {
@@ -132,49 +135,33 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
                         })()}
                 </>
             );
+        } else if (manual_trader_store.has_token) {
+            return <DerivAccountBadge />;
         } else {
             return (
                 <div className='auth-actions'>
+                    {login_error && (
+                        <span className='auth-actions__error' role='alert'>
+                            {login_error}
+                        </span>
+                    )}
                     <Button
                         tertiary
+                        disabled={is_redirecting}
                         onClick={async () => {
-                            clearAuthData(false);
-                            const getQueryParams = new URLSearchParams(window.location.search);
-                            const currency = getQueryParams.get('account') ?? '';
-                            const query_param_currency =
-                                currency || sessionStorage.getItem('query_param_currency') || 'USD';
-
+                            setLoginError('');
+                            setRedirecting(true);
                             try {
-                                // First, explicitly wait for TMB status to be determined
-                                const tmbEnabled = await isTmbEnabled();
-                                // Now use the result of the explicit check
-                                if (tmbEnabled) {
-                                    await onRenderTMBCheck(true); // Pass true to indicate it's from login button
-                                } else {
-                                    // Always use OIDC if TMB is not enabled
-                                    try {
-                                        await requestOidcAuthentication({
-                                            redirectCallbackUri: `${window.location.origin}/callback`,
-                                            ...(query_param_currency
-                                                ? {
-                                                      state: {
-                                                          account: query_param_currency,
-                                                      },
-                                                  }
-                                                : {}),
-                                        });
-                                    } catch (err) {
-                                        handleOidcAuthFailure(err);
-                                        window.location.replace(generateOAuthURL());
-                                    }
-                                }
-                            } catch (error) {
-                                // eslint-disable-next-line no-console
-                                console.error(error);
+                                // New Deriv login (OAuth2 + PKCE); comes back to the page the user is on.
+                                const { pathname, search, hash } = window.location;
+                                await startOAuthLogin(`${pathname}${search}${hash}`);
+                            } catch (e) {
+                                setRedirecting(false);
+                                setLoginError(e instanceof Error ? e.message : localize('Could not start the login.'));
                             }
                         }}
                     >
-                        <Localize i18n_default_text='Log in' />
+                        {is_redirecting ? localize('Opening Deriv…') : <Localize i18n_default_text='Log in' />}
                     </Button>
                     <Button
                         primary
@@ -202,6 +189,8 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
         is_virtual,
         onRenderTMBCheck,
         is_tmb_enabled,
+        is_redirecting,
+        login_error,
     ]);
 
     if (client?.should_hide_header) return null;

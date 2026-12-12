@@ -5,9 +5,10 @@ import { getAppId } from '@/components/shared';
 // POST /trading/v1/options/accounts/{id}/otp      -> { data: { url: 'wss://.../options/ws/{demo|real}?otp=...' } }
 // Both take `Authorization: Bearer <OAuth2 access token or PAT>`. The OTP is single use and valid for 120 s.
 //
-// The token comes from the new OAuth login (src/utils/deriv-oauth). It is held in memory only: never
-// persisted, logged or put in a URL, so a page reload means logging in again. Deriv issues no refresh
-// tokens, so on expiry or a 401 the token is dropped and the user logs in again.
+// The token comes from the new OAuth login (src/utils/deriv-oauth). It is never logged or put in a URL.
+// So a reload doesn't log the user out, it is kept in sessionStorage with its expiry: that storage belongs to
+// this tab only and is wiped when the tab closes. Deriv issues no refresh tokens, so on expiry, a 401 or
+// Log out the token is dropped (and removed from storage) and the user logs in again.
 const OPTIONS_API_BASE = 'https://api.derivws.com/trading/v1/options';
 const TRADING_WS_HOST = 'api.derivws.com';
 const GENERIC_APP_ID = '1089';
@@ -22,6 +23,8 @@ export type TOptionsAccount = {
     balance: number;
 };
 
+const SESSION_KEY = 'deriv_options_session';
+
 let access_token: string | null = null;
 let expiry_timer: ReturnType<typeof setTimeout> | null = null;
 let signed_out_reason = '';
@@ -32,13 +35,35 @@ const EXPIRY_MARGIN_MS = 60 * 1000;
 // setTimeout overflows above ~24.8 days; Deriv tokens can last 30.
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
-export const setOptionsAccessToken = (token: string | null, expires_in_seconds?: number, reason = '') => {
+type TSaved = { token: string; expires_at: number | null };
+
+const saveSession = (saved: TSaved | null) => {
+    try {
+        if (saved) sessionStorage.setItem(SESSION_KEY, JSON.stringify(saved));
+        else sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+        // Storage unavailable (private mode, quota): the login still works until reload.
+    }
+};
+
+const readSession = (): TSaved | null => {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null') as TSaved | null;
+        if (!saved || typeof saved.token !== 'string' || !saved.token) return null;
+        if (saved.expires_at !== null && !(saved.expires_at > Date.now())) return null;
+        return saved;
+    } catch {
+        return null;
+    }
+};
+
+const applyToken = (token: string | null, expires_at: number | null, reason: string) => {
     if (expiry_timer) clearTimeout(expiry_timer);
     expiry_timer = null;
     access_token = token || null;
     signed_out_reason = access_token ? '' : reason;
-    if (access_token && expires_in_seconds && expires_in_seconds > 0) {
-        const expires_at = Date.now() + expires_in_seconds * 1000 - EXPIRY_MARGIN_MS;
+    saveSession(access_token ? { token: access_token, expires_at } : null);
+    if (access_token && expires_at !== null) {
         const schedule = () => {
             const remaining = expires_at - Date.now();
             if (remaining <= 0) {
@@ -49,8 +74,21 @@ export const setOptionsAccessToken = (token: string | null, expires_in_seconds?:
         };
         schedule();
     }
+};
+
+export const setOptionsAccessToken = (token: string | null, expires_in_seconds?: number, reason = '') => {
+    const expires_at =
+        token && expires_in_seconds && expires_in_seconds > 0
+            ? Date.now() + expires_in_seconds * 1000 - EXPIRY_MARGIN_MS
+            : null;
+    applyToken(token, expires_at, reason);
     listeners.forEach(listener => listener());
 };
+
+// Picks up this tab's login after a reload (before any store reads hasOptionsAccessToken).
+const restored = readSession();
+if (restored) applyToken(restored.token, restored.expires_at, '');
+else saveSession(null);
 
 export const hasOptionsAccessToken = () => !!access_token;
 

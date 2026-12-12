@@ -273,6 +273,12 @@
     }
 }
 
+.auth-actions__error {
+    max-width: 18rem;
+    font-size: 1.1rem;
+    color: var(--status-danger, #dc2626);
+}
+
 .auth-actions {
     display: flex;
     padding-block: 8px;

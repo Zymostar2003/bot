@@ -2,6 +2,7 @@ import Cookies from 'js-cookie';
 import CommonStore from '@/stores/common-store';
 import { TAuthData } from '@/types/api-types';
 import { clearAuthData } from '@/utils/auth-utils';
+import { LivenessMonitor, ReconnectScheduler, sendPing } from '@/utils/connection-recovery';
 import { observer as globalObserver } from '../../utils/observer';
 import { doUntilDone, socket_state } from '../tradeEngine/utils/helpers';
 import {
@@ -28,8 +29,8 @@ type SubscriptionPromise = Promise<{
 type TApiBaseApi = {
     connection: {
         readyState: keyof typeof socket_state;
-        addEventListener: (event: string, callback: () => void) => void;
-        removeEventListener: (event: string, callback: () => void) => void;
+        addEventListener: (event: string, callback: (event: Event) => void) => void;
+        removeEventListener: (event: string, callback: (event: Event) => void) => void;
     };
     send: (data: unknown) => void;
     disconnect: () => void;
@@ -73,14 +74,44 @@ class APIBase {
         this.current_auth_subscriptions = [];
     };
 
-    onsocketopen() {
-        setConnectionStatus(CONNECTION_STATUS.OPENED);
+    // Retries with growing gaps (never in a tight loop), only while the current socket is down.
+    reconnect_scheduler = new ReconnectScheduler(() => {
+        if (this.isSocketDown()) this.init(true);
+    });
+
+    // Replaces a socket that stays "open" but stopped answering (common after Wi-Fi <-> data switches).
+    liveness = new LivenessMonitor({
+        ping: sendPing,
+        onDead: socket => {
+            // eslint-disable-next-line no-console
+            console.log('Info: Connection to the server stopped responding, reconnecting.');
+            if (socket === (this.api?.connection as unknown)) this.init(true);
+        },
+    });
+
+    isSocketDown() {
+        const ready_state = this.api?.connection?.readyState;
+        return ready_state === undefined || ready_state > 1;
     }
 
-    onsocketclose() {
-        setConnectionStatus(CONNECTION_STATUS.CLOSED);
-        this.reconnectIfNotConnected();
+    // Events from a socket that has already been replaced are ignored.
+    isCurrentSocket(event?: Event) {
+        return !event?.target || event.target === (this.api?.connection as unknown);
     }
+
+    onsocketopen = (event?: Event) => {
+        if (!this.isCurrentSocket(event)) return;
+        this.reconnect_scheduler.reset();
+        this.liveness.watch(this.api?.connection as unknown as WebSocket);
+        setConnectionStatus(CONNECTION_STATUS.OPENED);
+    };
+
+    onsocketclose = (event?: Event) => {
+        if (!this.isCurrentSocket(event)) return;
+        this.liveness.stop();
+        setConnectionStatus(CONNECTION_STATUS.CLOSED);
+        this.reconnect_scheduler.schedule();
+    };
 
     async init(force_create_connection = false) {
         this.toggleRunButton(true);
@@ -94,13 +125,14 @@ class APIBase {
                 ApiHelpers.disposeInstance();
                 setConnectionStatus(CONNECTION_STATUS.CLOSED);
                 this.api.disconnect();
-                this.api.connection.removeEventListener('open', this.onsocketopen.bind(this));
-                this.api.connection.removeEventListener('close', this.onsocketclose.bind(this));
+                this.api.connection.removeEventListener('open', this.onsocketopen);
+                this.api.connection.removeEventListener('close', this.onsocketclose);
             }
 
+            this.liveness.stop();
             this.api = generateDerivApiInstance();
-            this.api?.connection.addEventListener('open', this.onsocketopen.bind(this));
-            this.api?.connection.addEventListener('close', this.onsocketclose.bind(this));
+            this.api?.connection.addEventListener('open', this.onsocketopen);
+            this.api?.connection.addEventListener('close', this.onsocketclose);
         }
 
         if (!this.has_active_symbols && !V2GetActiveToken()) {
@@ -137,8 +169,13 @@ class APIBase {
         if (window) {
             window.addEventListener('online', this.reconnectIfNotConnected);
             window.addEventListener('focus', this.reconnectIfNotConnected);
+            document.addEventListener('visibilitychange', this.onVisibilityChange);
         }
     }
+
+    onVisibilityChange = () => {
+        if (document.visibilityState === 'visible') this.reconnectIfNotConnected();
+    };
 
     async createNewInstance(account_id: string) {
         if (this.account_id !== account_id) {
@@ -146,13 +183,15 @@ class APIBase {
         }
     }
 
+    // Back online, page shown or focused: reconnect now if the socket is down, else check it still answers.
     reconnectIfNotConnected = () => {
-        // eslint-disable-next-line no-console
-        console.log('connection state: ', this.api?.connection?.readyState);
-        if (this.api?.connection?.readyState && this.api?.connection?.readyState > 1) {
+        if (!this.api) return;
+        if (this.isSocketDown()) {
             // eslint-disable-next-line no-console
             console.log('Info: Connection to the server was closed, trying to reconnect.');
-            this.init(true);
+            this.reconnect_scheduler.now();
+        } else if (this.api.connection.readyState === 1) {
+            this.liveness.probe();
         }
     };
 

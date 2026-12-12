@@ -18,8 +18,10 @@ describe('exchangeCode', () => {
         global.fetch = fetch_spy;
     });
 
-    it('refuses when not configured, from another origin, or with missing fields', async () => {
-        expect((await exchangeCode(post({ code: 'c', code_verifier: 'v' }), {})).status).toBe(503);
+    it('refuses another origin or missing fields', async () => {
+        expect((await exchangeCode(post({ code: 'c', code_verifier: 'v' }, 'https://evil.example'), {})).status).toBe(
+            403
+        );
         expect((await exchangeCode(post({ code: 'c', code_verifier: 'v' }, 'https://evil.example'), env)).status).toBe(
             403
         );
@@ -50,6 +52,15 @@ describe('exchangeCode', () => {
         expect(response.status).toBe(200);
         expect(response.headers.get('Cache-Control')).toBe('no-store');
         expect(await response.json()).toEqual({ access_token: 'ory_at_test', expires_in: 3600, token_type: 'Bearer' });
+    });
+
+    it("defaults to the site app id and to this host's own callback", async () => {
+        fetch_spy.mockResolvedValue(new Response(JSON.stringify({ access_token: 'ory_at_test' })));
+        const response = await exchangeCode(post({ code: 'c', code_verifier: 'v' }), {});
+        const sent = new URLSearchParams(fetch_spy.mock.calls[0][1].body);
+        expect(sent.get('client_id')).toBe('33ZkuVv54FLEmaUKYCKKm');
+        expect(sent.get('redirect_uri')).toBe('https://bot.example.com/oauth/callback');
+        expect(response.status).toBe(200);
     });
 
     it('passes through only the OAuth error fields', async () => {

@@ -8,10 +8,14 @@ const initialState = {
 // eslint-disable-next-line default-param-last
 const signal = (state = initialState, action) => {
     switch (action.type) {
+        // `entry` counts scope entries (each run, each purchase) so watch-scope.js can run the first
+        // pass of a scope at once and only wait for new ticks after that.
         case constants.START:
             return {
                 scope: constants.BEFORE_PURCHASE,
                 proposalsReady: state.proposalsReady,
+                newTick: state.newTick,
+                entry: (state.entry || 0) + 1,
             };
         case constants.PROPOSALS_READY:
             return {
@@ -28,17 +32,23 @@ const signal = (state = initialState, action) => {
                 scope: constants.DURING_PURCHASE,
                 openContract: false,
                 proposalsReady: state.proposalsReady,
+                newTick: state.newTick,
+                entry: (state.entry || 0) + 1,
             };
         case constants.OPEN_CONTRACT:
             return {
                 scope: constants.DURING_PURCHASE,
                 openContract: true,
                 proposalsReady: state.proposalsReady,
+                newTick: state.newTick,
+                entry: state.entry,
             };
         case constants.SELL:
             return {
                 scope: constants.STOP,
                 proposalsReady: state.proposalsReady,
+                newTick: state.newTick,
+                entry: state.entry,
             };
         case constants.NEW_TICK:
             return {

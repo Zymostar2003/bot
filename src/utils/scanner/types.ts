@@ -71,6 +71,23 @@ export type TScanResult = {
     barrier: number | null;
     quality: TScanQuality;
     trend?: TScanTrend;
+    /** What the AI node (utils/signal-brain) made of this result; digit contracts only. */
+    brain?: TScanBrain;
+};
+
+// The AI node's view of a Scanner digit result (see utils/signal-brain/scanner-bridge.ts).
+export type TScanBrain = {
+    /** The node's own pick for this contract group, e.g. "Odd", "Over 3". */
+    pick: string;
+    stance: 'agree' | 'against' | 'neutral';
+    level: 'wait' | 'watch' | 'ready';
+    /** Branches (other than the Scanner) backing the node's pick, of `total`. */
+    agree: number;
+    total: number;
+    /** 0-100, without the Scanner's own vote. */
+    score: number;
+    /** Calibrated chance (%) of the node's pick. */
+    chance: number;
 };
 
 // Faithful port of _scEntry (reference lines 21100-21108) — live state for the "Find Entry

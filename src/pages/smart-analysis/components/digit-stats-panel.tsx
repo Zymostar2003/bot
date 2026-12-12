@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import DigitCircle, { TDigitCircleTone } from '@/components/shared/digit-circle';
 import { useStore } from '@/hooks/useStore';

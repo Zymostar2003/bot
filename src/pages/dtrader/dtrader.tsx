@@ -1,4 +1,3 @@
-import React from 'react';
 import { AppIcon } from '@/components/shared/app-icon';
 import { Localize, localize } from '@deriv-com/translations';
 import './dtrader.scss';

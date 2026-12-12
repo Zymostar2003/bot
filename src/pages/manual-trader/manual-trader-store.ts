@@ -1,5 +1,5 @@
 import { makeAutoObservable, runInAction } from 'mobx';
-import { TProposalParams, TTradeType } from './contract-config';
+import { TProposalParams } from './contract-config';
 import {
     getOptionsAccounts,
     getSignedOutReason,
@@ -167,9 +167,6 @@ class ManualTraderStore {
     message = '';
     message_kind: 'info' | 'win' | 'loss' | 'error' = 'info';
 
-    // Set by the Analysis Tool's Even/Odd buttons; consumed once by the Manual Trader form.
-    prefill: { symbol: string; trade_type: TTradeType } | null = null;
-
     private socket: TradingSocket | null = null;
     private socket_account_id = '';
     private connecting: Promise<TradingSocket> | null = null;
@@ -235,16 +232,6 @@ class ManualTraderStore {
 
     confirmReal = () => {
         this.is_real_confirmed = true;
-    };
-
-    setPrefill = (prefill: ManualTraderStore['prefill']) => {
-        this.prefill = prefill;
-    };
-
-    takePrefill = () => {
-        const { prefill } = this;
-        this.prefill = null;
-        return prefill;
     };
 
     loadAccounts = async () => {

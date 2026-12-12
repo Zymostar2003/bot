@@ -42,6 +42,20 @@
     touch-action: none;
 }
 
+// The charts' Flutter engine adds an invisible <flt-semantics-placeholder> to <body> once Charts
+// has been opened. On phones it covers the whole screen (inline `position: absolute; inset: 0`) and
+// eats taps on anything without its own z-index, such as the header's menu button, on every tab.
+// Shrink it to the 1px corner box Flutter uses on desktop; screen readers can still reach it.
+// stylelint-disable-next-line selector-type-no-unknown -- Flutter's own custom element
+flt-semantics-placeholder {
+    inset: auto !important;
+    top: -1px !important;
+    left: -1px !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden;
+}
+
 strong {
     font-weight: bold;
 }

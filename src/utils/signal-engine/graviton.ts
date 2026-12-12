@@ -5,7 +5,8 @@ import { TCandle, TGravitonPoint } from './types';
 // fractal-adaptive period (Higuchi Fractal Dimension), a smooth gravitational damping
 // kernel, DEMA-style double smoothing, and a rolling residual-sigma envelope. See the
 // reference's lines 5704-5737 for the full algorithm description.
-export function calcGraviton(candles: TCandle[]): TGravitonPoint[] {
+// `n_max` is the slowest adaptive period (34 in the reference); the Smart engine (smart-lines.ts) tunes it.
+export function calcGraviton(candles: TCandle[], { n_max = 34 }: { n_max?: number } = {}): TGravitonPoint[] {
     if (!candles || candles.length < 40) return [];
     const len = candles.length;
     const H = new Float64Array(len);
@@ -75,7 +76,7 @@ export function calcGraviton(candles: TCandle[]): TGravitonPoint[] {
 
     // ── Build the Graviton equilibrium line ──
     const N_MIN = 2.0,
-        N_MAX = 34.0; // period bounds
+        N_MAX = n_max; // period bounds
     const FDWIN = 30; // fractal window
     const G = new Float64Array(len);
     const resid = new Float64Array(len);

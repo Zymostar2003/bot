@@ -1,4 +1,3 @@
-import React from 'react';
 import classNames from 'classnames';
 import { TIndicatorBias } from '@/utils/signal-engine/types';
 import { Localize } from '@deriv-com/translations';

@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import AdvancedSection from './components/advanced-section';
 import AssetSection from './components/asset-section';

@@ -251,6 +251,21 @@
         color: var(--text-less-prominent);
     }
 
+    &__btn--wide {
+        align-self: flex-start;
+        min-height: 3.6rem;
+    }
+
+    &__input:disabled {
+        opacity: 0.6;
+    }
+
+    &__limits {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.8rem;
+    }
+
     &__stop-btn {
         flex-shrink: 0;
         background: var(--transparent-danger);
@@ -315,5 +330,67 @@
         gap: 0.4rem;
         font-size: var(--text-size-xs);
         color: var(--text-general);
+    }
+}
+
+.copy-trading-banner {
+    width: 100%;
+    max-width: 60rem;
+    margin-inline: auto;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    flex-shrink: 0;
+    padding: 1.2rem 1.4rem;
+    border-radius: 1.2rem;
+    border: 1px solid var(--border-normal);
+    background: var(--general-section-1);
+    font-size: var(--text-size-xs);
+    color: var(--text-general);
+    line-height: 1.4;
+
+    strong {
+        color: var(--text-prominent);
+    }
+
+    &--warn {
+        border-color: var(--status-warning);
+        background: var(--status-warning-transparent, var(--general-section-1));
+    }
+}
+
+.copy-trading-how {
+    width: 100%;
+    max-width: 60rem;
+    margin-inline: auto;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    font-size: var(--text-size-xs);
+    color: var(--text-general);
+
+    summary {
+        cursor: pointer;
+        font-weight: bold;
+        color: var(--text-prominent);
+        padding: 0.4rem 0;
+    }
+
+    ol {
+        margin: 0.6rem 0 0;
+        padding-inline-start: 2rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        line-height: 1.4;
+    }
+}
+
+// The shared dialog caps its height at 338px, which pushes the buttons out of the box on phones.
+.copy-trading-dialog {
+    /* postcss-bem-linter: ignore */
+    .dc-dialog__dialog {
+        max-height: calc(100vh - 4rem);
+        overflow-y: auto;
     }
 }

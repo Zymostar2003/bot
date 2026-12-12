@@ -88,4 +88,87 @@
             font-size: 1.1rem;
         }
     }
+
+    // Chips: one row of small rounded cards, icon first then label, the active one purple.
+    &--chips {
+        --app-tabs-purple: #7c3aed;
+
+        display: flex;
+        gap: 0.4rem;
+        padding: 0.2rem;
+        border-bottom: none;
+
+        @include mobile-or-tablet-screen {
+            gap: 0.3rem;
+        }
+    }
+
+    &--chips &__tab {
+        flex: 1 1 auto;
+        gap: 0.4rem;
+        height: 3.2rem;
+        padding: 0 0.8rem;
+        border: 1px solid var(--border-normal);
+        border-radius: 1.6rem;
+        background: var(--general-main-1);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+        color: var(--text-general);
+        transition:
+            background 0.2s ease,
+            color 0.2s ease,
+            box-shadow 0.2s ease;
+
+        @include mobile-or-tablet-screen {
+            gap: 0.3rem;
+            padding: 0 0.6rem;
+        }
+
+        // Narrow phones (≤380px): five chips still have to fit on one line.
+        @media (width <= 380px) {
+            gap: 0.2rem;
+            padding: 0 0.5rem;
+        }
+
+        &:after {
+            display: none;
+        }
+
+        &:hover {
+            box-shadow: 0 1px 6px rgb(0 0 0 / 18%);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--app-tabs-purple);
+            outline-offset: 1px;
+        }
+    }
+
+    &--chips &__tab--active {
+        border-color: var(--app-tabs-purple);
+        background: var(--app-tabs-purple);
+        color: #fff;
+    }
+
+    &--chips &__icon {
+        flex-shrink: 0;
+        color: currentcolor;
+        opacity: 0.8;
+    }
+
+    &--chips &__tab--active &__icon {
+        opacity: 1;
+    }
+
+    &--chips &__label {
+        font-size: 1.2rem;
+        white-space: nowrap;
+
+        @include mobile-or-tablet-screen {
+            font-size: 1.1rem;
+        }
+
+        @media (width <= 380px) {
+            font-size: 1rem;
+        }
+    }
 }

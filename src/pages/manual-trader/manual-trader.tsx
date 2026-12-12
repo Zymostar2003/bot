@@ -129,15 +129,6 @@ const ManualTrader = observer(() => {
     const suggested_barrier = rules?.barriers[expiry_kind] ?? '';
     const currency = store.account?.currency || (client.is_logged_in && client.currency) || 'USD';
 
-    // Even/Odd buttons on the Analysis Tool hand over a symbol and trade type; never a purchase.
-    React.useEffect(() => {
-        const prefill = store.takePrefill();
-        if (prefill) {
-            setSymbol(prefill.symbol);
-            setTradeType(prefill.trade_type);
-        }
-    }, [store.prefill]); // eslint-disable-line react-hooks/exhaustive-deps
-
     // Like DTrader: only trade types the market offers, and only durations it allows.
     React.useEffect(() => {
         if (!contracts.is_loading && contracts.available.length && !contracts.available.includes(trade_type))

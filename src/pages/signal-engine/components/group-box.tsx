@@ -1,4 +1,3 @@
-import React from 'react';
 import classNames from 'classnames';
 import { AppIcon } from '@/components/shared/app-icon';
 import { TIndicatorBias } from '@/utils/signal-engine/types';

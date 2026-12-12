@@ -1,24 +1,11 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { DBOT_TABS } from '@/constants/bot-contents';
-import { load, save_types } from '@/external/bot-skeleton';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 import { DELTAPRIME_BOTS, TDeltaprimeBot } from './bots';
+import { loadBotIntoBuilder } from './open-bot';
 import './deltaprime-bots.scss';
-
-// Bot Builder's workspace is created once the app starts; wait briefly for it if the user
-// taps a bot straight after opening the page.
-const waitForWorkspace = async (timeout_ms = 10000) => {
-    const started = Date.now();
-    while (Date.now() - started < timeout_ms) {
-        // derivWorkspace is set on the global Blockly by DBot at runtime; Blockly's own types don't know it.
-        const workspace = (window.Blockly as unknown as { derivWorkspace?: unknown } | undefined)?.derivWorkspace;
-        if (workspace) return workspace;
-        await new Promise(resolve => setTimeout(resolve, 200));
-    }
-    return null;
-};
 
 const RobotIcon = () => (
     <svg className='deltaprime-bots__robot' viewBox='0 0 48 48' aria-hidden='true'>
@@ -52,18 +39,7 @@ const DeltaprimeBots = observer(() => {
         setLoadingId(bot.id);
         setError('');
         try {
-            const [block_string, workspace] = await Promise.all([bot.loadXml(), waitForWorkspace()]);
-            if (!workspace) throw new Error('Bot Builder is not ready yet.');
-            const result = await load({
-                block_string,
-                file_name: bot.name,
-                workspace,
-                from: save_types.UNSAVED,
-                drop_event: null,
-                strategy_id: null,
-                showIncompatibleStrategyDialog: null,
-            });
-            if (result?.error) throw new Error(result.error);
+            await loadBotIntoBuilder(await bot.loadXml(), bot.name);
             dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);
         } catch (e) {
             setError(`Could not open ${bot.name}. Please try again.`);

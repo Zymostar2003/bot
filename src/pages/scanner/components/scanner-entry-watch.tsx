@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { AppIcon, TAppIconName } from '@/components/shared/app-icon';
 import { isConfirmTick, isPullbackTick } from '@/utils/scanner/entry-point';
