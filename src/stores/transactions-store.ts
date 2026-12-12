@@ -68,11 +68,14 @@ export default class TransactionsStore {
         );
         const statistics = trxs.reduce(
             (stats, { data }) => {
-                const { profit = 0, is_completed = false, buy_price = 0, payout, bid_price } = data as TContractInfo;
+                const { is_completed = false, payout, bid_price, sell_price, ...amounts } = data as TContractInfo;
+                // Number(): amounts can arrive as text ("0.95"), which `+=` would join instead of add.
+                const profit = Number(amounts.profit) || 0;
+                const buy_price = Number(amounts.buy_price) || 0;
                 if (is_completed) {
                     if (profit > 0) {
                         stats.won_contracts += 1;
-                        stats.total_payout += payout ?? bid_price ?? 0;
+                        stats.total_payout += Number(payout ?? bid_price ?? sell_price) || 0;
                     } else {
                         stats.lost_contracts += 1;
                     }
