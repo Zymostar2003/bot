@@ -44,7 +44,7 @@ export type TStreaks = Partial<Record<TDigitGroup, TStreak>>;
 
 export const MIN_EDGE: Record<TDigitGroup, number> = { evenodd: 2, overunder: 2.5, matchesdiffers: 2 };
 // Ticks in a row a signal must hold before it is confirmed.
-export const CONFIRM_TICKS = 5;
+export const CONFIRM_TICKS = 10;
 
 const OVER_BARRIERS = [1, 2, 3, 4];
 const UNDER_BARRIERS = [5, 6, 7, 8];
