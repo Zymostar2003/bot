@@ -11,27 +11,50 @@ const loadModule = () => {
 jest.mock('@/components/shared', () => ({ getAppId: () => 1089 }));
 
 describe('options-auth session', () => {
-    beforeEach(() => sessionStorage.clear());
+    beforeEach(() => {
+        sessionStorage.clear();
+        localStorage.clear();
+    });
 
-    it('keeps the login for this tab across a reload, then forgets it on log out', () => {
+    it('keeps the login after the tab closes, then forgets it on log out', () => {
         const first = loadModule();
         first.setOptionsAccessToken('ory_at_x', 3600);
-        expect(JSON.parse(sessionStorage.getItem(SESSION_KEY)!).token).toBe('ory_at_x');
+        expect(JSON.parse(localStorage.getItem(SESSION_KEY)!).token).toBe('ory_at_x');
+        // A new tab has empty sessionStorage but sees the saved login.
+        sessionStorage.clear();
 
         const reloaded = loadModule();
         expect(reloaded.hasOptionsAccessToken()).toBe(true);
 
         reloaded.setOptionsAccessToken(null);
-        expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+        expect(localStorage.getItem(SESSION_KEY)).toBeNull();
         expect(loadModule().hasOptionsAccessToken()).toBe(false);
     });
 
     it('drops an expired or malformed saved login', () => {
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: 'old', expires_at: Date.now() - 1 }));
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ token: 'old', expires_at: Date.now() - 1 }));
         expect(loadModule().hasOptionsAccessToken()).toBe(false);
-        expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+        expect(localStorage.getItem(SESSION_KEY)).toBeNull();
 
-        sessionStorage.setItem(SESSION_KEY, '{not json');
+        localStorage.setItem(SESSION_KEY, '{not json');
         expect(loadModule().hasOptionsAccessToken()).toBe(false);
+    });
+
+    it('moves a login saved per tab by an earlier version', () => {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: 'ory_at_tab', expires_at: Date.now() + 60000 }));
+        expect(loadModule().hasOptionsAccessToken()).toBe(true);
+        expect(JSON.parse(localStorage.getItem(SESSION_KEY)!).token).toBe('ory_at_tab');
+        expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    });
+
+    it('follows a log out in another tab', () => {
+        const mod = loadModule();
+        mod.setOptionsAccessToken('ory_at_x', 3600);
+        const changed = jest.fn();
+        mod.onOptionsAuthChange(changed);
+        localStorage.removeItem(SESSION_KEY);
+        window.dispatchEvent(new StorageEvent('storage', { key: SESSION_KEY, newValue: null }));
+        expect(mod.hasOptionsAccessToken()).toBe(false);
+        expect(changed).toHaveBeenCalled();
     });
 });
