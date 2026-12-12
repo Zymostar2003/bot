@@ -1,6 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
+import { useStore } from '@/hooks/useStore';
 import { manual_trader_store as store } from '@/pages/manual-trader/manual-trader-store';
 import { setOptionsAccessToken, TOptionsAccount } from '@/pages/manual-trader/options-auth';
 import { Localize, localize } from '@deriv-com/translations';
@@ -21,6 +22,10 @@ const DerivAccountBadge = observer(() => {
     const [is_open, setOpen] = React.useState(false);
     const ref = React.useRef<HTMLDivElement>(null);
     const { account, accounts, is_loading_accounts, accounts_error } = store;
+    // The bot trades on the selected account: no switching or logging out while it runs.
+    // Same condition as Bot Builder's Stop button: running, or a contract still open.
+    const is_bot_running = !!useStore()?.run_panel?.is_stop_button_visible;
+    const is_locked = store.is_busy || is_bot_running;
     const active = accounts.filter(item => item.status === 'active');
 
     React.useEffect(() => {
@@ -68,6 +73,11 @@ const DerivAccountBadge = observer(() => {
             {is_open && (
                 <div className='deriv-account__menu' role='menu'>
                     {accounts_error && <p className='deriv-account__error'>{accounts_error}</p>}
+                    {is_bot_running && (
+                        <p className='deriv-account__hint'>
+                            <Localize i18n_default_text='Stop your bot to switch accounts.' />
+                        </p>
+                    )}
                     {active.map(item => (
                         <button
                             key={item.account_id}
@@ -77,7 +87,7 @@ const DerivAccountBadge = observer(() => {
                             className={clsx('deriv-account__item', {
                                 'deriv-account__item--selected': item.account_id === account?.account_id,
                             })}
-                            disabled={store.is_busy}
+                            disabled={is_locked}
                             onClick={() => {
                                 store.setAccountType(item.account_type);
                                 setOpen(false);
@@ -108,7 +118,7 @@ const DerivAccountBadge = observer(() => {
                             type='button'
                             role='menuitem'
                             className='deriv-account__link deriv-account__link--logout'
-                            disabled={store.is_busy}
+                            disabled={is_locked}
                             onClick={() => {
                                 setOpen(false);
                                 setOptionsAccessToken(null);

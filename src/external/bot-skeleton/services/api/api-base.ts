@@ -16,6 +16,7 @@ import {
 import ApiHelpers from './api-helpers';
 import { generateDerivApiInstance, V2GetActiveClientId, V2GetActiveToken } from './appId';
 import chart_api from './chart-api';
+import { getOptionsSession, optionsBotToken, TOptionsSession } from './options-session';
 
 type CurrentSubscription = {
     id: string;
@@ -60,6 +61,10 @@ class APIBase {
     active_symbols_promise: Promise<void> | null = null;
     common_store: CommonStore | undefined;
     landing_company: string | null = null;
+    /** Account whose authenticated options socket `api` is, or '' for the public socket. */
+    options_account_id = '';
+    private options_connecting: Promise<void> | null = null;
+    private options_listener: { unsubscribe: () => void } | null = null;
 
     unsubscribeAllSubscriptions = () => {
         this.current_auth_subscriptions?.forEach(subscription_promise => {
@@ -113,26 +118,48 @@ class APIBase {
         this.reconnect_scheduler.schedule();
     };
 
+    private closeApi() {
+        if (this.api?.connection) {
+            ApiHelpers.disposeInstance();
+            setConnectionStatus(CONNECTION_STATUS.CLOSED);
+            this.api.disconnect();
+            this.api.connection.removeEventListener('open', this.onsocketopen);
+            this.api.connection.removeEventListener('close', this.onsocketclose);
+        }
+        this.options_listener?.unsubscribe();
+        this.options_listener = null;
+        this.liveness.stop();
+    }
+
+    private openApi(socket_url?: string) {
+        this.api = generateDerivApiInstance(socket_url);
+        this.api?.connection.addEventListener('open', this.onsocketopen);
+        this.api?.connection.addEventListener('close', this.onsocketclose);
+    }
+
     async init(force_create_connection = false) {
+        // Signed in with the new Deriv login (and not the legacy one): trade on that account's own socket.
+        const session = V2GetActiveToken() ? null : getOptionsSession();
+        if (session) return this.initOptionsSession(session, force_create_connection);
+
         this.toggleRunButton(true);
 
         if (this.api) {
             this.unsubscribeAllSubscriptions();
         }
 
-        if (!this.api || this.api?.connection.readyState !== 1 || force_create_connection) {
-            if (this.api?.connection) {
-                ApiHelpers.disposeInstance();
-                setConnectionStatus(CONNECTION_STATUS.CLOSED);
-                this.api.disconnect();
-                this.api.connection.removeEventListener('open', this.onsocketopen);
-                this.api.connection.removeEventListener('close', this.onsocketclose);
+        if (!this.api || this.api?.connection.readyState !== 1 || force_create_connection || this.options_account_id) {
+            if (this.options_account_id) {
+                // Leaving the new-login account (logged out): forget it.
+                this.account_id = '';
+                this.token = '';
+                this.account_info = {};
+                this.is_authorized = false;
+                this.has_active_symbols = false;
             }
-
-            this.liveness.stop();
-            this.api = generateDerivApiInstance();
-            this.api?.connection.addEventListener('open', this.onsocketopen);
-            this.api?.connection.addEventListener('close', this.onsocketclose);
+            this.closeApi();
+            this.options_account_id = '';
+            this.openApi();
         }
 
         if (!this.has_active_symbols && !V2GetActiveToken()) {
@@ -148,6 +175,80 @@ class APIBase {
             setIsAuthorizing(true);
             await this.authorizeAndSubscribe();
         }
+
+        chart_api.init(force_create_connection);
+    }
+
+    // One connection attempt per account at a time: the header, the bot store and reconnects can all ask at once.
+    initOptionsSession(session: TOptionsSession, force_create_connection = false): Promise<void> {
+        if (this.options_connecting && this.account_id === session.account_id) return this.options_connecting;
+        this.options_connecting = this.connectOptionsSession(session, force_create_connection).finally(() => {
+            this.options_connecting = null;
+        });
+        return this.options_connecting;
+    }
+
+    private async connectOptionsSession(session: TOptionsSession, force_create_connection: boolean) {
+        this.toggleRunButton(true);
+        this.account_id = session.account_id;
+        if (this.api) this.unsubscribeAllSubscriptions();
+
+        const is_reusable =
+            this.options_account_id === session.account_id &&
+            this.api?.connection.readyState === 1 &&
+            !force_create_connection;
+        if (!is_reusable) {
+            let socket_url: string;
+            try {
+                socket_url = await session.getSocketUrl();
+            } catch (e) {
+                // eslint-disable-next-line no-console
+                console.error('Could not open the trading connection:', e);
+                // Keep market data on the public socket and try the account again shortly.
+                this.closeApi();
+                this.options_account_id = '';
+                this.openApi();
+                this.account_id = '';
+                this.is_authorized = false;
+                if (!this.has_active_symbols) this.active_symbols_promise = this.getActiveSymbols();
+                this.reconnect_scheduler.schedule();
+                return;
+            }
+            // The user switched account or logged out while the address was on its way.
+            if (getOptionsSession()?.account_id !== session.account_id) return;
+            this.closeApi();
+            this.openApi(socket_url);
+            this.options_account_id = session.account_id;
+            this.options_listener =
+                this.api?.onMessage().subscribe(({ data }: { data: Record<string, any> }) => {
+                    if (data?.error) return;
+                    if (data?.msg_type === 'balance' && Number.isFinite(Number(data.balance?.balance))) {
+                        getOptionsSession()?.onBalance?.(Number(data.balance.balance));
+                    } else if (data?.msg_type === 'transaction') {
+                        getOptionsSession()?.onTransaction?.();
+                    }
+                }) ?? null;
+        }
+
+        this.initEventListeners();
+        if (this.time_interval) clearInterval(this.time_interval);
+        this.time_interval = null;
+
+        // The socket is already signed in to the account (its address carries the one-time password), so there is
+        // no authorize call: the account details come from the login.
+        const account = {
+            loginid: session.account_id,
+            currency: session.currency,
+            is_virtual: session.is_virtual ? 1 : 0,
+            account_category: 'trading',
+        };
+        this.token = optionsBotToken(session.account_id);
+        this.account_info = { ...account, balance: session.balance, account_list: [account] };
+        this.is_authorized = true;
+        this.has_active_symbols = false;
+        this.active_symbols_promise = this.getActiveSymbols();
+        // Streams the socket doesn't offer answer with an error; the bot doesn't depend on them.
+        this.subscribe().catch(() => undefined);
 
         chart_api.init(force_create_connection);
     }

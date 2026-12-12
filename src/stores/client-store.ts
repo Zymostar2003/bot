@@ -9,6 +9,7 @@ import {
     setAuthData,
     setIsAuthorized,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { getOptionsSession, optionsBotToken } from '@/external/bot-skeleton/services/api/options-session';
 import type { TAuthData, TLandingCompany } from '@/types/api-types';
 import type { Balance, GetAccountStatus, GetSettings, WebsiteStatus } from '@deriv/api-types';
 import { Analytics } from '@deriv-com/analytics';
@@ -273,11 +274,17 @@ export default class ClientStore {
     };
 
     getCurrency = () => {
+        // Signed in with the new Deriv login: the account picked in the header.
+        const session = getOptionsSession();
+        if (session?.account_id === this.loginid) return session.currency;
         const clientAccounts = JSON.parse(localStorage.getItem('clientAccounts') ?? '{}');
         return clientAccounts[this.loginid]?.currency ?? '';
     };
 
     getToken = () => {
+        // The new Deriv login keeps its token out of the bot's code; the bot gets a marker for the account.
+        const session = getOptionsSession();
+        if (session?.account_id === this.loginid) return optionsBotToken(session.account_id);
         const accountList = JSON.parse(localStorage.getItem('accountsList') ?? '{}');
         return accountList[this.loginid] ?? '';
     };
