@@ -19,6 +19,7 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
 import useTMB from '@/hooks/useTMB';
 import { handleOidcAuthFailure } from '@/utils/auth-utils';
+import { getLastTab, saveLastTab } from '@/utils/last-tab';
 import {
     LabelPairedAndroidCaptionIcon,
     LabelPairedArrowUpArrowDownCaptionRegularIcon,
@@ -141,7 +142,11 @@ const AppWrapper = observer(() => {
     let tab_value: number | string = active_tab;
     const GetHashedValue = (tab: number) => {
         tab_value = location.hash?.split('#')[1];
-        if (!tab_value) return tab;
+        // No tab in the address (opened from a bare link or the home screen): reopen the last tab used.
+        if (!tab_value) {
+            const last_tab = hash.indexOf(getLastTab() ?? '');
+            return last_tab >= 0 ? last_tab : tab;
+        }
         // Unknown names (e.g. a bookmark to a tab that has been removed) open the Dashboard.
         return Math.max(hash.indexOf(String(tab_value)), DASHBOARD);
     };
@@ -172,6 +177,7 @@ const AppWrapper = observer(() => {
             init_render.current = false;
         } else {
             navigate({ search: window.location.search, hash: `#${hash[active_tab] || hash[0]}` });
+            saveLastTab(hash[active_tab] || hash[0]);
         }
         if (active_tour !== '') {
             setActiveTour('');

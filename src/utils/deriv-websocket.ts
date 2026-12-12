@@ -1,5 +1,6 @@
 import { createPublicSocket, PUBLIC_WS_URL } from '@/external/bot-skeleton/services/api/public-socket';
 import { TCandle, TTick } from './signal-engine/types';
+import { LivenessMonitor, RECONNECT_DELAYS_MS, sendPing } from './connection-recovery';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DERIV WEBSOCKET CLIENT — High-Reliability Data Stream Engine
@@ -181,6 +182,14 @@ export class DerivStream {
     private is_destroyed = false;
     private ping_timer: any = null;
     private reconnect_timer: any = null;
+    private reconnect_attempt = 0;
+    // Replaces a socket that stays open but stopped answering (Wi-Fi <-> data switches).
+    private liveness = new LivenessMonitor({
+        ping: sendPing,
+        onDead: socket => {
+            if (socket === this.ws) this.replaceSocket();
+        },
+    });
     private ping_sent_time = 0;
     private history_count = 1000;
     // Candle-history watchdog: a candles request that errors or never answers (rate limit,
@@ -229,6 +238,9 @@ export class DerivStream {
         if (typeof document !== 'undefined') {
             document.addEventListener('visibilitychange', this.handleVisibilityChange);
         }
+        if (typeof window !== 'undefined') {
+            window.addEventListener('online', this.handleOnline);
+        }
     }
 
     public start = () => {
@@ -263,6 +275,8 @@ export class DerivStream {
     private handleOpen = () => {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
         this.is_connected = true;
+        this.reconnect_attempt = 0;
+        this.liveness.watch(this.ws);
         this.callbacks.onStatusChange?.(true);
 
         this.startHeartbeat();
@@ -415,17 +429,54 @@ export class DerivStream {
 
     private handleClose = () => {
         this.is_connected = false;
+        this.liveness.stop();
         this.callbacks.onStatusChange?.(false);
         this.scheduleReconnect();
     };
 
+    // Growing gaps between retries; nothing is planned while the device is offline (handleOnline retries).
     private scheduleReconnect = () => {
         if (this.is_destroyed || this.reconnect_timer) return;
         this.clearTimers();
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        const delay = RECONNECT_DELAYS_MS[Math.min(this.reconnect_attempt, RECONNECT_DELAYS_MS.length - 1)];
+        this.reconnect_attempt += 1;
         this.reconnect_timer = setTimeout(() => {
             this.reconnect_timer = null;
             this.connect();
-        }, 3000);
+        }, delay);
+    };
+
+    // Drops a dead socket without waiting for the browser to notice, then connects a fresh one.
+    private replaceSocket = () => {
+        if (this.is_destroyed) return;
+        const old = this.ws;
+        this.ws = null;
+        this.liveness.stop();
+        if (old) {
+            old.onopen = null;
+            old.onmessage = null;
+            old.onerror = null;
+            old.onclose = null;
+            try {
+                old.close();
+            } catch {
+                /* ignore */
+            }
+        }
+        this.is_connected = false;
+        this.callbacks.onStatusChange?.(false);
+        this.clearTimers();
+        this.connect();
+    };
+
+    private handleOnline = () => {
+        if (this.is_destroyed) return;
+        if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+            this.connect();
+        } else {
+            this.liveness.probe();
+        }
     };
 
     private startHeartbeat = () => {
@@ -446,6 +497,8 @@ export class DerivStream {
         if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
             if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
                 this.connect();
+            } else {
+                this.liveness.probe();
             }
         }
     };
@@ -632,8 +685,12 @@ export class DerivStream {
     public destroy = () => {
         this.is_destroyed = true;
         this.clearTimers();
+        this.liveness.stop();
         if (typeof document !== 'undefined') {
             document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+        }
+        if (typeof window !== 'undefined') {
+            window.removeEventListener('online', this.handleOnline);
         }
         if (this.ws) {
             this.unsubscribe('all');
