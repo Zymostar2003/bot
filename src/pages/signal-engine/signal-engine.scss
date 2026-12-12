@@ -78,21 +78,6 @@ $signal-engine-collapse-width: 1024px;
         padding-inline: 0;
     }
 
-    // No more RF/OU/EO switcher row here — Over/Under and Even/Odd moved out to their own
-    // Digit Psychology tab (src/pages/digit-psychology), so this is Rise/Fall only now and
-    // this button just sits alongside the toolbar directly.
-    &__sound-toggle {
-        align-self: flex-start;
-        flex-shrink: 0;
-        background: var(--general-section-1);
-        border: 1px solid var(--border-normal);
-        border-radius: 0.8rem;
-        padding: 0.4rem 0.8rem;
-        cursor: pointer;
-        font-size: var(--text-size-m);
-        line-height: 1;
-    }
-
     // Two-column layout matching SmartCharts' left drawing-tools sidebar: a narrow fixed
     // sidebar (asset/timeframe pickers + sound toggle) and a main area that fills the rest.
     // min-height: 0 on a flex row is load-bearing — without it, flex children default to
@@ -169,13 +154,13 @@ $signal-engine-collapse-width: 1024px;
     flex-direction: column;
     gap: 0.8rem;
 
-    // Collapsed: asset + timeframe form their own group within __sidebar's wrapping row,
-    // itself wrapping onto its own line if there's no room alongside the sound toggle.
+    // Collapsed (phones): market, asset and timeframe share one line.
     @media (max-width: #{$signal-engine-collapse-width}) {
         flex-direction: row;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         flex: 1;
-        min-width: 20rem;
+        min-width: 0;
+        gap: 0.6rem;
     }
 
     &__select {
@@ -183,7 +168,30 @@ $signal-engine-collapse-width: 1024px;
         min-width: 0;
 
         @media (max-width: #{$signal-engine-collapse-width}) {
-            flex: 1 1 14rem;
+            flex: 1 1 0;
+
+            &--asset {
+                flex-grow: 1.6;
+            }
+
+            &--timeframe {
+                flex: 0 0 7.6rem;
+            }
+
+            // Slimmer padding and arrow so short names ("Derived", "5 min") fit on narrow phones.
+            .dc-select-native__display {
+                padding-left: 0.8rem;
+            }
+
+            .dc-select-native__display-text {
+                max-width: calc(100% - 2.2rem);
+            }
+
+            .dc-select-native__arrow {
+                right: 0.6rem;
+                width: 1.4rem;
+                height: 1.4rem;
+            }
         }
 
         .dc-select-native__container {
@@ -198,8 +206,11 @@ $signal-engine-collapse-width: 1024px;
         }
 
         .dc-select-native__display-text {
+            overflow: hidden;
             font-size: var(--text-size-xs);
             line-height: 3.6rem;
+            white-space: nowrap;
+            text-overflow: ellipsis;
         }
 
         .dc-select-native__placeholder {

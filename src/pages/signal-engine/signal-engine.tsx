@@ -1,7 +1,4 @@
 import { observer } from 'mobx-react-lite';
-import { AppIcon } from '@/components/shared/app-icon';
-import { useStore } from '@/hooks/useStore';
-import { localize } from '@deriv-com/translations';
 import RiseFallPanel from './components/rise-fall-panel';
 import SignalEngineToolbar from './components/signal-engine-toolbar';
 import './signal-engine.scss';
@@ -14,23 +11,11 @@ import './signal-engine.scss';
 // store (signal_engine) rather than a separate one — see digit-psychology.tsx's header
 // comment for why.
 const SignalEngine = observer(() => {
-    const { signal_engine } = useStore();
-    const { sound_enabled, toggleSound } = signal_engine;
-
     return (
         <div className='signal-engine'>
             <div className='signal-engine__body'>
                 <aside className='signal-engine__sidebar'>
                     <SignalEngineToolbar />
-                    <button
-                        type='button'
-                        className='signal-engine__sound-toggle'
-                        onClick={toggleSound}
-                        aria-pressed={sound_enabled}
-                        aria-label={localize('Toggle signal sound')}
-                    >
-                        {sound_enabled ? <AppIcon name='sound-on' size={18} /> : <AppIcon name='sound-off' size={18} />}
-                    </button>
                 </aside>
                 <main className='signal-engine__main'>
                     <RiseFallPanel />

@@ -26,16 +26,12 @@ const BAR_SPACING_NARROW = 8;
 const BAR_SPACING_WIDE = 12;
 const NARROW_WIDTH = 600;
 const MIN_BAR_SPACING = 2;
-const MAX_BAR_SPACING = 40;
-const ZOOM_STEP = 1.4;
 
 // Vertical zoom: the price scale keeps auto-fitting the candles, and these margins (fractions of
 // the chart height left empty above/below them) decide how tall the candles are drawn. Smaller
 // margins stretch the candles, bigger ones squeeze them. Defaults match lightweight-charts'.
 const DEFAULT_MARGIN_TOP = 0.2;
 const DEFAULT_MARGIN_BOTTOM = 0.1;
-const MIN_V_SCALE = 0.1;
-const MAX_V_SCALE = 4;
 const MAX_MARGINS_TOTAL = 0.9;
 const PANEL_GAP_PX = 8;
 
@@ -172,18 +168,6 @@ const DigitCircles = observer(() => {
     return <DigitPercentCircles history={signal_engine.full_history} />;
 });
 
-// Vertical arrows: pointing apart = stretch the candles taller, pointing together = squeeze.
-const VerticalIcon = ({ expand = false }: { expand?: boolean }) => (
-    <svg width='18' height='18' viewBox='0 0 18 18' aria-hidden='true'>
-        <line x1='3' y1='9' x2='15' y2='9' stroke='currentColor' strokeWidth='1.4' strokeDasharray='2 2' />
-        {expand ? (
-            <path d='M9 1 L5.5 4.5 H12.5 Z M9 17 L5.5 13.5 H12.5 Z' fill='currentColor' />
-        ) : (
-            <path d='M9 7 L5.5 3.5 H12.5 Z M9 11 L5.5 14.5 H12.5 Z' fill='currentColor' />
-        )}
-    </svg>
-);
-
 const SKIP_REASON: Record<string, string> = {
     'Choppy market': localize('choppy'),
     'Not enough history': localize('learning'),
@@ -313,16 +297,6 @@ const SignalEngineChart = observer(() => {
         }
     }, [v_scale, panel_top]);
 
-    const zoomVertical = React.useCallback((factor: number) => {
-        setVScale(value => Math.min(MAX_V_SCALE, Math.max(MIN_V_SCALE, value * factor)));
-        // Re-fit in case the price axis was dragged by hand (which turns auto-fit off).
-        try {
-            chart_ref.current?.priceScale('right').applyOptions({ autoScale: true });
-        } catch {
-            // price scale not ready yet
-        }
-    }, []);
-
     // Default zoom for this screen width, scrolled to the latest candle.
     const resetView = React.useCallback(() => {
         const chart = chart_ref.current;
@@ -336,15 +310,6 @@ const SignalEngineChart = observer(() => {
         } catch {
             // price scale not ready yet
         }
-    }, []);
-
-    const zoom = React.useCallback((factor: number) => {
-        const time_scale = chart_ref.current?.timeScale();
-        if (!time_scale) return;
-        const bar_spacing = time_scale.options().barSpacing * factor;
-        time_scale.applyOptions({
-            barSpacing: Math.min(MAX_BAR_SPACING, Math.max(MIN_BAR_SPACING, bar_spacing)),
-        });
     }, []);
 
     // ── Mount / unmount (once) ──
@@ -462,20 +427,8 @@ const SignalEngineChart = observer(() => {
                 </div>
             )}
             <div className='signal-engine-chart__zoom'>
-                <button type='button' aria-label='Zoom in' onClick={() => zoom(ZOOM_STEP)}>
-                    +
-                </button>
-                <button type='button' aria-label='Zoom out' onClick={() => zoom(1 / ZOOM_STEP)}>
-                    −
-                </button>
                 <button type='button' aria-label='Reset zoom' onClick={resetView}>
                     ⟲
-                </button>
-                <button type='button' aria-label='Stretch candles vertically' onClick={() => zoomVertical(0.6)}>
-                    <VerticalIcon expand />
-                </button>
-                <button type='button' aria-label='Squeeze candles vertically' onClick={() => zoomVertical(1 / 0.6)}>
-                    <VerticalIcon />
                 </button>
                 <button
                     type='button'
