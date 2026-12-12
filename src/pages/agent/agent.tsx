@@ -9,6 +9,10 @@ import { useStore } from '@/hooks/useStore';
 import { averagePcts, signalText, TDigitGroup } from '@/utils/agent/average-analysis';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
 import { configureDigitBot, TDigitContract } from '@/utils/agent/even-odd-bot';
+import { DB_WINDOWS } from '@/utils/agent-db/record';
+import { TickRecorder } from '@/utils/agent-db/recorder';
+import { getAgentStore } from '@/utils/agent-db/store';
+import type { TCopilotSnapshot } from '@/utils/copilot/analyst';
 import { DerivStream } from '@/utils/deriv-websocket';
 import {
     DERIVED_MARKET,
@@ -35,11 +39,15 @@ import {
     LabelPairedChartLineUpDownMdRegularIcon,
     LabelPairedMagnifyingGlassMinusMdRegularIcon,
     LabelPairedMagnifyingGlassPlusMdRegularIcon,
+    LabelPairedMessagesQuestionMdRegularIcon,
     LabelPairedPercentMdRegularIcon,
+    LabelPairedTableLayoutMdRegularIcon,
 } from '@deriv/quill-icons/LabelPaired';
 import { Localize, localize } from '@deriv-com/translations';
 import { DELTAPRIME_BOTS } from '../deltaprime-bots/bots';
 import { loadBotIntoBuilder } from '../deltaprime-bots/open-bot';
+import CopilotPanel from './copilot-panel';
+import DataPanel from './data-panel';
 import './agent.scss';
 
 // Live digit-flow graph. Deliberately does NOT go through a fresh TicksService instance: that
@@ -450,16 +458,35 @@ const Agent = observer(() => {
     const symbol_info = active_symbols.find(s => s.symbol === symbol);
     const can_signal = SIGNAL_SUBMARKETS.includes(symbol_info?.submarket ?? '');
     const session_ref = React.useRef<BrainSession | null>(null);
+    // The tick database: one row per tick with every window's shares and shifts, the balance and
+    // the AI node's future probabilities (resolved won / lost on the next tick). See utils/agent-db.
+    const recorder_ref = React.useRef<TickRecorder | null>(null);
+    const stored_ref = React.useRef(0);
     const [report, setReport] = React.useState<TBrainReport | null>(null);
     React.useEffect(() => {
         session_ref.current = new BrainSession(symbol);
+        recorder_ref.current = new TickRecorder(symbol, getAgentStore());
+        stored_ref.current = 0;
         setReport(null);
     }, [symbol]);
     const brain_ready = digits.length >= ROLLING_WINDOWS[0];
     React.useEffect(() => {
         const session = session_ref.current;
         if (!tick_seq || !session || session.symbol !== symbol || digits.length < ROLLING_WINDOWS[0]) return;
-        setReport(session.update(digits, scoreDigitContracts(hist_ref.current)));
+        const next = session.update(digits, scoreDigitContracts(hist_ref.current));
+        setReport(next);
+        const recorder = recorder_ref.current;
+        const last = hist_ref.current[hist_ref.current.length - 1];
+        if (recorder?.symbol === symbol && last) {
+            recorder.record({
+                epoch: tick_seq,
+                quote: last.price,
+                digit: digits[digits.length - 1],
+                window_pcts: DB_WINDOWS.map(w => window_pcts[w]),
+                report: next,
+            });
+            if (tick_seq % 50 === 0 || !stored_ref.current) recorder.count().then(n => (stored_ref.current = n));
+        }
     }, [tick_seq]); // eslint-disable-line react-hooks/exhaustive-deps
     const best = report?.best ?? null;
     const best_ready = best?.level === 'ready' ? best : null;
@@ -468,8 +495,22 @@ const Agent = observer(() => {
     const modeText = (p: TBrainPick) => (p.forecast.mode === 'balance' ? localize('balance') : localize('follow'));
     const last_scan = brainMemory.lastScan(symbol);
 
-    // The node's panel. While it's open the digit boxes show the Av averages it reads.
-    const [show_avg, setShowAvg] = React.useState(false);
+    // One overlay panel at a time: the AI node, the Copilot or the database. While the AI node's
+    // panel is open the digit boxes show the Av averages it reads.
+    const [panel, setPanel] = React.useState<'brain' | 'copilot' | 'data' | null>(null);
+    const show_avg = panel === 'brain';
+    const togglePanel = (id: 'brain' | 'copilot' | 'data') => setPanel(p => (p === id ? null : id));
+    const symbol_name = symbol_info?.display_name ?? symbol;
+    // What the Copilot reads when asked: read fresh at the moment of the question.
+    const snapshot_ref = React.useRef<() => TCopilotSnapshot>();
+    snapshot_ref.current = () => ({
+        symbol,
+        symbol_name,
+        records: recorder_ref.current?.recent ?? [],
+        report,
+        stored_rows: Math.max(stored_ref.current, recorder_ref.current?.recent.length ?? 0),
+    });
+    const getSnapshot = React.useCallback(() => snapshot_ref.current!(), []);
 
     // Opening a call loads the Universal Risk Manager in Bot Builder, set to the pick on this asset;
     // the user only changes the stake, or just presses Run.
@@ -489,7 +530,7 @@ const Agent = observer(() => {
             });
             await loadBotIntoBuilder(xml, `${bot.name} (${signalText({ contract, barrier })})`);
             setBotStatus('idle');
-            setShowAvg(false);
+            setPanel(null);
             dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);
         } catch (e) {
             setBotStatus('error');
@@ -513,8 +554,22 @@ const Agent = observer(() => {
             // The coloured call badge only while the panel is closed; open, the button shows as active.
             tone: best_ready && !show_avg ? toneOf(best_ready) : undefined,
             is_pulsing: !!best_ready && !show_avg,
-            onClick: () => setShowAvg(v => !v),
+            onClick: () => togglePanel('brain'),
             is_active: show_avg,
+        },
+        {
+            id: 'copilot',
+            label: localize('AI Copilot: ask about the data'),
+            icon: <LabelPairedMessagesQuestionMdRegularIcon />,
+            onClick: () => togglePanel('copilot'),
+            is_active: panel === 'copilot',
+        },
+        {
+            id: 'data',
+            label: localize('Database: every tick recorded'),
+            icon: <LabelPairedTableLayoutMdRegularIcon />,
+            onClick: () => togglePanel('data'),
+            is_active: panel === 'data',
         },
         {
             id: 'delta_lines',
@@ -631,7 +686,7 @@ const Agent = observer(() => {
                             [`agent-signal--${toneOf(best)}`]: best,
                             'agent-signal--ready': best_ready,
                         })}
-                        onClick={() => setShowAvg(v => !v)}
+                        onClick={() => togglePanel('brain')}
                         aria-expanded={show_avg}
                         data-testid='dt_agent_signal'
                     >
@@ -835,7 +890,16 @@ const Agent = observer(() => {
                     is_loading={bot_status === 'loading'}
                     has_error={bot_status === 'error'}
                     onOpen={p => openDigitBot(p.contract, p.barrier)}
-                    onClose={() => setShowAvg(false)}
+                    onClose={() => setPanel(null)}
+                />
+            )}
+            {panel === 'copilot' && <CopilotPanel getSnapshot={getSnapshot} onClose={() => setPanel(null)} />}
+            {panel === 'data' && (
+                <DataPanel
+                    recorder={recorder_ref.current}
+                    symbol_name={symbol_name}
+                    tick_seq={tick_seq}
+                    onClose={() => setPanel(null)}
                 />
             )}
         </div>
