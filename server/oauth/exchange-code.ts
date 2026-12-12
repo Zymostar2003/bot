@@ -5,6 +5,8 @@
 // It only forwards the request: nothing is stored, and neither the code, the verifier nor the token is logged.
 // Docs: https://developers.deriv.com/docs/intro/oauth/
 
+import { DEFAULT_OAUTH_CLIENT_ID, OAUTH_CALLBACK_PATH } from '../../src/utils/deriv-oauth/client-id';
+
 const TOKEN_URL = 'https://auth.deriv.com/oauth2/token';
 const MAX_FIELD_LENGTH = 2048;
 
@@ -30,9 +32,10 @@ const isField = (value: unknown): value is string =>
 export const exchangeCode = async (request: Request, env: TOAuthServerEnv): Promise<Response> => {
     if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
 
-    const client_id = env.DERIV_OAUTH_CLIENT_ID;
-    const redirect_uri = env.DERIV_OAUTH_REDIRECT_URI;
-    if (!client_id || !redirect_uri) return json(503, { error: 'oauth_not_configured' });
+    const client_id = env.DERIV_OAUTH_CLIENT_ID || DEFAULT_OAUTH_CLIENT_ID;
+    // Without a configured address, the callback is on the host that served this request (each Vercel
+    // address works, as long as it is a Redirect URL in the Deriv dashboard). Never taken from the body.
+    const redirect_uri = env.DERIV_OAUTH_REDIRECT_URI || `${new URL(request.url).origin}${OAUTH_CALLBACK_PATH}`;
 
     // Only this site's own pages may use the endpoint.
     const origin = request.headers.get('Origin');

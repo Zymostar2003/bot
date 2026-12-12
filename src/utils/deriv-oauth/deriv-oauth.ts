@@ -1,10 +1,12 @@
+import { DEFAULT_OAUTH_CLIENT_ID, OAUTH_CALLBACK_PATH } from './client-id';
 import { createCodeChallenge, createCodeVerifier, randomString } from './pkce';
 
 // Login for Deriv's new options API: OAuth 2.0 Authorization Code + PKCE.
 // Docs: https://developers.deriv.com/docs/intro/oauth/
 //
 // This runs alongside the legacy login (which Bot Builder still uses) and never touches its storage.
-// - client_id and redirect_uri come from build config (DERIV_OAUTH_CLIENT_ID / DERIV_OAUTH_REDIRECT_URI).
+// - client_id is this site's Deriv app (client-id.ts); redirect_uri is this site's own /oauth/callback.
+//   Both can be overridden at build time (DERIV_OAUTH_CLIENT_ID / DERIV_OAUTH_REDIRECT_URI).
 // - The code -> token exchange happens server-side at /api/oauth/token, as Deriv requires.
 // - The access token is handed to the caller and kept in memory only. The one-time PKCE verifier and state
 //   must survive the redirect, so they sit in sessionStorage until the callback, then are removed.
@@ -21,8 +23,10 @@ type TPending = { state: string; code_verifier: string; return_to: string; creat
 export type TOAuthToken = { access_token: string; expires_in?: number };
 
 export const getOAuthConfig = () => {
-    const client_id = process.env.DERIV_OAUTH_CLIENT_ID || '';
-    const redirect_uri = process.env.DERIV_OAUTH_REDIRECT_URI || '';
+    const client_id = process.env.DERIV_OAUTH_CLIENT_ID || DEFAULT_OAUTH_CLIENT_ID;
+    const redirect_uri =
+        process.env.DERIV_OAUTH_REDIRECT_URI ||
+        (typeof window !== 'undefined' ? `${window.location.origin}${OAUTH_CALLBACK_PATH}` : '');
     return { client_id, redirect_uri, is_configured: !!client_id && !!redirect_uri };
 };
 
