@@ -6,9 +6,10 @@ import { getAppId } from '@/components/shared';
 // Both take `Authorization: Bearer <OAuth2 access token or PAT>`. The OTP is single use and valid for 120 s.
 //
 // The token comes from the new OAuth login (src/utils/deriv-oauth). It is never logged or put in a URL.
-// So a reload doesn't log the user out, it is kept in sessionStorage with its expiry: that storage belongs to
-// this tab only and is wiped when the tab closes. Deriv issues no refresh tokens, so on expiry, a 401 or
-// Log out the token is dropped (and removed from storage) and the user logs in again.
+// So the user stays logged in after closing the tab or the browser, it is kept in this site's localStorage with
+// its expiry, shared by every tab of the site (logging out in one tab logs out the others). Deriv issues no
+// refresh tokens, so on expiry, a 401 or Log out the token is dropped (and removed from storage) and the user
+// logs in again.
 const OPTIONS_API_BASE = 'https://api.derivws.com/trading/v1/options';
 const TRADING_WS_HOST = 'api.derivws.com';
 const GENERIC_APP_ID = '1089';
@@ -39,19 +40,30 @@ type TSaved = { token: string; expires_at: number | null };
 
 const saveSession = (saved: TSaved | null) => {
     try {
-        if (saved) sessionStorage.setItem(SESSION_KEY, JSON.stringify(saved));
-        else sessionStorage.removeItem(SESSION_KEY);
+        if (saved) localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
+        else localStorage.removeItem(SESSION_KEY);
+        // Earlier versions kept it per tab; don't leave a copy behind.
+        sessionStorage.removeItem(SESSION_KEY);
     } catch {
         // Storage unavailable (private mode, quota): the login still works until reload.
     }
 };
 
-const readSession = (): TSaved | null => {
+const parseSaved = (raw: string | null): TSaved | null => {
     try {
-        const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null') as TSaved | null;
+        const saved = JSON.parse(raw || 'null') as TSaved | null;
         if (!saved || typeof saved.token !== 'string' || !saved.token) return null;
         if (saved.expires_at !== null && !(saved.expires_at > Date.now())) return null;
         return saved;
+    } catch {
+        return null;
+    }
+};
+
+const readSession = (): TSaved | null => {
+    try {
+        // A login saved per tab by an earlier version is picked up once, then moved.
+        return parseSaved(localStorage.getItem(SESSION_KEY)) ?? parseSaved(sessionStorage.getItem(SESSION_KEY));
     } catch {
         return null;
     }
@@ -85,10 +97,21 @@ export const setOptionsAccessToken = (token: string | null, expires_in_seconds?:
     listeners.forEach(listener => listener());
 };
 
-// Picks up this tab's login after a reload (before any store reads hasOptionsAccessToken).
+// Picks up the saved login on load (before any store reads hasOptionsAccessToken).
 const restored = readSession();
 if (restored) applyToken(restored.token, restored.expires_at, '');
 else saveSession(null);
+
+// Another tab of the site logged in or out.
+if (typeof window !== 'undefined') {
+    window.addEventListener('storage', event => {
+        if (event.key !== SESSION_KEY && event.key !== null) return;
+        const saved = parseSaved(event.key === null ? null : event.newValue);
+        if ((saved?.token ?? null) === access_token) return;
+        applyToken(saved?.token ?? null, saved?.expires_at ?? null, saved ? '' : 'You logged out in another tab.');
+        listeners.forEach(listener => listener());
+    });
+}
 
 export const hasOptionsAccessToken = () => !!access_token;
 

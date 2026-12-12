@@ -179,6 +179,7 @@ export default class TicksService {
         const subscription = [...(ohlcSubscriptions ? Array.from(ohlcSubscriptions.values()) : [])];
 
         Promise.all(subscription.map(id => doUntilDone(() => api_base.api.forget(id))));
+        this.dropLiveStreams(`candles:${symbol}:`);
 
         this.subscriptions = new Map();
     }
@@ -258,8 +259,21 @@ export default class TicksService {
         return promise;
     }
 
+    // Streams this connection already has, so the next request for one asks for history only: the API refuses a
+    // second subscription to the same stream ("already subscribed") and that would cost an extra round trip.
+    liveStreams() {
+        if (this.live_streams_api !== api_base.api) {
+            this.live_streams_api = api_base.api;
+            this.live_streams = new Set();
+        }
+        return this.live_streams;
+    }
+
     requestTicks(options) {
         const { symbol, granularity, style, count } = options;
+        const stream_key = style === 'ticks' ? `ticks:${symbol}` : `candles:${symbol}:${Number(granularity)}`;
+        const live_streams = this.liveStreams();
+        const is_live = live_streams.has(stream_key);
         const request_object = {
             ticks_history: symbol === 'na' ? 'R_100' : symbol,
             subscribe: 1,
@@ -269,10 +283,12 @@ export default class TicksService {
             granularity: granularity ? Number(granularity) : undefined,
             style,
         };
+        if (is_live) delete request_object.subscribe;
         return new Promise((resolve, reject) => {
             if (!api_base.api) resolve([]);
             doUntilDone(() => api_base.api.send(request_object), [], api_base)
                 .then(r => {
+                    live_streams.add(stream_key);
                     if (style === 'ticks') {
                         const ticks = historyToTicks(r.history);
 
@@ -287,7 +303,12 @@ export default class TicksService {
                     }
                 })
                 .catch(error => {
-                    if (error?.code === 'AlreadySubscribed') {
+                    // The API rejects with the response, so the code sits under `error.error`. Deriv's options API
+                    // words it "already subscribed".
+                    const error_code = error?.error?.code ?? error?.code;
+                    const error_message = String(error?.error?.message ?? error?.message ?? '');
+                    if (error_code === 'AlreadySubscribed' || /already subscribed/i.test(error_message)) {
+                        live_streams.add(stream_key);
                         // Symbol already subscribed on this shared connection — fetch history without subscribe:1
                         const fallback_request = { ...request_object };
                         delete fallback_request.subscribe;
@@ -315,12 +336,18 @@ export default class TicksService {
         });
     }
 
+    dropLiveStreams(prefix) {
+        const live_streams = this.liveStreams();
+        [...live_streams].forEach(key => key.startsWith(prefix) && live_streams.delete(key));
+    }
+
     forget = () => {
         return new Promise((resolve, reject) => {
             if (api_base?.api) {
                 api_base.api
                     .forgetAll('ticks')
                     .then(() => {
+                        this.dropLiveStreams('ticks:');
                         resolve();
                     })
                     .catch(reject);
@@ -336,6 +363,7 @@ export default class TicksService {
                 api_base.api
                     .forgetAll('candles')
                     .then(() => {
+                        this.dropLiveStreams('candles:');
                         resolve();
                     })
                     .catch(reject);
