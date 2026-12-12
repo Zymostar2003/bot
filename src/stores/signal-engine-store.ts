@@ -13,10 +13,18 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
-import { checkGravitonPulseCross } from '@/utils/signal-engine/crossover';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
 import { calcPulse } from '@/utils/signal-engine/pulse';
+import {
+    efficiencyRatio,
+    evaluateLastCross,
+    regimeOf,
+    TRegime,
+    TSmartSignal,
+    TSmartTuning,
+    tuneLines,
+} from '@/utils/signal-engine/smart-lines';
 import { beepSignal } from '@/utils/signal-engine/sound';
 import {
     TCandle,
@@ -66,7 +74,8 @@ export default class SignalEngineStore {
     // Algorithmic memory that the ported functions mutate — kept as plain (non-observable)
     // fields, matching the reference's module-global _lastCrossSignal / _iframeSigState /
     // lastSignalPlay / audioCtx. Their effects surface via the observable fields below.
-    _last_cross_signal: TCrossSignal = null;
+    // Epoch of the last closed candle the Smart engine judged, so a cross fires once.
+    _smart_judged_epoch = 0;
     _hysteresis_state: THysteresisState = createHysteresisState();
     _last_signal_play = '';
     _audio_ctx: AudioContext | null = null;
@@ -93,6 +102,11 @@ export default class SignalEngineStore {
 
     cross_signal: TCrossSignal = null;
     chart_markers: TChartMarker[] = [];
+    // Smart PULSE × GRAVITON (utils/signal-engine/smart-lines.ts): tuned line settings for this market,
+    // the market regime, and the last cross it judged (fired or skipped).
+    smart_tuning: TSmartTuning | null = null;
+    smart_regime: TRegime | null = null;
+    last_smart_signal: TSmartSignal | null = null;
     pro_signal: TProSignalResult | null = null;
 
     constructor(root_store: RootStore) {
@@ -111,6 +125,12 @@ export default class SignalEngineStore {
             last_vfpi_value: observable,
             cross_signal: observable,
             chart_markers: observable,
+            smart_tuning: observable.ref,
+            smart_regime: observable,
+            last_smart_signal: observable.ref,
+            closed_candles_key: computed,
+            runSmartLines: action,
+            resetSmartLines: action,
             pro_signal: observable,
             available_symbols: observable,
             full_history: computed,
@@ -175,18 +195,11 @@ export default class SignalEngineStore {
             }
         );
 
-        // Faithful port of _checkGravitonPulseCross's call site (updatePulse, reference
-        // line 5961): re-check the cross whenever either line's data changes.
+        // Smart PULSE × GRAVITON: re-tune the lines and judge the cross once per closed candle
+        // (not on every tick of the forming candle, so signals can't appear and vanish).
         reaction(
-            () => ({ graviton: this.graviton_data, pulse: this.pulse_data }),
-            ({ graviton, pulse }) => {
-                const { signal, lastSignal } = checkGravitonPulseCross(graviton, pulse, this._last_cross_signal);
-                this._last_cross_signal = lastSignal;
-                if (signal) {
-                    const lastPulsePoint = pulse[pulse.length - 1];
-                    this.fireCrossSignal(signal, lastPulsePoint ? lastPulsePoint.value : 0);
-                }
-            }
+            () => this.closed_candles_key,
+            () => this.runSmartLines()
         );
 
         // Faithful port of proSignal()'s call site (renderRF, reference line 7206) — it's
@@ -228,13 +241,51 @@ export default class SignalEngineStore {
         return toFullHistoryTicks(this.tick_history, this.pip_size);
     }
 
+    // Drawn with the settings the Smart engine tuned for this market (the reference's until it has enough data).
     get graviton_data(): TGravitonPoint[] {
-        return calcGraviton(this.candle_history);
+        return calcGraviton(this.candle_history, { n_max: this.smart_tuning?.config.graviton_max });
     }
 
     get pulse_data(): TPulsePoint[] {
-        return calcPulse(this.candle_history);
+        return calcPulse(this.candle_history, { period: this.smart_tuning?.config.pulse_period });
     }
+
+    // Changes only when a candle closes (the last candle in candle_history is still forming).
+    get closed_candles_key(): string {
+        const closed = this.candle_history.length - 1;
+        if (closed < 1) return '';
+        return `${this.symbol}|${this.granularity}|${this.candle_history[closed - 1].epoch}`;
+    }
+
+    runSmartLines = () => {
+        const closed = this.candle_history.slice(0, -1);
+        if (closed.length < 60) {
+            this.smart_tuning = null;
+            this.smart_regime = null;
+            return;
+        }
+        const tuning = tuneLines(closed, this.smart_tuning?.config);
+        this.smart_tuning = tuning;
+        this.smart_regime = regimeOf(efficiencyRatio(closed));
+
+        const last = closed[closed.length - 1];
+        if (last.epoch === this._smart_judged_epoch) return;
+        this._smart_judged_epoch = last.epoch;
+        const graviton = calcGraviton(closed, { n_max: tuning.config.graviton_max });
+        const pulse = calcPulse(closed, { period: tuning.config.pulse_period });
+        const signal = evaluateLastCross(closed, graviton, pulse, tuning);
+        if (!signal) return;
+        this.last_smart_signal = signal;
+        if (signal.fired) this.fireCrossSignal(signal.dir, +last.close, signal.confidence, last.epoch);
+    };
+
+    resetSmartLines = () => {
+        this.smart_tuning = null;
+        this.smart_regime = null;
+        this.last_smart_signal = null;
+        this._smart_judged_epoch = 0;
+        this.chart_markers = [];
+    };
 
     get vfpi_results(): TVfpiResult[] {
         return calcVFPI(this.candle_history, this.indicator_settings.vfpi_sig_conf);
@@ -296,14 +347,14 @@ export default class SignalEngineStore {
     // The reference also guards a call to `_tpBeep`, but that function is never actually
     // defined anywhere in the reference app — the `typeof _tpBeep==='function'` check
     // always fails, so it's a no-op in practice and is not ported.
-    fireCrossSignal = (signal: 'BUY' | 'SELL', price: number) => {
+    fireCrossSignal = (signal: 'BUY' | 'SELL', price: number, confidence?: number, time?: number) => {
         this.cross_signal = signal;
         const marker: TChartMarker = {
-            time: this.pulse_data[this.pulse_data.length - 1]?.time ?? 0,
+            time: time ?? this.pulse_data[this.pulse_data.length - 1]?.time ?? 0,
             position: signal === 'BUY' ? 'belowBar' : 'aboveBar',
             color: signal === 'BUY' ? '#00e676' : '#ff5252',
             shape: signal === 'BUY' ? 'arrowUp' : 'arrowDown',
-            text: signal,
+            text: confidence === undefined ? signal : `${signal} ${Math.round(confidence * 100)}%`,
         };
         const next = [...this.chart_markers, marker];
         this.chart_markers = next.length > MAX_CHART_MARKERS ? next.slice(-MAX_CHART_MARKERS) : next;
@@ -448,6 +499,7 @@ export default class SignalEngineStore {
         this.market = getMarketOfSymbol(this.available_symbols, symbol) ?? this.market;
         this.tick_history = [];
         this.candle_history = [];
+        this.resetSmartLines();
         this.startMonitoring();
     };
 
@@ -455,6 +507,7 @@ export default class SignalEngineStore {
         if (granularity === this.granularity) return;
         this.granularity = granularity;
         this.candle_history = [];
+        this.resetSmartLines();
         if (this.stream && this.symbol) {
             const symbol = this.symbol;
             this.stream.subscribeCandles(

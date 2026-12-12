@@ -15,8 +15,9 @@ import {
 import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
+import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
-import { Localize } from '@deriv-com/translations';
+import { Localize, localize } from '@deriv-com/translations';
 import './signal-engine-chart.scss';
 
 // Candle spacing in px (the candle body is ~80% of it). Phones get 8px (~40 candles on screen)
@@ -183,6 +184,74 @@ const VerticalIcon = ({ expand = false }: { expand?: boolean }) => (
     </svg>
 );
 
+const SKIP_REASON: Record<string, string> = {
+    'Choppy market': localize('choppy'),
+    'Not enough history': localize('learning'),
+    'Low confidence': localize('low confidence'),
+};
+
+const REGIME_LABEL: Record<TRegime, string> = {
+    trending: localize('Trending'),
+    mixed: localize('Mixed'),
+    choppy: localize('Choppy'),
+};
+
+// What the Smart PULSE × GRAVITON engine is doing: the settings it tuned for this market, how often its
+// crosses were right here, the market regime, and the last cross it judged (fired or skipped, and why).
+const SmartStatus = ({
+    tuning,
+    regime,
+    last,
+}: {
+    tuning: TSmartTuning | null;
+    regime: TRegime | null;
+    last: TSmartSignal | null;
+}) => {
+    if (!tuning) {
+        return (
+            <div className='signal-engine-chart__smart' role='status'>
+                <Localize i18n_default_text='Smart lines: learning this market…' />
+            </div>
+        );
+    }
+    const { config, crosses, hits } = tuning;
+    const hit_rate = crosses ? Math.round((hits / crosses) * 100) : 0;
+    return (
+        <div className='signal-engine-chart__smart' role='status'>
+            <span className='signal-engine-chart__smart-row'>
+                <strong>
+                    <Localize i18n_default_text='Smart' />
+                </strong>
+                {` P${config.pulse_period} · G${config.graviton_max}`}
+                {crosses > 0 && ` · ${localize('{{rate}}% right ({{n}})', { rate: hit_rate, n: crosses })}`}
+                {regime && (
+                    <span className={`signal-engine-chart__regime signal-engine-chart__regime--${regime}`}>
+                        {REGIME_LABEL[regime]}
+                    </span>
+                )}
+            </span>
+            {last && (
+                <span
+                    className={`signal-engine-chart__smart-row signal-engine-chart__smart-last${
+                        last.fired ? ` signal-engine-chart__smart-last--${last.dir.toLowerCase()}` : ''
+                    }`}
+                >
+                    {last.fired
+                        ? localize('Last: {{dir}} {{conf}}%', {
+                              dir: last.dir,
+                              conf: Math.round(last.confidence * 100),
+                          })
+                        : localize('Skipped {{dir}} {{conf}}% · {{reason}}', {
+                              dir: last.dir,
+                              conf: Math.round(last.confidence * 100),
+                              reason: SKIP_REASON[last.reason] ?? last.reason,
+                          })}
+                </span>
+            )}
+        </div>
+    );
+};
+
 const SignalEngineChart = observer(() => {
     const { signal_engine, ui } = useStore();
     const {
@@ -194,6 +263,9 @@ const SignalEngineChart = observer(() => {
         pulse_data,
         chart_markers,
         indicator_visibility,
+        smart_tuning,
+        smart_regime,
+        last_smart_signal,
     } = signal_engine;
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
@@ -417,6 +489,9 @@ const SignalEngineChart = observer(() => {
                     0-9
                 </button>
             </div>
+            {!show_digits && candle_history.length > 0 && (
+                <SmartStatus tuning={smart_tuning} regime={smart_regime} last={last_smart_signal} />
+            )}
             {show_digits && (
                 <div ref={digits_ref} className='signal-engine-chart__digits-wrap'>
                     <DigitCircles />

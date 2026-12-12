@@ -4,7 +4,8 @@ import { TCandle, TPulsePoint } from './types';
 // PULSE LINE — Hilbert Momentum Trendline (HMT). Zero-lag EMA (ZLEMA), a Hilbert-style
 // momentum slope, and a bounded velocity projection clamped to +-0.5 ATR. See the
 // reference's lines 5854-5885 for the full algorithm description.
-export function calcPulse(candles: TCandle[]): TPulsePoint[] {
+// `period` is the ZLEMA length (25 in the reference); the Smart engine (smart-lines.ts) tunes it per market.
+export function calcPulse(candles: TCandle[], { period = 25 }: { period?: number } = {}): TPulsePoint[] {
     if (!candles || candles.length < 40) return [];
     const len = candles.length;
     const P = new Float64Array(len);
@@ -26,7 +27,7 @@ export function calcPulse(candles: TCandle[]): TPulsePoint[] {
     }
 
     // ── LAYER 1: Zero-lag EMA (Ehlers/Mulloy ZLEMA) ──
-    const PERIOD = 25;
+    const PERIOD = period;
     const lag = Math.floor((PERIOD - 1) / 2);
     const k = 2 / (PERIOD + 1);
     const zlRaw = new Float64Array(len);
