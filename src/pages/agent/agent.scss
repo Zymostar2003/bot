@@ -733,9 +733,38 @@
         background: var(--general-section-1);
         font-size: var(--text-size-xxs);
 
+        // An aligned signal still being confirmed: dashed purple outline.
         &--signal {
+            border-style: dashed;
             border-color: #7c3aed;
+        }
+
+        &--confirmed {
+            border-style: solid;
             background: color-mix(in srgb, #7c3aed 10%, var(--general-section-1));
+        }
+    }
+
+    // One chip per window (Av first): green when the pick has an edge there.
+    &__align {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 0.3rem;
+    }
+
+    &__win {
+        padding: 0.1rem 0.5rem;
+        border-radius: 0.6rem;
+        background: var(--general-section-2);
+        color: var(--text-less-prominent);
+        font-size: 0.9rem;
+        font-style: normal;
+        font-weight: bold;
+        font-variant-numeric: tabular-nums;
+
+        &--ok {
+            background: color-mix(in srgb, #16a34a 18%, transparent);
+            color: #16a34a;
         }
     }
 
@@ -764,7 +793,7 @@
         }
     }
 
-    &__row--signal &__chance small {
+    &__row--confirmed &__chance small {
         color: #7c3aed;
         font-weight: bold;
     }

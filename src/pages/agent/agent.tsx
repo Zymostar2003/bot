@@ -7,12 +7,16 @@ import { api_base } from '@/external/bot-skeleton';
 import useActiveSymbols from '@/hooks/useActiveSymbols';
 import { useStore } from '@/hooks/useStore';
 import {
-    analyseAverages,
+    analyseWindows,
     averagePcts,
+    CONFIRM_TICKS,
+    isConfirmed,
     MIN_EDGE,
+    nextStreaks,
     signalText,
     TAverageSignal,
     TDigitGroup,
+    TStreaks,
 } from '@/utils/agent/average-analysis';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
 import { configureDigitBot, TDigitContract } from '@/utils/agent/even-odd-bot';
@@ -133,6 +137,7 @@ const GROUP_TITLE: Record<TDigitGroup, string> = {
 
 type TAverageAnalysisProps = {
     signals: TAverageSignal[];
+    streaks: TStreaks;
     is_ready: boolean;
     tick_count: number;
     can_trade: boolean;
@@ -143,9 +148,11 @@ type TAverageAnalysisProps = {
 };
 
 // Small popup shown with Av on: one row per digit contract with its best pick from the averages,
-// the chance it gives, and a button that opens the bot already set to that pick.
+// the chance it gives, which windows agree with it, and how long it has held. "Open bot" opens
+// the bot set to that pick once the signal is confirmed.
 const AverageAnalysis = ({
     signals,
+    streaks,
     is_ready,
     tick_count,
     can_trade,
@@ -176,42 +183,73 @@ const AverageAnalysis = ({
             </p>
         ) : (
             <ul className='agent-av__list'>
-                {signals.map(s => (
-                    <li
-                        key={s.group}
-                        className={classNames('agent-av__row', { 'agent-av__row--signal': s.is_signal })}
-                        data-testid={`dt_agent_av_${s.group}`}
-                    >
-                        <span className='agent-av__name'>
-                            <span className='agent-av__group'>{GROUP_TITLE[s.group]}</span>
-                            <b className='agent-av__pick'>{signalText(s)}</b>
-                        </span>
-                        <span className='agent-av__chance'>
-                            {s.chance.toFixed(1)}%{' '}
-                            <small>
-                                {s.edge >= 0 ? '+' : ''}
-                                {s.edge.toFixed(1)}
-                            </small>
-                        </span>
-                        <button
-                            type='button'
-                            className='agent-av__open'
-                            disabled={!s.is_signal || !can_trade || is_loading}
-                            title={
-                                s.is_signal
-                                    ? localize('Open the bot set to {{pick}}', { pick: signalText(s) })
-                                    : localize('Needs +{{edge}} over the fair chance', { edge: MIN_EDGE[s.group] })
-                            }
-                            onClick={() => onOpen(s)}
+                {signals.map(s => {
+                    const confirmed = isConfirmed(s, streaks);
+                    const held = s.is_signal ? Math.min(streaks[s.group]?.count ?? 0, CONFIRM_TICKS) : 0;
+                    return (
+                        <li
+                            key={s.group}
+                            className={classNames('agent-av__row', {
+                                'agent-av__row--signal': s.is_signal,
+                                'agent-av__row--confirmed': confirmed,
+                            })}
+                            data-testid={`dt_agent_av_${s.group}`}
                         >
-                            {s.is_signal ? (
-                                <Localize i18n_default_text='Open bot' />
-                            ) : (
-                                <Localize i18n_default_text='Weak' />
-                            )}
-                        </button>
-                    </li>
-                ))}
+                            <span className='agent-av__name'>
+                                <span className='agent-av__group'>{GROUP_TITLE[s.group]}</span>
+                                <b className='agent-av__pick'>{signalText(s)}</b>
+                            </span>
+                            <span className='agent-av__chance'>
+                                {s.chance.toFixed(1)}%{' '}
+                                <small>
+                                    {s.edge >= 0 ? '+' : ''}
+                                    {s.edge.toFixed(1)}
+                                </small>
+                            </span>
+                            <button
+                                type='button'
+                                className='agent-av__open'
+                                disabled={!confirmed || !can_trade || is_loading}
+                                title={
+                                    confirmed
+                                        ? localize('Open the bot set to {{pick}}', { pick: signalText(s) })
+                                        : s.is_signal
+                                          ? localize('Confirming: the signal must hold for {{ticks}} ticks', {
+                                                ticks: CONFIRM_TICKS,
+                                            })
+                                          : localize('Needs +{{edge}} on the average and an edge in every window', {
+                                                edge: MIN_EDGE[s.group],
+                                            })
+                                }
+                                onClick={() => onOpen(s)}
+                            >
+                                {confirmed && <Localize i18n_default_text='Open bot' />}
+                                {!confirmed && s.is_signal && `${held}/${CONFIRM_TICKS}`}
+                                {!s.is_signal && <Localize i18n_default_text='Weak' />}
+                            </button>
+                            {/* Which windows agree with the pick: Av, then each window. */}
+                            <span className='agent-av__align' aria-label={localize('Windows that agree')}>
+                                <i
+                                    className={classNames('agent-av__win', {
+                                        'agent-av__win--ok': s.edge >= MIN_EDGE[s.group],
+                                    })}
+                                >
+                                    Av
+                                </i>
+                                {ROLLING_WINDOWS.map((w, k) => (
+                                    <i
+                                        key={w}
+                                        className={classNames('agent-av__win', {
+                                            'agent-av__win--ok': (s.window_edges[k] ?? 0) > 0,
+                                        })}
+                                    >
+                                        {w}
+                                    </i>
+                                ))}
+                            </span>
+                        </li>
+                    );
+                })}
             </ul>
         )}
         {!can_trade && (
@@ -458,8 +496,17 @@ const Agent = observer(() => {
     };
 
     // Av analysis: Even/Odd, Over/Under and Matches/Differs read from the averaged shares.
-    const avg_signals = React.useMemo(() => analyseAverages(avg_pcts), [avg_pcts]);
+    const avg_signals = React.useMemo(() => analyseWindows(ROLLING_WINDOWS.map(w => window_pcts[w])), [window_pcts]);
     const avg_ready = digits.length >= ROLLING_WINDOWS[0];
+    // Confirmation: on every new tick while Av is open, count how many ticks in a row each pick has
+    // stayed a signal. Starts again when Av is opened or the asset changes.
+    const [avg_streaks, setAvgStreaks] = React.useState<TStreaks>({});
+    React.useEffect(() => {
+        setAvgStreaks({});
+    }, [show_avg, symbol]);
+    React.useEffect(() => {
+        if (show_avg && avg_ready && tick_seq) setAvgStreaks(prev => nextStreaks(prev, avg_signals));
+    }, [tick_seq]); // eslint-disable-line react-hooks/exhaustive-deps
     const backtest_rate = backtest.samples ? Math.round((backtest.wins / backtest.samples) * 100) : null;
 
     const rail_buttons: TRailButton[] = [
@@ -774,6 +821,7 @@ const Agent = observer(() => {
             {show_avg && (
                 <AverageAnalysis
                     signals={avg_signals}
+                    streaks={avg_streaks}
                     is_ready={avg_ready}
                     tick_count={digits.length}
                     can_trade={can_signal}
