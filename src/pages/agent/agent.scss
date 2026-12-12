@@ -1224,3 +1224,87 @@
         animation: none;
     }
 }
+
+// Copilot Watch mode
+.agent-copilot .agent-av__sub {
+    overflow: hidden;
+    min-width: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    // On phones the Watch switch says enough.
+    @media (width <= 480px) {
+        display: none;
+    }
+}
+
+.agent-copilot__watch {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.8rem;
+    border: 1px solid var(--border-normal);
+    border-radius: 1.6rem;
+    background: none;
+    color: var(--text-less-prominent);
+    font-size: 1.1rem;
+    cursor: pointer;
+
+    i {
+        width: 0.7rem;
+        height: 0.7rem;
+        border-radius: 50%;
+        background: var(--text-less-prominent);
+    }
+
+    &--on {
+        border-color: #16a34a;
+        color: #16a34a;
+
+        i {
+            background: #16a34a;
+            animation: agent-av-blink 1.2s ease-in-out infinite;
+        }
+    }
+}
+
+.agent-copilot__msg--alert {
+    align-self: stretch;
+    max-width: none;
+    border-left: 0.3rem solid #7c3aed;
+    background: color-mix(in srgb, #7c3aed 8%, var(--general-section-1));
+    color: var(--text-general);
+
+    &.agent-copilot__msg--high {
+        border-left-color: #16a34a;
+        background: color-mix(in srgb, #16a34a 8%, var(--general-section-1));
+    }
+
+    &.agent-copilot__msg--warn {
+        border-left-color: #dc2626;
+        background: color-mix(in srgb, #dc2626 8%, var(--general-section-1));
+    }
+}
+
+.agent-copilot__alert-head {
+    display: block;
+    font-size: 1rem;
+    font-weight: bold;
+    color: var(--text-less-prominent);
+    text-transform: uppercase;
+}
+
+.agent-copilot__comment {
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
+    border-top: 1px dashed var(--border-normal);
+    color: var(--text-less-prominent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .agent-copilot__watch--on i {
+        animation: none;
+    }
+}

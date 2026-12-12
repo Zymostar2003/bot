@@ -1,14 +1,8 @@
 import React from 'react';
 import classNames from 'classnames';
-import {
-    answerLocally,
-    buildContext,
-    intentOf,
-    QUICK_ACTIONS,
-    TCopilotSnapshot,
-    TIntent,
-} from '@/utils/copilot/analyst';
-import { askRemote } from '@/utils/copilot/client';
+import { QUICK_ACTIONS, TCopilotSnapshot } from '@/utils/copilot/analyst';
+import { copilotChat, TChatMessage, useCopilotChat } from '@/utils/copilot/chat-store';
+import { plainText, recognitionClass, speak, speechOk, TRecognition } from '@/utils/copilot/speech';
 import {
     LabelPairedCopyMdRegularIcon,
     LabelPairedMicrophoneMdRegularIcon,
@@ -18,40 +12,11 @@ import {
 } from '@deriv/quill-icons/LabelPaired';
 import { Localize, localize } from '@deriv-com/translations';
 
-// The Agent's AI Copilot: a chat that answers questions about the data the Agent records. With the
-// Gemini model set up on the server it writes the answers; without it (or when it's down) the
-// Copilot's own analyst answers from the database, so it always works.
-
-type TMessage = { id: number; role: 'user' | 'ai'; text: string; source?: 'gemini' | 'local'; is_streaming?: boolean };
-
-// Once the server says the model isn't set up, stop asking it for the rest of the visit.
-let remote_off = false;
-
-const speechOk = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
-type TRecognition = {
-    lang: string;
-    interimResults: boolean;
-    onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-    onend: (() => void) | null;
-    onerror: (() => void) | null;
-    start: () => void;
-    stop: () => void;
-};
-const recognitionClass = (): (new () => TRecognition) | null => {
-    if (typeof window === 'undefined') return null;
-    const w = window as unknown as Record<string, unknown>;
-    return (w.SpeechRecognition || w.webkitSpeechRecognition || null) as (new () => TRecognition) | null;
-};
-
-const plain = (text: string) => text.replace(/\*\*/g, '').replace(/^[*-]\s+/gm, '');
-
-const speak = (text: string) => {
-    if (!speechOk()) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(plain(text));
-    u.rate = 1.05;
-    window.speechSynthesis.speak(u);
-};
+// The Agent's AI Copilot: a chat that answers questions about the data the Agent records, and in
+// Watch mode posts alerts as things happen (utils/copilot/watch.ts). With the Gemini model set up
+// on the server it writes the answers; without it the Copilot's own analyst answers from the
+// database, so it always works. The chat itself lives in utils/copilot/chat-store.ts, so it keeps
+// going while this panel is closed.
 
 // Renders **bold** inside a line without HTML.
 const Inline = ({ text }: { text: string }) => (
@@ -109,73 +74,29 @@ type TCopilotPanelProps = {
 };
 
 const CopilotPanel = ({ getSnapshot, onClose }: TCopilotPanelProps) => {
-    const [messages, setMessages] = React.useState<TMessage[]>([]);
+    const { messages, is_busy, voice_on, watch_on } = useCopilotChat();
     const [input, setInput] = React.useState('');
-    const [is_busy, setBusy] = React.useState(false);
-    const [voice_on, setVoiceOn] = React.useState(false);
     const [is_listening, setListening] = React.useState(false);
     const [copied, setCopied] = React.useState<number | null>(null);
-    const next_id = React.useRef(1);
-    const previous_id = React.useRef<string | null>(null);
-    const abort_ref = React.useRef<AbortController | null>(null);
     const recognition_ref = React.useRef<TRecognition | null>(null);
     const list_ref = React.useRef<HTMLDivElement>(null);
-    const voice_ref = React.useRef(voice_on);
-    voice_ref.current = voice_on;
 
-    React.useEffect(
-        () => () => {
-            abort_ref.current?.abort();
+    React.useEffect(() => {
+        copilotChat.setOpen(true);
+        return () => {
+            copilotChat.setOpen(false);
             recognition_ref.current?.stop();
-            if (speechOk()) window.speechSynthesis.cancel();
-        },
-        []
-    );
+        };
+    }, []);
     React.useEffect(() => {
         const el = list_ref.current;
         if (el) el.scrollTop = el.scrollHeight;
     }, [messages]);
 
-    const update = (id: number, patch: Partial<TMessage>) =>
-        setMessages(list => list.map(m => (m.id === id ? { ...m, ...patch } : m)));
-
-    const ask = async (question: string, intent?: TIntent) => {
-        const q = question.trim();
-        if (!q || is_busy) return;
+    const ask = (question: string, intent?: (typeof QUICK_ACTIONS)[number]['intent']) => {
+        if (!question.trim() || is_busy) return;
         setInput('');
-        const user_id = next_id.current++;
-        const ai_id = next_id.current++;
-        setMessages(list => [
-            ...list,
-            { id: user_id, role: 'user', text: q },
-            { id: ai_id, role: 'ai', text: '', is_streaming: true },
-        ]);
-        setBusy(true);
-        const snapshot = getSnapshot();
-        const finish = (text: string, source: 'gemini' | 'local') => {
-            update(ai_id, { text, source, is_streaming: false });
-            setBusy(false);
-            if (voice_ref.current) speak(text);
-        };
-
-        if (!remote_off) {
-            const controller = new AbortController();
-            abort_ref.current = controller;
-            const result = await askRemote({
-                question: q,
-                context: buildContext(snapshot),
-                previous_id: previous_id.current,
-                onText: text => update(ai_id, { text }),
-                signal: controller.signal,
-            });
-            if (result.ok) {
-                previous_id.current = result.interaction_id;
-                return finish(result.text, 'gemini');
-            }
-            if (result.reason === 'aborted') return;
-            if (result.reason === 'not_configured') remote_off = true;
-        }
-        finish(answerLocally(intent ?? intentOf(q) ?? 'summary', snapshot), 'local');
+        copilotChat.ask(question, getSnapshot(), intent);
     };
 
     const listen = () => {
@@ -196,9 +117,9 @@ const CopilotPanel = ({ getSnapshot, onClose }: TCopilotPanelProps) => {
         r.start();
     };
 
-    const copy = async (m: TMessage) => {
+    const copy = async (m: TChatMessage) => {
         try {
-            await navigator.clipboard.writeText(plain(m.text));
+            await navigator.clipboard.writeText(plainText(m.text + (m.comment ? `\n${m.comment}` : '')));
             setCopied(m.id);
             setTimeout(() => setCopied(c => (c === m.id ? null : c)), 1500);
         } catch {
@@ -221,16 +142,28 @@ const CopilotPanel = ({ getSnapshot, onClose }: TCopilotPanelProps) => {
                 <span className='agent-av__sub'>
                     <Localize i18n_default_text='Ask about this asset’s data' />
                 </span>
+                <button
+                    type='button'
+                    className={classNames('agent-copilot__watch', { 'agent-copilot__watch--on': watch_on })}
+                    aria-pressed={watch_on}
+                    title={
+                        watch_on
+                            ? localize('Watching every tick: alerts appear here. Tap to stop.')
+                            : localize('Tap to watch every tick and get alerts')
+                    }
+                    onClick={() => copilotChat.setWatch(!watch_on)}
+                    data-testid='dt_copilot_watch'
+                >
+                    <i aria-hidden='true' />
+                    {watch_on ? <Localize i18n_default_text='Watching' /> : <Localize i18n_default_text='Watch' />}
+                </button>
                 {speechOk() && (
                     <button
                         type='button'
                         className={classNames('agent-copilot__icon', { 'agent-copilot__icon--on': voice_on })}
                         aria-label={voice_on ? localize('Stop reading answers aloud') : localize('Read answers aloud')}
                         aria-pressed={voice_on}
-                        onClick={() => {
-                            if (voice_on) window.speechSynthesis.cancel();
-                            setVoiceOn(v => !v);
-                        }}
+                        onClick={() => copilotChat.setVoice(!voice_on)}
                     >
                         {voice_on ? <LabelPairedVolumeHighMdRegularIcon /> : <LabelPairedVolumeXmarkMdRegularIcon />}
                     </button>
@@ -243,15 +176,28 @@ const CopilotPanel = ({ getSnapshot, onClose }: TCopilotPanelProps) => {
             <div className='agent-copilot__list' ref={list_ref} aria-live='polite'>
                 {!messages.length && (
                     <p className='agent-av__note'>
-                        <Localize i18n_default_text='I read every tick the Agent records: window shares and shifts, which side leads, and how its forecasts turned out. Pick a question or type your own.' />
+                        <Localize i18n_default_text='I read every tick the Agent records: window shares and shifts, which side leads, and how its forecasts turned out. Pick a question or type your own.' />{' '}
+                        {watch_on ? (
+                            <Localize i18n_default_text='Watch is on: I’ll post an alert here when something changes.' />
+                        ) : (
+                            <Localize i18n_default_text='Turn on Watch to get alerts as things change.' />
+                        )}
                     </p>
                 )}
                 {messages.map(m => (
                     <div
                         key={m.id}
-                        className={`agent-copilot__msg agent-copilot__msg--${m.role}`}
+                        className={classNames(`agent-copilot__msg agent-copilot__msg--${m.role}`, {
+                            [`agent-copilot__msg--${m.tone}`]: m.tone,
+                        })}
                         data-testid={`dt_copilot_msg_${m.role}`}
                     >
+                        {m.role === 'alert' && (
+                            <span className='agent-copilot__alert-head'>
+                                <Localize i18n_default_text='Watch' />
+                                {m.epoch ? ` · ${new Date(m.epoch * 1000).toISOString().slice(11, 19)}` : ''}
+                            </span>
+                        )}
                         {m.role === 'user' ? (
                             m.text
                         ) : m.text ? (
@@ -262,6 +208,19 @@ const CopilotPanel = ({ getSnapshot, onClose }: TCopilotPanelProps) => {
                                 <i />
                                 <i />
                             </span>
+                        )}
+                        {m.role === 'alert' && (m.comment || m.is_commenting) && (
+                            <div className='agent-copilot__comment' data-testid='dt_copilot_alert_comment'>
+                                {m.comment ? (
+                                    <Formatted text={m.comment} />
+                                ) : (
+                                    <span className='agent-copilot__typing' aria-label={localize('Thinking')}>
+                                        <i />
+                                        <i />
+                                        <i />
+                                    </span>
+                                )}
+                            </div>
                         )}
                         {m.role === 'ai' && !m.is_streaming && (
                             <span className='agent-copilot__tools'>

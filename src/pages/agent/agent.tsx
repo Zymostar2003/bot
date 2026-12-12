@@ -13,6 +13,8 @@ import { DB_WINDOWS } from '@/utils/agent-db/record';
 import { TickRecorder } from '@/utils/agent-db/recorder';
 import { getAgentStore } from '@/utils/agent-db/store';
 import type { TCopilotSnapshot } from '@/utils/copilot/analyst';
+import { copilotChat, useCopilotChat } from '@/utils/copilot/chat-store';
+import { CopilotWatcher } from '@/utils/copilot/watch';
 import { DerivStream } from '@/utils/deriv-websocket';
 import {
     DERIVED_MARKET,
@@ -461,12 +463,17 @@ const Agent = observer(() => {
     // The tick database: one row per tick with every window's shares and shifts, the balance and
     // the AI node's future probabilities (resolved won / lost on the next tick). See utils/agent-db.
     const recorder_ref = React.useRef<TickRecorder | null>(null);
+    // What the Copilot reads; filled in below on every render.
+    const snapshot_ref = React.useRef<() => TCopilotSnapshot>();
     const stored_ref = React.useRef(0);
+    // The Copilot's Watch mode: checks each new row and posts alerts to the chat (utils/copilot/watch.ts).
+    const watcher_ref = React.useRef(new CopilotWatcher());
     const [report, setReport] = React.useState<TBrainReport | null>(null);
     React.useEffect(() => {
         session_ref.current = new BrainSession(symbol);
         recorder_ref.current = new TickRecorder(symbol, getAgentStore());
         stored_ref.current = 0;
+        watcher_ref.current.reset();
         setReport(null);
     }, [symbol]);
     const brain_ready = digits.length >= ROLLING_WINDOWS[0];
@@ -478,13 +485,17 @@ const Agent = observer(() => {
         const recorder = recorder_ref.current;
         const last = hist_ref.current[hist_ref.current.length - 1];
         if (recorder?.symbol === symbol && last) {
-            recorder.record({
+            const row = recorder.record({
                 epoch: tick_seq,
                 quote: last.price,
                 digit: digits[digits.length - 1],
                 window_pcts: DB_WINDOWS.map(w => window_pcts[w]),
                 report: next,
             });
+            if (row && copilotChat.get().watch_on && snapshot_ref.current) {
+                const alerts = watcher_ref.current.check(recorder.recent);
+                if (alerts.length) copilotChat.pushAlerts(alerts, { ...snapshot_ref.current(), report: next });
+            }
             if (tick_seq % 50 === 0 || !stored_ref.current) recorder.count().then(n => (stored_ref.current = n));
         }
     }, [tick_seq]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -502,7 +513,6 @@ const Agent = observer(() => {
     const togglePanel = (id: 'brain' | 'copilot' | 'data') => setPanel(p => (p === id ? null : id));
     const symbol_name = symbol_info?.display_name ?? symbol;
     // What the Copilot reads when asked: read fresh at the moment of the question.
-    const snapshot_ref = React.useRef<() => TCopilotSnapshot>();
     snapshot_ref.current = () => ({
         symbol,
         symbol_name,
@@ -511,6 +521,7 @@ const Agent = observer(() => {
         stored_rows: Math.max(stored_ref.current, recorder_ref.current?.recent.length ?? 0),
     });
     const getSnapshot = React.useCallback(() => snapshot_ref.current!(), []);
+    const { unread: copilot_unread, watch_on } = useCopilotChat();
 
     // Opening a call loads the Universal Risk Manager in Bot Builder, set to the pick on this asset;
     // the user only changes the stake, or just presses Run.
@@ -559,8 +570,15 @@ const Agent = observer(() => {
         },
         {
             id: 'copilot',
-            label: localize('AI Copilot: ask about the data'),
+            label: copilot_unread
+                ? localize('AI Copilot: {{count}} new alerts', { count: copilot_unread })
+                : watch_on
+                  ? localize('AI Copilot: watching the data')
+                  : localize('AI Copilot: ask about the data'),
             icon: <LabelPairedMessagesQuestionMdRegularIcon />,
+            badge: copilot_unread && panel !== 'copilot' ? String(Math.min(copilot_unread, 99)) : undefined,
+            tone: copilot_unread && panel !== 'copilot' ? 'ai' : undefined,
+            is_pulsing: !!copilot_unread && panel !== 'copilot',
             onClick: () => togglePanel('copilot'),
             is_active: panel === 'copilot',
         },
