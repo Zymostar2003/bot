@@ -82,9 +82,14 @@ class PWAManager {
                 }
             });
 
-            // Handle controller change (new service worker activated)
+            // Handle controller change (new service worker activated). Reload only when a worker replaced
+            // an earlier one (an update), not when the first one takes control of this page, and never on
+            // a login return page: its one-time code and login record would be spent, so the reloaded
+            // page would say the login link is invalid.
+            const had_controller = !!navigator.serviceWorker.controller;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
-                window.location.reload();
+                const is_login_return = ['/callback', '/oauth/callback'].includes(window.location.pathname);
+                if (had_controller && !is_login_return) window.location.reload();
             });
 
             return registration;

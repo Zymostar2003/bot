@@ -2,7 +2,7 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { completeOAuthLogin, OAuthError } from '@/utils/deriv-oauth/deriv-oauth';
 import { Localize, localize } from '@deriv-com/translations';
-import { setOptionsAccessToken } from '../manual-trader/options-auth';
+import { hasOptionsAccessToken, setOptionsAccessToken } from '../manual-trader/options-auth';
 import './oauth-callback.scss';
 
 // One exchange per callback URL, so a re-run effect (React StrictMode) can't spend the code twice.
@@ -30,6 +30,12 @@ const OAuthCallback = () => {
             })
             .catch((e: unknown) => {
                 if (!is_active) return;
+                // Back here after the login already worked in this tab (a reload or the Back button):
+                // the spent link can't log in again, but there's nothing to fix, so go to the app.
+                if (hasOptionsAccessToken()) {
+                    navigate('/', { replace: true });
+                    return;
+                }
                 setError(e instanceof OAuthError ? e.message : localize('Login failed. Please try again.'));
             });
         return () => {
