@@ -16,8 +16,12 @@ const createLegacySocket = () => {
     return new WebSocket(socket_url);
 };
 
-export const generateDerivApiInstance = () => {
-    const deriv_socket = isLegacyServerConfigured() ? createLegacySocket() : createPublicSocket();
+// `socket_url`: an account's authenticated options socket (one-time OTP address) instead of the public one. It
+// speaks the same new API as the public endpoint, so it goes through the same translation shim.
+export const generateDerivApiInstance = socket_url => {
+    let deriv_socket;
+    if (socket_url) deriv_socket = createPublicSocket(socket_url);
+    else deriv_socket = isLegacyServerConfigured() ? createLegacySocket() : createPublicSocket();
     const deriv_api = new DerivAPIBasic({
         connection: deriv_socket,
         middleware: new APIMiddleware({}),

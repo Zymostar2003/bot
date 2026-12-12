@@ -6,12 +6,14 @@ import { FORM_ERROR_MESSAGES } from '@/components/shared/constants/form-error-me
 import { initFormErrorMessages } from '@/components/shared/utils/validation/declarative-validation-rules';
 import { api_base } from '@/external/bot-skeleton';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { getOptionsSession } from '@/external/bot-skeleton/services/api/options-session';
 import { useOauth2 } from '@/hooks/auth/useOauth2';
 import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
 import useTMB from '@/hooks/useTMB';
 import { TLandingCompany, TSocketResponseData } from '@/types/api-types';
 import { useTranslations } from '@deriv-com/translations';
+import { startOptionsBridge } from './options-bridge';
 
 type TClientInformation = {
     loginid?: string;
@@ -47,8 +49,14 @@ const CoreStoreProvider: React.FC<{ children: React.ReactNode }> = observer(({ c
 
     const isLoggedOutCookie = Cookies.get('logged_state') === 'false' && !is_tmb_enabled;
 
+    // Bot Builder follows the new Deriv login in the header when the legacy login isn't used.
     useEffect(() => {
-        if (isLoggedOutCookie && client?.is_logged_in) {
+        if (client) startOptionsBridge(client);
+    }, [client]);
+
+    useEffect(() => {
+        // The legacy logged-out cookie says nothing about the new Deriv login.
+        if (isLoggedOutCookie && client?.is_logged_in && !getOptionsSession()) {
             oAuthLogout();
         }
     }, [isLoggedOutCookie, oAuthLogout, client?.is_logged_in]);
@@ -142,9 +150,10 @@ const CoreStoreProvider: React.FC<{ children: React.ReactNode }> = observer(({ c
             const { msg_type, error } = data;
 
             if (
-                error?.code === 'AuthorizationRequired' ||
-                error?.code === 'DisabledClient' ||
-                error?.code === 'InvalidToken'
+                !getOptionsSession() &&
+                (error?.code === 'AuthorizationRequired' ||
+                    error?.code === 'DisabledClient' ||
+                    error?.code === 'InvalidToken')
             ) {
                 await oAuthLogout();
             }

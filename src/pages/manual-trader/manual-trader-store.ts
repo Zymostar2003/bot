@@ -234,6 +234,12 @@ class ManualTraderStore {
         this.is_real_confirmed = true;
     };
 
+    // A balance pushed by a trading socket (the bot's or this page's), so the header stays current.
+    setAccountBalance = (account_id: string, balance: number) => {
+        const item = this.accounts.find(a => a.account_id === account_id);
+        if (item && Number.isFinite(balance)) item.balance = balance;
+    };
+
     loadAccounts = async () => {
         this.is_loading_accounts = true;
         try {
