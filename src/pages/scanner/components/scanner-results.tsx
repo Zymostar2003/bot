@@ -1,7 +1,6 @@
 import { observer } from 'mobx-react-lite';
 import { Localize } from '@deriv-com/translations';
 import { useScannerStore } from '../use-scanner-store';
-import ScannerAiAnalysis from './scanner-ai-analysis';
 import ScannerEntryWatch from './scanner-entry-watch';
 import ScannerLiveDigits from './scanner-live-digits';
 import ScannerMiniChart from './scanner-mini-chart';
@@ -12,7 +11,7 @@ import ScannerWatchCard from './scanner-watch-card';
 
 // Results area: _sc.results is already sorted score-descending by ScannerStore.scan()
 // (faithful port of the reference's `_sc.results.sort(...)`, reference lines 16913-16915) —
-// the top result renders as a larger card + its AI analysis, the rest as smaller rows
+// the top result renders as a larger card (its reasons folded under "Why?"), the rest as smaller rows
 // (reference's scout-hero-card + scout-mini-card split). No scan log / performance panel /
 // live validator in v1 (deferred).
 //
@@ -42,11 +41,7 @@ const ScannerResults = observer(() => {
                         <ScannerRegimeSummary regime_counts={regime_counts} />
                         <ScannerLiveDigits />
                         <ScannerMiniChart />
-                        <div className='scanner__watch-heading'>
-                            <Localize i18n_default_text="No qualifying signals this scan — here's the closest candidate." />
-                        </div>
                         <ScannerWatchCard result={watch_top} />
-                        <ScannerAiAnalysis result={watch_top} />
                         {!!watch_rest.length && (
                             <div className='scanner__results-list'>
                                 {watch_rest.slice(0, 4).map(result => (
@@ -59,13 +54,13 @@ const ScannerResults = observer(() => {
             }
             return (
                 <div className='scanner__empty'>
-                    <Localize i18n_default_text='No qualifying signals found on this scan.' />
+                    <Localize i18n_default_text='No signals this scan.' />
                 </div>
             );
         }
         return (
             <div className='scanner__empty'>
-                <Localize i18n_default_text='Pick a filter tab and press Scan All Assets to find a signal.' />
+                <Localize i18n_default_text='Pick a contract type and press Scan All Assets.' />
             </div>
         );
     }
@@ -84,7 +79,6 @@ const ScannerResults = observer(() => {
                 onFindEntry={startEntryWatch}
             />
             <ScannerEntryWatch />
-            <ScannerAiAnalysis result={top} />
             {!!rest.length && (
                 <div className='scanner__results-list'>
                     {rest.map(result => (

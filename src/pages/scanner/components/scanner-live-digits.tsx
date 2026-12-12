@@ -35,11 +35,9 @@ const ScannerLiveDigits = observer(() => {
                 <div className='scanner-live-digits__header'>
                     <span className='scanner-live-digits__title'>
                         <AppIcon name='radio' className='icon-text__icon' />
-                        <Localize i18n_default_text='Last 50 — {{asset}}' values={{ asset: top_result.assetLabel }} />
+                        <Localize i18n_default_text='Last 50 ticks' />
                     </span>
-                    <span className='scanner-live-digits__count'>
-                        <Localize i18n_default_text='{{count}} / 50 ticks' values={{ count: last_50.length }} />
-                    </span>
+                    {last_50.length < 50 && <span className='scanner-live-digits__count'>{last_50.length} / 50</span>}
                 </div>
                 {!!last_50.length && (
                     <DigitStrip
@@ -62,11 +60,9 @@ const ScannerLiveDigits = observer(() => {
             <div className='scanner-live-digits__header'>
                 <span className='scanner-live-digits__title'>
                     <AppIcon name='radio' className='icon-text__icon' />
-                    <Localize i18n_default_text='Live Digits — {{asset}}' values={{ asset: top_result.assetLabel }} />
+                    <Localize i18n_default_text='Live digits' />
                 </span>
-                <span className='scanner-live-digits__count'>
-                    <Localize i18n_default_text='{{count}} / 1000 ticks' values={{ count: tick_count }} />
-                </span>
+                {tick_count < 1000 && <span className='scanner-live-digits__count'>{tick_count} / 1000</span>}
             </div>
             <div className='scanner-live-digits__grid'>
                 {live_digit_pcts.map(({ digit, pct }) => {

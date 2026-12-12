@@ -172,6 +172,10 @@ export type TDerivStreamOptions = {
     onCandleHistory?: (candles: TCandle[]) => void;
 };
 
+const CANDLES_TIMEOUT_MS = 8000;
+const CANDLES_ERROR_RETRY_MS = 1500;
+const CANDLES_MAX_RETRIES = 3;
+
 export class DerivStream {
     private ws: WebSocket | null = null;
     private is_destroyed = false;
@@ -179,6 +183,11 @@ export class DerivStream {
     private reconnect_timer: any = null;
     private ping_sent_time = 0;
     private history_count = 1000;
+    // Candle-history watchdog: a candles request that errors or never answers (rate limit,
+    // dropped frame, AlreadySubscribed after a quick asset switch) used to leave the chart
+    // empty for good. Ask again a few times until history for the current symbol arrives.
+    private candles_watchdog: any = null;
+    private candles_retries = 0;
 
     public active_symbol: string | null = null;
     public active_granularity: number | null = null;
@@ -350,10 +359,23 @@ export class DerivStream {
             return;
         }
 
+        // A failed candles request: retry it rather than leave the chart empty.
+        if (d.error && d.echo_req?.style === 'candles') {
+            const sym = d.echo_req?.ticks_history;
+            if (sym === this.active_symbol && Number(d.echo_req?.granularity) === this.active_granularity) {
+                this.armCandlesWatchdog(CANDLES_ERROR_RETRY_MS);
+            }
+            return;
+        }
+
         // Candles History
         if (d.msg_type === 'candles' && Array.isArray(d.candles)) {
             const sym = d.echo_req?.ticks_history || this.active_symbol;
             if (sym !== this.active_symbol) return;
+            const gran = d.echo_req?.granularity;
+            // A late answer for the previous timeframe must not replace the current one.
+            if (gran != null && this.active_granularity != null && Number(gran) !== this.active_granularity) return;
+            this.clearCandlesWatchdog();
 
             const candles: TCandle[] = d.candles.map((c: any) => ({
                 epoch: Number(c.epoch),
@@ -437,6 +459,48 @@ export class DerivStream {
             clearTimeout(this.reconnect_timer);
             this.reconnect_timer = null;
         }
+        this.clearCandlesWatchdog();
+    };
+
+    private clearCandlesWatchdog = () => {
+        if (this.candles_watchdog) {
+            clearTimeout(this.candles_watchdog);
+            this.candles_watchdog = null;
+        }
+    };
+
+    private sendCandlesRequest = (symbol: string, granularity: number) => {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.ws.send(
+            JSON.stringify({
+                ticks_history: symbol,
+                style: 'candles',
+                granularity,
+                count: 1500,
+                end: 'latest',
+                subscribe: 1,
+            })
+        );
+        this.armCandlesWatchdog(CANDLES_TIMEOUT_MS);
+    };
+
+    private armCandlesWatchdog = (delay: number) => {
+        this.clearCandlesWatchdog();
+        const symbol = this.active_symbol;
+        const granularity = this.active_granularity;
+        if (!symbol || !granularity || this.candles_retries >= CANDLES_MAX_RETRIES) return;
+        this.candles_watchdog = setTimeout(() => {
+            this.candles_watchdog = null;
+            if (this.is_destroyed || this.active_symbol !== symbol || this.active_granularity !== granularity) return;
+            if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+            this.candles_retries += 1;
+            try {
+                this.ws.send(JSON.stringify({ forget_all: 'candles' }));
+                this.sendCandlesRequest(symbol, granularity);
+            } catch {
+                /* ignore */
+            }
+        }, delay);
     };
 
     public subscribeTicks = (
@@ -491,25 +555,13 @@ export class DerivStream {
             return;
         }
 
+        this.candles_retries = 0;
+        this.clearCandlesWatchdog();
         try {
             this.ws.send(JSON.stringify({ forget_all: 'candles' }));
             setTimeout(() => {
-                if (
-                    this.ws &&
-                    this.ws.readyState === WebSocket.OPEN &&
-                    this.active_symbol === symbol &&
-                    this.active_granularity === granularity
-                ) {
-                    this.ws.send(
-                        JSON.stringify({
-                            ticks_history: symbol,
-                            style: 'candles',
-                            granularity,
-                            count: 1500,
-                            end: 'latest',
-                            subscribe: 1,
-                        })
-                    );
+                if (this.active_symbol === symbol && this.active_granularity === granularity) {
+                    this.sendCandlesRequest(symbol, granularity);
                 }
             }, 80);
         } catch {
@@ -539,16 +591,8 @@ export class DerivStream {
                     this.ws.send(JSON.stringify({ ticks: sym, subscribe: 1 }));
 
                     if (gran && this.active_granularity === gran) {
-                        this.ws.send(
-                            JSON.stringify({
-                                ticks_history: sym,
-                                style: 'candles',
-                                granularity: gran,
-                                count: 1500,
-                                end: 'latest',
-                                subscribe: 1,
-                            })
-                        );
+                        this.candles_retries = 0;
+                        this.sendCandlesRequest(sym, gran);
                     }
                 }
             }, 100);
@@ -571,6 +615,7 @@ export class DerivStream {
     };
 
     public unsubscribe = (type: 'ticks' | 'candles' | 'all' = 'all') => {
+        if (type !== 'ticks') this.clearCandlesWatchdog();
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
         try {
             if (type === 'ticks' || type === 'all') {

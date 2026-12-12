@@ -18,7 +18,15 @@ const getTabs = (): TAppTab<TScannerFilterTab>[] => [
 const ScannerTabs = observer(() => {
     const { active_tab, setActiveTab } = useScannerStore();
 
-    return <AppTabs className='scanner__tabs' tabs={getTabs()} active={active_tab} onChange={setActiveTab} />;
+    return (
+        <AppTabs
+            className='scanner__tabs'
+            variant='chips'
+            tabs={getTabs()}
+            active={active_tab}
+            onChange={setActiveTab}
+        />
+    );
 });
 
 export default ScannerTabs;

@@ -214,15 +214,13 @@ export default class ScannerStore {
 
     // Faithful port of the scout-status-badge text states (reference: setBadge calls at
     // lines 16848, 16942, 17093-onward stop handler) — 'Idle' before any scan, 'Scanning…'
-    // while a scan is in flight, 'Done (1/1)' once complete (v1 always scans once — the
-    // reference's repeat-scan count is deferred, see task scope notes), 'Stopped' after an
-    // explicit stop.
+    // while a scan is in flight, 'Done' once complete, 'Stopped' after an explicit stop.
     get status_label(): string {
         switch (this.status) {
             case 'scanning':
                 return 'Scanning…';
             case 'done':
-                return 'Done (1/1)';
+                return 'Done';
             case 'stopped':
                 return 'Stopped';
             default:
@@ -401,7 +399,7 @@ export default class ScannerStore {
             this._previous_scores = next_scores;
             this.status = 'done';
             this.progress = 100;
-            this.progress_text = `Scan complete — ${results.length} asset${results.length === 1 ? '' : 's'} scored`;
+            this.progress_text = `${results.length} asset${results.length === 1 ? '' : 's'} scanned`;
         });
     };
 

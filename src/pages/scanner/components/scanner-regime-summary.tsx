@@ -5,13 +5,6 @@ type TScannerRegimeSummaryProps = {
     regime_counts: TRegimeCounts;
 };
 
-const VERDICT: Record<keyof TRegimeCounts, string> = {
-    quiet: 'Market is quiet. Few signals expected.',
-    normal: 'Market is normal.',
-    volatile: 'High volatility. Trade with care.',
-    spiking: 'Spikes detected. Signals unreliable — wait.',
-};
-
 const REGIME_LABEL: Record<keyof TRegimeCounts, string> = {
     quiet: 'Quiet',
     normal: 'Normal',
@@ -19,10 +12,14 @@ const REGIME_LABEL: Record<keyof TRegimeCounts, string> = {
     spiking: 'Spiking',
 };
 
-// New capability, no reference equivalent — tallies ScannerStore's per-asset dsRegime()
-// classification (already computed for scoring, previously discarded) across the whole
-// scan into a market-wide context banner. Explains *why* a scan may have found nothing
-// qualifying, instead of the result looking broken.
+// Only the risky states get a note; a quiet or normal market needs none.
+const REGIME_NOTE: Partial<Record<keyof TRegimeCounts, string>> = {
+    volatile: 'trade with care',
+    spiking: 'better to wait',
+};
+
+// One line with the market state most assets were in during the scan (from ScannerStore's
+// per-asset dsRegime() tally). It explains a scan that found little, without a block of text.
 const ScannerRegimeSummary = ({ regime_counts }: TScannerRegimeSummaryProps) => {
     const total = regime_counts.quiet + regime_counts.normal + regime_counts.volatile + regime_counts.spiking;
     if (!total) return null;
@@ -30,18 +27,13 @@ const ScannerRegimeSummary = ({ regime_counts }: TScannerRegimeSummaryProps) => 
     const dominant = (Object.keys(regime_counts) as (keyof TRegimeCounts)[]).reduce((a, b) =>
         regime_counts[b] > regime_counts[a] ? b : a
     );
+    const note = REGIME_NOTE[dominant];
 
     return (
-        <div className='scanner-regime-summary'>
-            <div className='scanner-regime-summary__tally'>
-                <Localize i18n_default_text='Market regime:' />
-                {(Object.keys(regime_counts) as (keyof TRegimeCounts)[]).map(key => (
-                    <span key={key} className={`scanner-regime-summary__chip scanner-regime-summary__chip--${key}`}>
-                        {REGIME_LABEL[key]} {regime_counts[key]}
-                    </span>
-                ))}
-            </div>
-            <div className='scanner-regime-summary__verdict'>{VERDICT[dominant]}</div>
+        <div className={`scanner-regime-summary scanner-regime-summary--${dominant}`}>
+            <span className='scanner-regime-summary__dot' />
+            <Localize i18n_default_text='Market: {{state}}' values={{ state: REGIME_LABEL[dominant] }} />
+            {note && <span className='scanner-regime-summary__note'>· {note}</span>}
         </div>
     );
 };

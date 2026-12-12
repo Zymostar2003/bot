@@ -3,6 +3,7 @@ import Dialog from '@/components/shared_ui/dialog';
 import Text from '@/components/shared_ui/text';
 import { localize } from '@deriv-com/translations';
 import { useScannerStore } from '../use-scanner-store';
+import { getContractText } from './contract-text';
 
 // Faithful port of _scShowRiskDisclaimer (reference/index-335-black-bars.html, lines
 // 23063-23113) — shown before activating any scanned signal, reusing dbot's existing
@@ -42,7 +43,7 @@ const ScannerApplyDialog = observer(() => {
                 </Text>
                 {pending_result && (
                     <Text as='p' size='xs' weight='bold'>
-                        {pending_result.assetLabel} — {pending_result.ctLabel} {pending_result.dir}
+                        {pending_result.assetLabel} — {getContractText(pending_result)}
                     </Text>
                 )}
             </div>

@@ -456,11 +456,18 @@ export default class SignalEngineStore {
         this.granularity = granularity;
         this.candle_history = [];
         if (this.stream && this.symbol) {
+            const symbol = this.symbol;
             this.stream.subscribeCandles(
-                this.symbol,
-                this.granularity,
-                candle => this.onCandle(candle),
-                candles => this.onCandlesUpdate(candles)
+                symbol,
+                granularity,
+                candle => {
+                    if (this.symbol !== symbol || this.granularity !== granularity) return;
+                    this.onCandle(candle);
+                },
+                candles => {
+                    if (this.symbol !== symbol || this.granularity !== granularity) return;
+                    this.onCandlesUpdate(candles);
+                }
             );
         }
     };

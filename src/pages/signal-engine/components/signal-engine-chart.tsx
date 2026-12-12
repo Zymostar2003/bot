@@ -16,6 +16,8 @@ import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
+import { Localize } from '@deriv-com/translations';
+import './signal-engine-chart.scss';
 
 // Candle spacing in px (the candle body is ~80% of it). Phones get 8px (~40 candles on screen)
 // instead of squeezing a fixed 80 candles into the width, which left ~3px-wide candles.
@@ -382,6 +384,11 @@ const SignalEngineChart = observer(() => {
     return (
         <div className='signal-engine-chart'>
             <div ref={container_ref} className='signal-engine-chart__canvas' />
+            {!candle_history.length && (
+                <div className='signal-engine-chart__loading' role='status'>
+                    <Localize i18n_default_text='Loading chart…' />
+                </div>
+            )}
             <div className='signal-engine-chart__zoom'>
                 <button type='button' aria-label='Zoom in' onClick={() => zoom(ZOOM_STEP)}>
                     +
