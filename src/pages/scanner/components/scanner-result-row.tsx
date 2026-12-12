@@ -1,7 +1,8 @@
-import React from 'react';
 import classNames from 'classnames';
 import { TScanResult } from '@/utils/scanner/types';
 import { localize } from '@deriv-com/translations';
+import { getContractText } from './contract-text';
+import ScannerBrainBadge from './scanner-brain-badge';
 
 type TScannerResultRowProps = {
     result: TScanResult;
@@ -24,9 +25,8 @@ const ScannerResultRow = ({ result, onApply, onDismiss, readOnly }: TScannerResu
     const content = (
         <>
             <span className='scanner-result-row__asset'>{result.assetLabel}</span>
-            <span className='scanner-result-row__chip'>
-                {result.ctLabel} {result.dir}
-            </span>
+            <span className='scanner-result-row__chip'>{getContractText(result)}</span>
+            <ScannerBrainBadge brain={result.brain} />
             {result.trend && (
                 <span className={classNames('scanner-result-row__trend', `scanner-result-row__trend--${result.trend}`)}>
                     {TREND_ICON[result.trend]}

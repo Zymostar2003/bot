@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { DEFAULT_MIN_TICKS } from '@/utils/scanner/constants';
 import { localize } from '@deriv-com/translations';

@@ -1,4 +1,3 @@
-import React from 'react';
 import { TFullHistoryTick } from '@/utils/signal-engine/types';
 
 type TDigitStripProps = {

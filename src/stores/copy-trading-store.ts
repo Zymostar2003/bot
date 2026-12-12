@@ -1,8 +1,16 @@
 import { action, computed, makeObservable, observable, runInAction } from 'mobx';
 import { toast } from 'react-toastify';
 import { api_base } from '@/external/bot-skeleton';
-import { V2GetActiveToken } from '@/external/bot-skeleton/services/api/appId';
 import {
+    buildCopyStartRequest,
+    COPY_TOKEN_NAME,
+    getApiErrorMessage,
+    isLoginId,
+    isReadOnlyToken,
+    TCopyTradingStatus,
+} from '@/utils/copy-trading';
+import {
+    APITokenResponse,
     CopyTradingListResponse,
     CopyTradingStartResponse,
     CopyTradingStatisticsResponse,
@@ -13,13 +21,9 @@ import RootStore from './root-store';
 type TActiveTrader = NonNullable<CopyTradingListResponse['copytrading_list']>['traders'][number];
 type TActiveCopier = NonNullable<CopyTradingListResponse['copytrading_list']>['copiers'][number];
 type TStats = NonNullable<CopyTradingStatisticsResponse['copytrading_statistics']>;
+type TApiToken = NonNullable<NonNullable<APITokenResponse['api_token']>['tokens']>[number];
 
-// localStorage key for client-side-tracked "since" timestamps, keyed by trader token — the
-// live API's copytrading_list response has no start-date field on its traders[] entries (see
-// the plan presented to the user), so "since when" a copy relationship started can only be
-// recorded locally, the moment this session's own copy_start call succeeds. Namespaced/
-// versioned like the rest of the app's localStorage usage (see appId.js's authToken,
-// active_loginid keys).
+// copytrading_list has no start date for the traders you copy, so the date this app started each copy is kept locally.
 const SINCE_STORAGE_KEY = 'dbot_copy_trading_since_v1';
 
 function loadSinceMap(): Record<string, number> {
@@ -35,31 +39,39 @@ function saveSinceMap(map: Record<string, number>) {
     try {
         localStorage.setItem(SINCE_STORAGE_KEY, JSON.stringify(map));
     } catch {
-        // localStorage unavailable (private browsing, quota) — "since" just won't persist
-        // across reloads; not worth surfacing to the user for a display-only value.
+        // localStorage unavailable: the "since" date just won't survive a reload.
     }
 }
 
-// New capability, no reference equivalent — a Leader panel (share your own trading, via
-// allow_copiers) and a Copier panel (follow another trader's token, via copy_start/copy_stop)
-// built directly on top of Deriv's real copy trading API (@deriv/api-types' CopyTrading*
-// interfaces), using dbot's existing api_base.api.send({...}) pattern (see
-// tnc-status-update-modal.tsx for the confirmed precedent) rather than a bespoke client.
+const send = <T>(request: Record<string, unknown>): Promise<T> => api_base.api.send(request);
+
+// Copy Trading on Deriv's copy trading API (see src/utils/copy-trading.ts for how it works).
+// Nothing is requested until the page reports an authorized account connection (status 'ready'), so a logged-out
+// visitor or a connection without account access sees an explanation instead of failed requests.
 export default class CopyTradingStore {
     root_store: RootStore;
 
-    // ── Leader panel ──
-    own_token: string | null = null;
-    allow_copiers: boolean | null = null; // null = not yet loaded
+    status: TCopyTradingStatus = 'logged_out';
+    load_error: string | null = null;
+
+    // ── Leader ──
+    allow_copiers: boolean | null = null; // null = not loaded yet
     is_loading_settings = false;
     is_saving_allow_copiers = false;
+    read_tokens: TApiToken[] = [];
+    is_loading_tokens = false;
+    is_creating_token = false;
     copiers: TActiveCopier[] = [];
 
-    // ── Copier panel ──
+    // ── Copier ──
     trader_token = '';
+    min_stake = '';
+    max_stake = '';
+    form_error: string | null = null;
     traders: TActiveTrader[] = [];
     is_loading_list = false;
 
+    trader_id = '';
     stats: TStats | null = null;
     stats_error: string | null = null;
     is_loading_stats = false;
@@ -67,39 +79,54 @@ export default class CopyTradingStore {
     is_starting = false;
     is_stopping_token: string | null = null;
 
-    // Risk-disclaimer confirm step — mirrors ScannerStore.is_confirm_open/pending_result/
-    // applyResult/cancelApply/confirmApply exactly: copy_start is a real trading-permission
-    // action (per the standing rule established for Scanner's apply-to-bot flow), so it must
-    // never fire directly off a button click without this explicit confirmation step.
+    // copy_start lets another account's trades be placed on this one, so it always goes through a confirm step.
     is_confirm_open = false;
-    pending_token: string | null = null;
+    pending_request: ReturnType<typeof buildCopyStartRequest> | null = null;
 
     since_map: Record<string, number> = loadSinceMap();
 
     constructor(root_store: RootStore) {
         makeObservable(this, {
-            own_token: observable,
+            status: observable,
+            load_error: observable,
             allow_copiers: observable,
             is_loading_settings: observable,
             is_saving_allow_copiers: observable,
+            read_tokens: observable,
+            is_loading_tokens: observable,
+            is_creating_token: observable,
             copiers: observable,
             trader_token: observable,
+            min_stake: observable,
+            max_stake: observable,
+            form_error: observable,
             traders: observable,
             is_loading_list: observable,
+            trader_id: observable,
             stats: observable,
             stats_error: observable,
             is_loading_stats: observable,
             is_starting: observable,
             is_stopping_token: observable,
             is_confirm_open: observable,
-            pending_token: observable,
+            pending_request: observable,
             since_map: observable,
+            is_ready: computed,
             is_real_account: computed,
+            is_refreshing: computed,
+            share_token: computed,
+            setStatus: action.bound,
+            reset: action.bound,
             init: action.bound,
             fetchSettings: action.bound,
             setAllowCopiers: action.bound,
+            fetchTokens: action.bound,
+            createReadToken: action.bound,
             fetchList: action.bound,
             setTraderToken: action.bound,
+            setMinStake: action.bound,
+            setMaxStake: action.bound,
+            setTraderId: action.bound,
             previewStats: action.bound,
             requestStartCopy: action.bound,
             cancelStartCopy: action.bound,
@@ -107,29 +134,69 @@ export default class CopyTradingStore {
             stopCopy: action.bound,
         });
         this.root_store = root_store;
-        this.own_token = V2GetActiveToken();
     }
 
-    // allow_copiers is "not applicable for Virtual account. Only allow for real money
-    // account" per @deriv/api-types' own field comment — gates the Leader panel's toggle.
+    get is_ready(): boolean {
+        return this.status === 'ready';
+    }
+
+    // allow_copiers only applies to real-money accounts.
     get is_real_account(): boolean {
         return !this.root_store.client.is_virtual;
     }
 
+    get is_refreshing(): boolean {
+        return this.is_loading_settings || this.is_loading_tokens || this.is_loading_list;
+    }
+
+    // The read-only token a leader shares. Never the login token, which gives full control of the account.
+    get share_token(): string | null {
+        return this.read_tokens[0]?.token ?? null;
+    }
+
+    setStatus = (status: TCopyTradingStatus) => {
+        if (status === this.status) return;
+        this.status = status;
+        if (status === 'ready') this.init();
+        else this.reset();
+    };
+
+    reset = () => {
+        this.load_error = null;
+        this.allow_copiers = null;
+        this.read_tokens = [];
+        this.copiers = [];
+        this.traders = [];
+        this.stats = null;
+        this.stats_error = null;
+        this.form_error = null;
+        this.is_confirm_open = false;
+        this.pending_request = null;
+    };
+
     init = () => {
+        if (!this.is_ready) return;
+        this.load_error = null;
         this.fetchSettings();
+        this.fetchTokens();
         this.fetchList();
     };
+
+    private setLoadError(message: string) {
+        runInAction(() => {
+            this.load_error = this.load_error ?? message;
+        });
+    }
 
     fetchSettings = async () => {
         this.is_loading_settings = true;
         try {
-            const response = await api_base.api.send({ get_settings: 1 });
+            const response = await send<{ get_settings?: { allow_copiers?: 0 | 1 } }>({ get_settings: 1 });
             runInAction(() => {
                 this.allow_copiers = !!response?.get_settings?.allow_copiers;
             });
         } catch (error) {
-            toast.error('Could not load your copy trading settings.');
+            this.setLoadError(getApiErrorMessage(error, 'Could not load your copy trading settings.'));
         } finally {
             runInAction(() => {
                 this.is_loading_settings = false;
@@ -138,16 +205,16 @@ export default class CopyTradingStore {
     };
 
     setAllowCopiers = async (value: boolean) => {
-        if (!this.is_real_account) return;
+        if (!this.is_ready || !this.is_real_account) return;
         this.is_saving_allow_copiers = true;
         try {
-            await api_base.api.send({ set_settings: 1, allow_copiers: value ? 1 : 0 });
+            await send({ set_settings: 1, allow_copiers: value ? 1 : 0 });
             runInAction(() => {
                 this.allow_copiers = value;
             });
-            toast.success(value ? 'Copiers can now follow your trades.' : 'Copiers can no longer follow your trades.');
+            toast.success(value ? 'Others can now copy your trades.' : 'Others can no longer copy your trades.');
         } catch (error) {
-            toast.error('Could not update your copy trading settings.');
+            toast.error(getApiErrorMessage(error, 'Could not update your copy trading settings.'));
         } finally {
             runInAction(() => {
                 this.is_saving_allow_copiers = false;
@@ -155,16 +222,54 @@ export default class CopyTradingStore {
         }
     };
 
+    fetchTokens = async () => {
+        this.is_loading_tokens = true;
+        try {
+            const response = await send<APITokenResponse>({ api_token: 1 });
+            runInAction(() => {
+                this.read_tokens = (response?.api_token?.tokens ?? []).filter(isReadOnlyToken);
+            });
+        } catch (error) {
+            this.setLoadError(getApiErrorMessage(error, 'Could not load your API tokens.'));
+        } finally {
+            runInAction(() => {
+                this.is_loading_tokens = false;
+            });
+        }
+    };
+
+    createReadToken = async () => {
+        if (!this.is_ready) return;
+        this.is_creating_token = true;
+        try {
+            const response = await send<APITokenResponse>({
+                api_token: 1,
+                new_token: COPY_TOKEN_NAME,
+                new_token_scopes: ['read'],
+            });
+            runInAction(() => {
+                this.read_tokens = (response?.api_token?.tokens ?? []).filter(isReadOnlyToken);
+            });
+            toast.success('Read-only token created. Share it only with people you trust.');
+        } catch (error) {
+            toast.error(getApiErrorMessage(error, 'Could not create a read-only token.'));
+        } finally {
+            runInAction(() => {
+                this.is_creating_token = false;
+            });
+        }
+    };
+
     fetchList = async () => {
         this.is_loading_list = true;
         try {
-            const response: CopyTradingListResponse = await api_base.api.send({ copytrading_list: 1 });
+            const response = await send<CopyTradingListResponse>({ copytrading_list: 1 });
             runInAction(() => {
                 this.copiers = response?.copytrading_list?.copiers ?? [];
                 this.traders = response?.copytrading_list?.traders ?? [];
             });
         } catch (error) {
-            toast.error('Could not load your copy trading status.');
+            this.setLoadError(getApiErrorMessage(error, 'Could not load who you copy and who copies you.'));
         } finally {
             runInAction(() => {
                 this.is_loading_list = false;
@@ -174,30 +279,43 @@ export default class CopyTradingStore {
 
     setTraderToken = (value: string) => {
         this.trader_token = value;
+        this.form_error = null;
+    };
+
+    setMinStake = (value: string) => {
+        this.min_stake = value;
+        this.form_error = null;
+    };
+
+    setMaxStake = (value: string) => {
+        this.max_stake = value;
+        this.form_error = null;
+    };
+
+    setTraderId = (value: string) => {
+        this.trader_id = value.toUpperCase();
         this.stats = null;
         this.stats_error = null;
     };
 
-    // copytrading_statistics takes a `trader_id`, not a token (confirmed from
-    // @deriv/api-types — a discrepancy flagged before this was built). Passing the pasted
-    // trader token through in that field on the chance the live API accepts a token-shaped
-    // string there; if it doesn't, this surfaces as stats_error instead of a silent failure.
+    // copytrading_statistics takes the trader's login ID; it works once that trader has allowed copiers.
     previewStats = async () => {
-        const trader_id = this.trader_token.trim();
-        if (!trader_id) return;
+        const trader_id = this.trader_id.trim();
+        if (!this.is_ready || !trader_id) return;
+        if (!isLoginId(trader_id)) {
+            this.stats_error = 'Enter a Deriv login ID, such as CR1234567.';
+            return;
+        }
         this.is_loading_stats = true;
         this.stats = null;
         this.stats_error = null;
         try {
-            const response: CopyTradingStatisticsResponse = await api_base.api.send({
-                copytrading_statistics: 1,
-                trader_id,
-            });
+            const response = await send<CopyTradingStatisticsResponse>({ copytrading_statistics: 1, trader_id });
             runInAction(() => {
                 this.stats = response?.copytrading_statistics ?? null;
             });
         } catch (error) {
-            const message = (error as { message?: string })?.message || 'Could not load stats for this trader.';
+            const message = getApiErrorMessage(error, 'Could not load stats for this trader.');
             runInAction(() => {
                 this.stats_error = message;
             });
@@ -208,40 +326,48 @@ export default class CopyTradingStore {
         }
     };
 
-    // Opens the risk-disclaimer confirm step — the actual copy_start call only happens in
-    // confirmStartCopy(), same invariant as ScannerStore.applyResult/confirmApply.
     requestStartCopy = () => {
-        const token = this.trader_token.trim();
-        if (!token) return;
-        this.pending_token = token;
+        if (!this.is_ready) return;
+        const result = buildCopyStartRequest(this.trader_token, {
+            min_stake: this.min_stake,
+            max_stake: this.max_stake,
+        });
+        if ('error' in result) {
+            this.form_error = result.error;
+            return;
+        }
+        this.form_error = null;
+        this.pending_request = result;
         this.is_confirm_open = true;
     };
 
     cancelStartCopy = () => {
         this.is_confirm_open = false;
-        this.pending_token = null;
+        this.pending_request = null;
     };
 
     confirmStartCopy = async () => {
-        const token = this.pending_token;
+        const pending = this.pending_request;
         this.is_confirm_open = false;
-        this.pending_token = null;
-        if (!token) return;
+        this.pending_request = null;
+        if (!pending || !('request' in pending)) return;
+        const { request } = pending;
+        const token = request.copy_start;
 
         this.is_starting = true;
         try {
-            const response: CopyTradingStartResponse = await api_base.api.send({ copy_start: token });
+            const response = await send<CopyTradingStartResponse>({ ...request });
             if (response?.copy_start) {
                 runInAction(() => {
                     this.since_map = { ...this.since_map, [token]: Date.now() };
-                    saveSinceMap(this.since_map);
+                    this.trader_token = '';
                 });
+                saveSinceMap(this.since_map);
                 toast.success('Now copying this trader.');
                 await this.fetchList();
             }
         } catch (error) {
-            const message = (error as { message?: string })?.message || 'Could not start copying this trader.';
-            toast.error(message);
+            toast.error(getApiErrorMessage(error, 'Could not start copying this trader.'));
         } finally {
             runInAction(() => {
                 this.is_starting = false;
@@ -250,9 +376,10 @@ export default class CopyTradingStore {
     };
 
     stopCopy = async (token: string) => {
+        if (!this.is_ready) return;
         this.is_stopping_token = token;
         try {
-            const response: CopyTradingStopResponse = await api_base.api.send({ copy_stop: token });
+            const response = await send<CopyTradingStopResponse>({ copy_stop: token });
             if (response?.copy_stop) {
                 const next_since = { ...this.since_map };
                 delete next_since[token];
@@ -264,8 +391,7 @@ export default class CopyTradingStore {
                 await this.fetchList();
             }
         } catch (error) {
-            const message = (error as { message?: string })?.message || 'Could not stop copying this trader.';
-            toast.error(message);
+            toast.error(getApiErrorMessage(error, 'Could not stop copying this trader.'));
         } finally {
             runInAction(() => {
                 this.is_stopping_token = null;

@@ -1,7 +1,5 @@
-import React from 'react';
 import classNames from 'classnames';
 import { TScanQuality } from '@/utils/scanner/types';
-import { Localize } from '@deriv-com/translations';
 
 type TScannerScoreBarProps = {
     score: number;
@@ -22,9 +20,7 @@ const ScannerScoreBar = ({ score, quality }: TScannerScoreBarProps) => {
                     style={{ width: `${score}%` }}
                 />
             </div>
-            <span className='scanner-score-bar__value'>
-                <Localize i18n_default_text='Score' />: {score}/100
-            </span>
+            <span className='scanner-score-bar__value'>{score}</span>
         </div>
     );
 };

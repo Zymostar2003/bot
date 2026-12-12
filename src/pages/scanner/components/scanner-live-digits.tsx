@@ -1,28 +1,16 @@
-import React from 'react';
-import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
-import { heatColor } from '@/pages/signal-engine/components/digit-color';
-import { extractBarrierDigit } from '@/stores/scanner-store';
-import { driftOf } from '@/utils/signal-engine/pro-signal';
+import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { Localize } from '@deriv-com/translations';
 import DigitStrip from '../../signal-engine/components/digit-strip';
 import { useScannerStore } from '../use-scanner-store';
 
-// Live digit percentage monitor for the scan's current top asset (results[0], or the
-// closest candidate shown in the Market Watch fallback) — new capability, no direct
-// reference equivalent as a standing panel. The reference's closest analogue,
-// _scLiveValidate's livePcts computation, was one part of the deferred full live-validator
-// engine, gated behind a dedicated per-signal WebSocket the reference opened itself
-// (reference lines 17538-17862). Reuses dPcts/driftOf (pro-signal.ts, via
-// ScannerStore.live_digit_pcts) and heatColor (digit-color.ts) — the same digit-percentage
-// math and colour scale already built for Signal Engine's Over/Under grid — rather than
-// re-deriving either, but renders its own scanner-namespaced markup instead of importing
-// DigitHeatGrid directly: that component's CSS lives in signal-engine.scss, which isn't
-// guaranteed to be loaded in a session that only ever visits the Scanner tab.
+// Live panel for the scan's top asset. Digit contracts show the same digit circles as the
+// Signal Engine chart (shared DigitPercentCircles, which ships its own styles); Rise/Fall shows
+// the last 50 ticks as R/F dots instead, since digit shares mean nothing for it.
 const ScannerLiveDigits = observer(() => {
     const scanner_store = useScannerStore();
-    const { top_result, live_asset, live_tick_history, live_digit_pcts, live_full_history } = scanner_store;
+    const { top_result, live_asset, live_tick_history, live_full_history } = scanner_store;
 
     if (!top_result || !live_asset) return null;
 
@@ -36,11 +24,9 @@ const ScannerLiveDigits = observer(() => {
                 <div className='scanner-live-digits__header'>
                     <span className='scanner-live-digits__title'>
                         <AppIcon name='radio' className='icon-text__icon' />
-                        <Localize i18n_default_text='Last 50 — {{asset}}' values={{ asset: top_result.assetLabel }} />
+                        <Localize i18n_default_text='Last 50 ticks' />
                     </span>
-                    <span className='scanner-live-digits__count'>
-                        <Localize i18n_default_text='{{count}} / 50 ticks' values={{ count: last_50.length }} />
-                    </span>
+                    {last_50.length < 50 && <span className='scanner-live-digits__count'>{last_50.length} / 50</span>}
                 </div>
                 {!!last_50.length && (
                     <DigitStrip
@@ -55,7 +41,6 @@ const ScannerLiveDigits = observer(() => {
         );
     }
 
-    const highlight_digit = extractBarrierDigit(top_result);
     const tick_count = Math.min(live_tick_history.length, 1000);
 
     return (
@@ -63,32 +48,11 @@ const ScannerLiveDigits = observer(() => {
             <div className='scanner-live-digits__header'>
                 <span className='scanner-live-digits__title'>
                     <AppIcon name='radio' className='icon-text__icon' />
-                    <Localize i18n_default_text='Live Digits — {{asset}}' values={{ asset: top_result.assetLabel }} />
+                    <Localize i18n_default_text='Live digits' />
                 </span>
-                <span className='scanner-live-digits__count'>
-                    <Localize i18n_default_text='{{count}} / 1000 ticks' values={{ count: tick_count }} />
-                </span>
+                {tick_count < 1000 && <span className='scanner-live-digits__count'>{tick_count} / 1000</span>}
             </div>
-            <div className='scanner-live-digits__grid'>
-                {live_digit_pcts.map(({ digit, pct }) => {
-                    const drift = driftOf(live_full_history, digit);
-                    const arrow = drift > 0.5 ? '▲' : drift < -0.5 ? '▼' : '–';
-                    const is_highlighted = digit === highlight_digit;
-                    return (
-                        <div
-                            key={digit}
-                            className={classNames('scanner-live-digits__cell', {
-                                'scanner-live-digits__cell--highlighted': is_highlighted,
-                            })}
-                            style={{ background: is_highlighted ? 'var(--status-warning)' : heatColor(pct) }}
-                        >
-                            <span className='scanner-live-digits__digit'>{digit}</span>
-                            <span className='scanner-live-digits__pct'>{pct.toFixed(1)}%</span>
-                            <span className='scanner-live-digits__arrow'>{arrow}</span>
-                        </div>
-                    );
-                })}
-            </div>
+            <DigitPercentCircles history={live_full_history} />
         </div>
     );
 });

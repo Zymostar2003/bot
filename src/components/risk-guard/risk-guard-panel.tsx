@@ -1,4 +1,3 @@
-import React from 'react';
 import { observer } from 'mobx-react-lite';
 import ReactDOM from 'react-dom';
 import { useStore } from '@/hooks/useStore';

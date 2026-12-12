@@ -1,18 +1,17 @@
-import React from 'react';
-import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import AppTabs, { TAppTab } from '@/components/shared/app-tabs';
 import { useStore } from '@/hooks/useStore';
 import { TSaContractType } from '@/utils/smart-analysis/types';
-import { Localize } from '@deriv-com/translations';
+import { localize } from '@deriv-com/translations';
 
-// Faithful port of .sa-contract-grid (reference: index-335-black-bars.html, lines 4525-4530,
-// click handler at 10932-10940) — hidden entirely for categories where the reference's
-// showNav gate is false (Crash & Boom, Step; see shouldShowContractNav).
-const CONTRACT_TYPES: { key: TSaContractType; label: React.ReactNode }[] = [
-    { key: 'rise_fall', label: <Localize i18n_default_text='Rise / Fall' /> },
-    { key: 'even_odd', label: <Localize i18n_default_text='Even / Odd' /> },
-    { key: 'over_under', label: <Localize i18n_default_text='Over / Under' /> },
-    { key: 'matches_differs', label: <Localize i18n_default_text='Matches / Differs' /> },
+// Contract-type switcher, as the same chip row the Scanner uses (labels only, one line). Hidden for
+// categories where the reference's showNav gate is false (anything other than Volatility and Jump
+// indices; see SmartAnalysisStore.show_contract_nav). Labels are built on render to follow the language.
+const getTabs = (): TAppTab<TSaContractType>[] => [
+    { key: 'rise_fall', label: localize('Rise/Fall') },
+    { key: 'even_odd', label: localize('Even/Odd') },
+    { key: 'over_under', label: localize('Over/Under') },
+    { key: 'matches_differs', label: localize('Match/Differ') },
 ];
 
 const ContractTypeNav = observer(() => {
@@ -22,22 +21,13 @@ const ContractTypeNav = observer(() => {
     if (!show_contract_nav) return null;
 
     return (
-        <div className='smart-analysis-contract-nav' role='tablist'>
-            {CONTRACT_TYPES.map(ct => (
-                <button
-                    key={ct.key}
-                    type='button'
-                    role='tab'
-                    aria-selected={contract_type === ct.key}
-                    className={classNames('smart-analysis-contract-nav__btn', {
-                        'smart-analysis-contract-nav__btn--active': contract_type === ct.key,
-                    })}
-                    onClick={() => setContractType(ct.key)}
-                >
-                    {ct.label}
-                </button>
-            ))}
-        </div>
+        <AppTabs
+            className='smart-analysis-contract-nav'
+            variant='chips'
+            tabs={getTabs()}
+            active={contract_type}
+            onChange={setContractType}
+        />
     );
 });
 

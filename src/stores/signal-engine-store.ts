@@ -5,18 +5,26 @@ import {
     connectionStatus$,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { DerivStream } from '@/utils/deriv-websocket';
-import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
-import { checkGravitonPulseCross } from '@/utils/signal-engine/crossover';
-import { calcGraviton } from '@/utils/signal-engine/graviton';
 import {
-    consecDir,
-    consecEO,
-    createHysteresisState,
-    dPcts,
-    driftOf,
-    proSignal,
-} from '@/utils/signal-engine/pro-signal';
+    DERIVED_MARKET,
+    getFirstSymbolOfMarket,
+    getMarketOfSymbol,
+    getMarketOptions,
+    getSymbolOptions,
+} from '@/utils/market-options';
+import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
+import { calcGraviton } from '@/utils/signal-engine/graviton';
+import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
 import { calcPulse } from '@/utils/signal-engine/pulse';
+import {
+    efficiencyRatio,
+    evaluateLastCross,
+    regimeOf,
+    TRegime,
+    TSmartSignal,
+    TSmartTuning,
+    tuneLines,
+} from '@/utils/signal-engine/smart-lines';
 import { beepSignal } from '@/utils/signal-engine/sound';
 import {
     TCandle,
@@ -34,16 +42,6 @@ import {
 import { calcVFPI, getIndicatorBias } from '@/utils/signal-engine/vfpi';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
-
-// 'rf' was dropped once Rise/Fall became this page's only view (no more internal tab
-// switcher — see signal-engine.tsx's header comment) — this field now exists purely for
-// Digit Psychology's own Over/Under vs. Even/Odd switcher (src/pages/digit-psychology),
-// which reads/writes it here rather than on its own store since the underlying live tick
-// data (full_history) and gating computeds (ou_gating/eo_gating) all stayed on this store
-// too — see digit-psychology.tsx's header comment for why.
-export type TSignalEngineTab = 'ou' | 'eo';
-
-type TOUDirection = 'over' | 'under';
 
 type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse';
 
@@ -76,14 +74,15 @@ export default class SignalEngineStore {
     // Algorithmic memory that the ported functions mutate — kept as plain (non-observable)
     // fields, matching the reference's module-global _lastCrossSignal / _iframeSigState /
     // lastSignalPlay / audioCtx. Their effects surface via the observable fields below.
-    _last_cross_signal: TCrossSignal = null;
+    // Epoch of the last closed candle the Smart engine judged, so a cross fires once.
+    _smart_judged_epoch = 0;
     _hysteresis_state: THysteresisState = createHysteresisState();
     _last_signal_play = '';
     _audio_ctx: AudioContext | null = null;
 
     symbol = '';
+    market = DERIVED_MARKET;
     granularity = 60;
-    active_tab: TSignalEngineTab = 'ou';
     tick_history: TTick[] = [];
     candle_history: TCandle[] = [];
     indicator_settings: TIndicatorSettings = { ...DEFAULT_INDICATOR_SETTINGS };
@@ -93,12 +92,7 @@ export default class SignalEngineStore {
     network_latency = 0;
     network_strength: 1 | 2 | 3 | 4 = 4;
 
-    // Over/Under tab state — faithful defaults from the reference's globals
-    // (index-335-black-bars.html, line 12167: "let activeBarrier = 5, activeDir = 'over'").
-    active_barrier = 5;
-    active_dir: TOUDirection = 'over';
-
-    // Asset picker options — a local observable copy of active symbols scoped to synthetic indices only
+    // Asset picker options — a local observable copy of every active symbol (all markets, as on Charts)
     available_symbols: ActiveSymbols = [];
 
     // Written by the reaction watching vfpi_results, mirroring the reference's
@@ -108,13 +102,18 @@ export default class SignalEngineStore {
 
     cross_signal: TCrossSignal = null;
     chart_markers: TChartMarker[] = [];
+    // Smart PULSE × GRAVITON (utils/signal-engine/smart-lines.ts): tuned line settings for this market,
+    // the market regime, and the last cross it judged (fired or skipped).
+    smart_tuning: TSmartTuning | null = null;
+    smart_regime: TRegime | null = null;
+    last_smart_signal: TSmartSignal | null = null;
     pro_signal: TProSignalResult | null = null;
 
     constructor(root_store: RootStore) {
         makeObservable(this, {
             symbol: observable,
+            market: observable,
             granularity: observable,
-            active_tab: observable,
             tick_history: observable,
             candle_history: observable,
             indicator_settings: observable,
@@ -126,9 +125,13 @@ export default class SignalEngineStore {
             last_vfpi_value: observable,
             cross_signal: observable,
             chart_markers: observable,
+            smart_tuning: observable.ref,
+            smart_regime: observable,
+            last_smart_signal: observable.ref,
+            closed_candles_key: computed,
+            runSmartLines: action,
+            resetSmartLines: action,
             pro_signal: observable,
-            active_barrier: observable,
-            active_dir: observable,
             available_symbols: observable,
             full_history: computed,
             graviton_data: computed,
@@ -136,14 +139,11 @@ export default class SignalEngineStore {
             vfpi_results: computed,
             vfpi_bias: computed,
             rf_gating: computed,
-            ou_gating: computed,
-            eo_gating: computed,
+            market_options: computed,
             symbol_options: computed,
             setSymbol: action.bound,
+            setMarket: action.bound,
             setGranularity: action.bound,
-            setActiveTab: action.bound,
-            setActiveBarrier: action.bound,
-            setActiveDir: action.bound,
             setAvailableSymbols: action.bound,
             setNetworkStats: action.bound,
             updateIndicatorSetting: action.bound,
@@ -176,6 +176,15 @@ export default class SignalEngineStore {
             }
         });
 
+        // Follow the market picked in the Bot Builder's Trade parameters block, the same way the
+        // Charts tab does (DashboardStore.setBotBuilderSymbol).
+        reaction(
+            () => this.root_store.dashboard?.bot_builder_symbol,
+            bot_builder_symbol => {
+                if (bot_builder_symbol) this.setSymbol(bot_builder_symbol);
+            }
+        );
+
         // _lastVfpiValue is "sticky" in the reference (only updateVFP's non-empty branch
         // writes it) — replicated here instead of as a plain `computed` (see field comment).
         reaction(
@@ -186,18 +195,11 @@ export default class SignalEngineStore {
             }
         );
 
-        // Faithful port of _checkGravitonPulseCross's call site (updatePulse, reference
-        // line 5961): re-check the cross whenever either line's data changes.
+        // Smart PULSE × GRAVITON: re-tune the lines and judge the cross once per closed candle
+        // (not on every tick of the forming candle, so signals can't appear and vanish).
         reaction(
-            () => ({ graviton: this.graviton_data, pulse: this.pulse_data }),
-            ({ graviton, pulse }) => {
-                const { signal, lastSignal } = checkGravitonPulseCross(graviton, pulse, this._last_cross_signal);
-                this._last_cross_signal = lastSignal;
-                if (signal) {
-                    const lastPulsePoint = pulse[pulse.length - 1];
-                    this.fireCrossSignal(signal, lastPulsePoint ? lastPulsePoint.value : 0);
-                }
-            }
+            () => this.closed_candles_key,
+            () => this.runSmartLines()
         );
 
         // Faithful port of proSignal()'s call site (renderRF, reference line 7206) — it's
@@ -239,13 +241,51 @@ export default class SignalEngineStore {
         return toFullHistoryTicks(this.tick_history, this.pip_size);
     }
 
+    // Drawn with the settings the Smart engine tuned for this market (the reference's until it has enough data).
     get graviton_data(): TGravitonPoint[] {
-        return calcGraviton(this.candle_history);
+        return calcGraviton(this.candle_history, { n_max: this.smart_tuning?.config.graviton_max });
     }
 
     get pulse_data(): TPulsePoint[] {
-        return calcPulse(this.candle_history);
+        return calcPulse(this.candle_history, { period: this.smart_tuning?.config.pulse_period });
     }
+
+    // Changes only when a candle closes (the last candle in candle_history is still forming).
+    get closed_candles_key(): string {
+        const closed = this.candle_history.length - 1;
+        if (closed < 1) return '';
+        return `${this.symbol}|${this.granularity}|${this.candle_history[closed - 1].epoch}`;
+    }
+
+    runSmartLines = () => {
+        const closed = this.candle_history.slice(0, -1);
+        if (closed.length < 60) {
+            this.smart_tuning = null;
+            this.smart_regime = null;
+            return;
+        }
+        const tuning = tuneLines(closed, this.smart_tuning?.config);
+        this.smart_tuning = tuning;
+        this.smart_regime = regimeOf(efficiencyRatio(closed));
+
+        const last = closed[closed.length - 1];
+        if (last.epoch === this._smart_judged_epoch) return;
+        this._smart_judged_epoch = last.epoch;
+        const graviton = calcGraviton(closed, { n_max: tuning.config.graviton_max });
+        const pulse = calcPulse(closed, { period: tuning.config.pulse_period });
+        const signal = evaluateLastCross(closed, graviton, pulse, tuning);
+        if (!signal) return;
+        this.last_smart_signal = signal;
+        if (signal.fired) this.fireCrossSignal(signal.dir, +last.close, signal.confidence, last.epoch);
+    };
+
+    resetSmartLines = () => {
+        this.smart_tuning = null;
+        this.smart_regime = null;
+        this.last_smart_signal = null;
+        this._smart_judged_epoch = 0;
+        this.chart_markers = [];
+    };
 
     get vfpi_results(): TVfpiResult[] {
         return calcVFPI(this.candle_history, this.indicator_settings.vfpi_sig_conf);
@@ -270,104 +310,15 @@ export default class SignalEngineStore {
         return { rCnt, fCnt, riseReady, fallReady, hasSig, sigType, bias };
     }
 
-    // Faithful port of renderOU's activeRoom===0 gating (reference: index-335-black-bars.html,
-    // lines 14105-14189) — barrier grid percentages, cursor/stability check, and the
-    // over/under group split. `bestBarrier` auto-detection lives separately in proSignal's
-    // `ou` result (used for the run meter); this is specifically the user-selected
-    // active_barrier/active_dir the barrier grid and entry signal box react to.
-    get ou_gating() {
-        const p1000 = dPcts(this.full_history, 1000);
-        const cur = this.full_history[this.full_history.length - 1]?.digit ?? 0;
-        const barrier = this.active_barrier;
-        const cursorOnBarrier = cur === barrier;
-        const isStable = Math.abs(driftOf(this.full_history, barrier)) < 0.5;
-        const belowWeak =
-            this.active_dir === 'over'
-                ? Array.from({ length: barrier + 1 }, (_, i) => i).every(i => p1000[i].pct <= 9)
-                : false;
-        const aboveWeak =
-            this.active_dir === 'under'
-                ? Array.from({ length: 9 - barrier }, (_, i) => barrier + i).every(i => (p1000[i]?.pct ?? 0) < 10)
-                : false;
-        const canEnter = cursorOnBarrier && isStable && (this.active_dir === 'over' ? belowWeak : aboveWeak);
-
-        const overDigits = [barrier + 1, barrier + 2, barrier + 3, barrier + 4, barrier + 5].filter(d => d <= 9);
-        const underDigits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].slice(0, barrier + 1);
-        const overPct = overDigits.reduce((a, d) => a + p1000[d].pct, 0);
-        const underPct = underDigits.reduce((a, d) => a + p1000[d].pct, 0);
-        const overStrong = overPct > underPct && overDigits.every(d => p1000[d].pct > 0);
-        const underStrong = underPct > overPct;
-
-        return {
-            p1000,
-            cur,
-            cursorOnBarrier,
-            isStable,
-            canEnter,
-            overDigits,
-            underDigits,
-            overPct,
-            underPct,
-            overStrong,
-            underStrong,
-        };
+    // Market dropdown options: every market Charts offers, Derived first.
+    get market_options() {
+        return getMarketOptions(this.available_symbols);
     }
 
-    // Faithful port of renderEO's activeRoom===0 gating (reference: index-335-black-bars.html,
-    // lines 14282-14310) — even/odd digit-percentage groups, streak readiness, and the "best
-    // signal" verdict.
-    get eo_gating() {
-        const p1000 = dPcts(this.full_history, 1000);
-        const evenD = [0, 2, 4, 6, 8];
-        const oddD = [1, 3, 5, 7, 9];
-        const evenSum = evenD.reduce((a, d) => a + p1000[d].pct, 0);
-        const oddSum = oddD.reduce((a, d) => a + p1000[d].pct, 0);
-        const evenAbove10 = evenD.filter(d => p1000[d].pct >= 10).length;
-        const oddAbove10 = oddD.filter(d => p1000[d].pct >= 10).length;
-        const noOddHigh = !oddD.some(d => p1000[d].pct >= 9.7);
-        const noEvenHigh = !evenD.some(d => p1000[d].pct >= 9.7);
-        const eoStreak = consecEO(this.full_history);
-        const evenReady = evenAbove10 >= 3 && noOddHigh;
-        const oddReady = oddAbove10 >= 3 && noEvenHigh;
-        const sig: 'EVEN' | 'ODD' =
-            evenReady && eoStreak.even >= 3
-                ? 'EVEN'
-                : oddReady && eoStreak.odd >= 3
-                  ? 'ODD'
-                  : evenSum > oddSum
-                    ? 'EVEN'
-                    : 'ODD';
-        const conf: 'STRONG' | 'MODERATE' | 'WEAK' =
-            (sig === 'EVEN' && evenReady && eoStreak.even >= 3) || (sig === 'ODD' && oddReady && eoStreak.odd >= 3)
-                ? 'STRONG'
-                : evenAbove10 >= 2 || oddAbove10 >= 2
-                  ? 'MODERATE'
-                  : 'WEAK';
-
-        return {
-            p1000,
-            evenD,
-            oddD,
-            evenSum,
-            oddSum,
-            evenAbove10,
-            oddAbove10,
-            evenReady,
-            oddReady,
-            eoStreak,
-            sig,
-            conf,
-        };
-    }
-
-    // Asset dropdown options, grouped by submarket (e.g. "Volatility Indices", "Crash/Boom
-    // Indices") — SelectNative groups automatically via each item's `group` field.
+    // Asset dropdown options for the selected market, grouped by submarket (e.g. "Continuous
+    // Indices", "Major Pairs") — SelectNative groups automatically via each item's `group` field.
     get symbol_options() {
-        return this.available_symbols.map(s => ({
-            text: s.display_name,
-            value: s.symbol,
-            group: s.submarket_display_name,
-        }));
+        return getSymbolOptions(this.available_symbols, this.market);
     }
 
     // ── Sound (lazy AudioContext, matching the reference's beep()) ──
@@ -396,14 +347,14 @@ export default class SignalEngineStore {
     // The reference also guards a call to `_tpBeep`, but that function is never actually
     // defined anywhere in the reference app — the `typeof _tpBeep==='function'` check
     // always fails, so it's a no-op in practice and is not ported.
-    fireCrossSignal = (signal: 'BUY' | 'SELL', price: number) => {
+    fireCrossSignal = (signal: 'BUY' | 'SELL', price: number, confidence?: number, time?: number) => {
         this.cross_signal = signal;
         const marker: TChartMarker = {
-            time: this.pulse_data[this.pulse_data.length - 1]?.time ?? 0,
+            time: time ?? this.pulse_data[this.pulse_data.length - 1]?.time ?? 0,
             position: signal === 'BUY' ? 'belowBar' : 'aboveBar',
             color: signal === 'BUY' ? '#00e676' : '#ff5252',
             shape: signal === 'BUY' ? 'arrowUp' : 'arrowDown',
-            text: signal,
+            text: confidence === undefined ? signal : `${signal} ${Math.round(confidence * 100)}%`,
         };
         const next = [...this.chart_markers, marker];
         this.chart_markers = next.length > MAX_CHART_MARKERS ? next.slice(-MAX_CHART_MARKERS) : next;
@@ -426,11 +377,10 @@ export default class SignalEngineStore {
         this.has_set_initial_symbol = true;
     };
 
-    // Load available synthetic index symbols
+    // Load every active symbol (all markets, as on Charts)
     loadAvailableSymbols = async () => {
         if (api_base.has_active_symbols && (api_base.active_symbols as any[])?.length) {
-            const symbols = (api_base.active_symbols ?? []) as ActiveSymbols;
-            this.setAvailableSymbols(symbols.filter(s => s.market === 'synthetic_index'));
+            this.setAvailableSymbols((api_base.active_symbols ?? []) as ActiveSymbols);
             return;
         }
 
@@ -443,8 +393,7 @@ export default class SignalEngineStore {
             });
         }
         this.stream.requestActiveSymbols(symbols => {
-            const synth = (symbols || []).filter((s: any) => s.market === 'synthetic_index');
-            this.setAvailableSymbols(synth as ActiveSymbols);
+            this.setAvailableSymbols((symbols || []) as ActiveSymbols);
         });
     };
 
@@ -547,8 +496,10 @@ export default class SignalEngineStore {
     setSymbol = (symbol: string) => {
         if (!symbol || symbol === this.symbol) return;
         this.symbol = symbol;
+        this.market = getMarketOfSymbol(this.available_symbols, symbol) ?? this.market;
         this.tick_history = [];
         this.candle_history = [];
+        this.resetSmartLines();
         this.startMonitoring();
     };
 
@@ -556,31 +507,38 @@ export default class SignalEngineStore {
         if (granularity === this.granularity) return;
         this.granularity = granularity;
         this.candle_history = [];
+        this.resetSmartLines();
         if (this.stream && this.symbol) {
+            const symbol = this.symbol;
             this.stream.subscribeCandles(
-                this.symbol,
-                this.granularity,
-                candle => this.onCandle(candle),
-                candles => this.onCandlesUpdate(candles)
+                symbol,
+                granularity,
+                candle => {
+                    if (this.symbol !== symbol || this.granularity !== granularity) return;
+                    this.onCandle(candle);
+                },
+                candles => {
+                    if (this.symbol !== symbol || this.granularity !== granularity) return;
+                    this.onCandlesUpdate(candles);
+                }
             );
         }
     };
 
-    setActiveTab = (active_tab: TSignalEngineTab) => {
-        this.active_tab = active_tab;
-    };
-
-    // Faithful port of setDir/initOUGrid's barrier click handler (reference lines 14075-14090).
-    setActiveBarrier = (active_barrier: number) => {
-        this.active_barrier = active_barrier;
-    };
-
-    setActiveDir = (active_dir: TOUDirection) => {
-        this.active_dir = active_dir;
-    };
-
     setAvailableSymbols = (available_symbols: ActiveSymbols) => {
         this.available_symbols = available_symbols;
+        this.market = getMarketOfSymbol(available_symbols, this.symbol) ?? this.market;
+    };
+
+    // Switching market keeps the current asset if it belongs to the new market, otherwise
+    // jumps to that market's first asset (so there's always a live asset selected).
+    setMarket = (market: string) => {
+        if (!market || market === this.market) return;
+        this.market = market;
+        if (getMarketOfSymbol(this.available_symbols, this.symbol) !== market) {
+            const first = getFirstSymbolOfMarket(this.available_symbols, market);
+            if (first) this.setSymbol(first);
+        }
     };
 
     // Faithful port of the reference app's isUpdate ordering-enforcement

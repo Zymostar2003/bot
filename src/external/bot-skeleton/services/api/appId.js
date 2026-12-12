@@ -7,7 +7,7 @@ import { createPublicSocket } from './public-socket';
 
 // The legacy v3 endpoint (ws.derivws.com/websockets/v3) refuses connections, so by default the app uses Deriv's new
 // public endpoint. A server set on the /endpoint page (QA/testing) still goes to the legacy v3 URL.
-const isLegacyServerConfigured = () => !!localStorage.getItem('config.server_url');
+export const isLegacyServerConfigured = () => !!localStorage.getItem('config.server_url');
 
 const createLegacySocket = () => {
     const cleanedServer = getSocketURL().replace(/[^a-zA-Z0-9.]/g, '');

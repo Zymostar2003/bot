@@ -1,0 +1,126 @@
+import React from 'react';
+import clsx from 'clsx';
+import { observer } from 'mobx-react-lite';
+import { manual_trader_store as store } from '@/pages/manual-trader/manual-trader-store';
+import { setOptionsAccessToken, TOptionsAccount } from '@/pages/manual-trader/options-auth';
+import { Localize, localize } from '@deriv-com/translations';
+import './deriv-account-badge.scss';
+
+export const formatBalance = (account: TOptionsAccount) =>
+    `${Number(account.balance || 0).toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })} ${account.currency}`;
+
+const accountLabel = (account: TOptionsAccount) =>
+    account.account_type === 'real' ? localize('Real') : localize('Demo');
+
+// Header view of the new Deriv login: the selected account and balance, a demo/real switch and Log out.
+// It shares its state with Manual Trader (one login for the whole site).
+const DerivAccountBadge = observer(() => {
+    const [is_open, setOpen] = React.useState(false);
+    const ref = React.useRef<HTMLDivElement>(null);
+    const { account, accounts, is_loading_accounts, accounts_error } = store;
+    const active = accounts.filter(item => item.status === 'active');
+
+    React.useEffect(() => {
+        if (!is_open) return;
+        const close = (event: MouseEvent | KeyboardEvent) => {
+            if (event instanceof KeyboardEvent ? event.key === 'Escape' : !ref.current?.contains(event.target as Node))
+                setOpen(false);
+        };
+        document.addEventListener('mousedown', close);
+        document.addEventListener('keydown', close);
+        return () => {
+            document.removeEventListener('mousedown', close);
+            document.removeEventListener('keydown', close);
+        };
+    }, [is_open]);
+
+    let summary: React.ReactNode;
+    if (account) {
+        summary = (
+            <>
+                <span className={clsx('deriv-account__type', `deriv-account__type--${account.account_type}`)}>
+                    {accountLabel(account)}
+                </span>
+                <span className='deriv-account__balance'>{formatBalance(account)}</span>
+            </>
+        );
+    } else if (is_loading_accounts) {
+        summary = <span className='deriv-account__balance'>{localize('Loading…')}</span>;
+    } else {
+        summary = <span className='deriv-account__balance'>{localize('Deriv account')}</span>;
+    }
+
+    return (
+        <div className='deriv-account' ref={ref}>
+            <button
+                type='button'
+                className='deriv-account__button'
+                aria-haspopup='menu'
+                aria-expanded={is_open}
+                onClick={() => setOpen(open => !open)}
+            >
+                {summary}
+                <span className='deriv-account__caret' aria-hidden />
+            </button>
+            {is_open && (
+                <div className='deriv-account__menu' role='menu'>
+                    {accounts_error && <p className='deriv-account__error'>{accounts_error}</p>}
+                    {active.map(item => (
+                        <button
+                            key={item.account_id}
+                            type='button'
+                            role='menuitemradio'
+                            aria-checked={item.account_id === account?.account_id}
+                            className={clsx('deriv-account__item', {
+                                'deriv-account__item--selected': item.account_id === account?.account_id,
+                            })}
+                            disabled={store.is_busy}
+                            onClick={() => {
+                                store.setAccountType(item.account_type);
+                                setOpen(false);
+                            }}
+                        >
+                            <span className='deriv-account__item-name'>
+                                {accountLabel(item)}
+                                <small>{item.account_id}</small>
+                            </span>
+                            <span className='deriv-account__item-balance'>{formatBalance(item)}</span>
+                        </button>
+                    ))}
+                    {!is_loading_accounts && !accounts_error && !active.length && (
+                        <p className='deriv-account__hint'>
+                            <Localize i18n_default_text='No options accounts found for this login.' />
+                        </p>
+                    )}
+                    <div className='deriv-account__actions'>
+                        <button
+                            type='button'
+                            className='deriv-account__link'
+                            disabled={is_loading_accounts}
+                            onClick={() => store.loadAccounts()}
+                        >
+                            <Localize i18n_default_text='Refresh' />
+                        </button>
+                        <button
+                            type='button'
+                            role='menuitem'
+                            className='deriv-account__link deriv-account__link--logout'
+                            disabled={store.is_busy}
+                            onClick={() => {
+                                setOpen(false);
+                                setOptionsAccessToken(null);
+                            }}
+                        >
+                            <Localize i18n_default_text='Log out' />
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+});
+
+export default DerivAccountBadge;
