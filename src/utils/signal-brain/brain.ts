@@ -13,8 +13,15 @@
 //  - delta:    the Δ-lines Even/Odd rule (Even/Odd only), from one of the last 3 ticks, and only
 //              while its own history check on this asset isn't losing.
 //  - scanner:  the Scanner's scorer for the same contract (and against the opposite one).
-//  - history:  a self-check: the node's own calls replayed over the past ticks on this asset,
-//              scored against the digit that came next.
+//  - now:      is the pick still building or already fading? Its share in the latest 50 ticks
+//              against the latest 300. Hot runs end, and averages over long windows keep calling a
+//              digit hot after its run is over; this branch catches that, so a call that has
+//              expired can't be ready.
+//  - balance:  how this asset balanced after the same setup in the past. The replay finds every
+//              past moment where the same side led (and was rising, or fading, as now) and checks
+//              the digit that came next. If the leading side kept winning, the node follows it; if
+//              the market balanced back to the other side clearly enough (z ≤ −FLIP_Z over at least
+//              MIN_FLIP_SAMPLES setups), the node switches its call to the balancing side.
 //
 // The votes are combined as a weighted average (the consensus). Weights start from BASE_WEIGHTS
 // and are learned per asset: every past tick shows whether each branch's vote was right about the
@@ -29,21 +36,36 @@
 // All of this reads past ticks. Synthetic index digits come from a random number generator, so no
 // rule can promise the next digit; the self-check is there to show how the calls have really done.
 
-import { analyseWindows, CONFIRM_TICKS, pickKey, TAverageSignal, TDigitGroup } from '@/utils/agent/average-analysis';
+import {
+    analyseWindows,
+    CONFIRM_TICKS,
+    pickKey,
+    signalText,
+    TAverageSignal,
+    TDigitGroup,
+} from '@/utils/agent/average-analysis';
 import type { TDigitContract } from '@/utils/agent/even-odd-bot';
 import { backtestSignal, evaluateSignalAt, isSupported, parityOf, prefixCounts } from '@/utils/agent/even-odd-signal';
 import type { TContractType, TScoreResult } from '@/utils/scanner/types';
 
-export type TSourceId = 'av' | 'stats' | 'delta' | 'scanner' | 'history';
-export const SOURCE_IDS: TSourceId[] = ['av', 'stats', 'delta', 'scanner', 'history'];
+export type TSourceId = 'av' | 'stats' | 'delta' | 'scanner' | 'now' | 'balance';
+export const SOURCE_IDS: TSourceId[] = ['av', 'stats', 'delta', 'scanner', 'now', 'balance'];
 export const SOURCE_LABEL: Record<TSourceId, string> = {
     av: 'Av',
     stats: 'Stats',
     delta: 'Δ',
     scanner: 'Scanner',
-    history: 'Self-check',
+    now: 'Now',
+    balance: 'Balance',
 };
-export const BASE_WEIGHTS: Record<TSourceId, number> = { av: 1, stats: 1.2, delta: 0.6, scanner: 1, history: 1.2 };
+export const BASE_WEIGHTS: Record<TSourceId, number> = {
+    av: 1,
+    stats: 1.2,
+    delta: 0.6,
+    scanner: 1,
+    now: 0.9,
+    balance: 1.3,
+};
 
 export const LIVE_WINDOWS = [1000, 500, 300, 100, 50];
 // The replay must leave room for many past ticks inside the ~1200 kept in memory, so it skips the
@@ -53,11 +75,20 @@ export const REPLAY_WINDOWS = [500, 300, 100, 50];
 export const READY_CONSENSUS = 0.3;
 export const WATCH_CONSENSUS = 0.1;
 export const MIN_AGREE = 3;
+// A balance call stands on two branches: a clear lead (Av) and a record that this asset balances back.
+export const MIN_AGREE_BALANCE = 2;
 export const STRONG_AGAINST = -0.4;
 // A vote counts as for or against when it is at least this far from zero.
 export const VOTE_DEADBAND = 0.15;
 // Past calls needed before the self-check has a say.
 export const MIN_CHECK_CALLS = 8;
+// The balance branch switches the call to the balancing side only on clear evidence: at least this
+// many past setups like the current one, with the leading side winning this far below fair.
+export const MIN_FLIP_SAMPLES = 40;
+export const FLIP_Z = 2.2;
+// Momentum: the latest NOW_SHORT ticks against the latest NOW_LONG.
+export const NOW_SHORT = 50;
+export const NOW_LONG = 300;
 // Samples needed before a branch's learned weight moves from its base weight.
 const MIN_LEARN_SAMPLES = 20;
 
@@ -68,6 +99,22 @@ const SELECTION_Z: Record<TDigitGroup, number> = { evenodd: 0.56, overunder: 1.0
 
 export type TVote = { id: TSourceId; value: number; note: string };
 export type TBrainLevel = 'wait' | 'watch' | 'ready';
+/** Rising: the leading side is gaining in the latest ticks; fading: it is losing ground. */
+export type TPhase = 'rising' | 'fading';
+/** Follow the side that leads, or bet on the market balancing back to the other side. */
+export type TMode = 'follow' | 'balance';
+
+export type TForecast = {
+    mode: TMode;
+    phase: TPhase;
+    /** Past setups like this one (same group, same phase). */
+    samples: number;
+    /** How often the call's side came next in those setups (%), and its fair chance (%). */
+    rate: number;
+    fair: number;
+    /** z-score of the leading side's record in those setups (−: the market balanced back). */
+    z: number;
+};
 
 export type TBrainPick = {
     group: TDigitGroup;
@@ -95,6 +142,7 @@ export type TBrainPick = {
     held: number;
     level: TBrainLevel;
     av: TAverageSignal;
+    forecast: TForecast;
 };
 
 export type TSourceTally = { n: number; s: number };
@@ -102,6 +150,8 @@ export type TSelfCheck = { calls: number; hits: number; expected: number; varian
 export type TReplay = {
     sources: Record<TSourceId, TSourceTally>;
     checks: Record<TDigitGroup, TSelfCheck>;
+    /** Next-tick record of the leading side, per group and phase (see the balance branch). */
+    phases: Record<TDigitGroup, Record<TPhase, TSelfCheck>>;
 };
 
 export type TBrainReport = {
@@ -139,6 +189,29 @@ export const winningDigits = (contract: TDigitContract, barrier: number | null):
     }
 };
 
+// The other side of a pick: it wins exactly when the pick loses.
+export const complementOf = (
+    contract: TDigitContract,
+    barrier: number | null
+): { contract: TDigitContract; barrier: number | null } => {
+    const b = barrier ?? 0;
+    switch (contract) {
+        case 'DIGITEVEN':
+            return { contract: 'DIGITODD', barrier: null };
+        case 'DIGITODD':
+            return { contract: 'DIGITEVEN', barrier: null };
+        case 'DIGITOVER':
+            return { contract: 'DIGITUNDER', barrier: b + 1 };
+        case 'DIGITUNDER':
+            return { contract: 'DIGITOVER', barrier: b - 1 };
+        case 'DIGITMATCH':
+            return { contract: 'DIGITDIFF', barrier: b };
+        case 'DIGITDIFF':
+        default:
+            return { contract: 'DIGITMATCH', barrier: b };
+    }
+};
+
 type TCounts = number[][];
 
 const countIn = (counts: TCounts, from: number, to: number, digits: number[]) =>
@@ -150,6 +223,22 @@ const pctsAt = (counts: TCounts, end: number, window: number) => {
     const from = to - window;
     return Array.from({ length: 10 }, (_, d) => ((counts[to][d] - counts[from][d]) / window) * 100);
 };
+
+// Momentum of a pick: its share in the latest NOW_SHORT ticks against the latest NOW_LONG, as a
+// z-score. Below zero the pick is fading.
+const momentumZ = (counts: TCounts, end: number, contract: TDigitContract, barrier: number | null) => {
+    const wins = winningDigits(contract, barrier);
+    const p = wins.length / 10;
+    const to = end + 1;
+    const long = Math.min(NOW_LONG, to);
+    const short = Math.min(NOW_SHORT, long);
+    if (short < 10) return 0;
+    const s_short = countIn(counts, to - short, to, wins) / short;
+    const s_long = countIn(counts, to - long, to, wins) / long;
+    return (s_short - s_long) / Math.sqrt((p * (1 - p)) / short);
+};
+
+const phaseOf = (z: number): TPhase => (z >= 0 ? 'rising' : 'fading');
 
 // ── Branches ──
 
@@ -266,17 +355,40 @@ const scannerVote = (scores: TScannerScores, contract: TDigitContract, barrier: 
     return { id: 'scanner', value, note: `Scanner: ${verdict(own)} · against: ${verdict(rival)}` };
 };
 
-const historyVote = (check: TSelfCheck): TVote => {
-    if (check.calls < MIN_CHECK_CALLS) {
-        return { id: 'history', value: 0, note: `Only ${check.calls} past calls so far` };
+// Fading against the call counts in full; building with it only counts a little, since a side
+// gaining in the last 50 ticks is no reason on its own to expect more.
+// A balance call already reads the record for the current phase, so Now has no extra say there.
+const nowVote = (z: number, mode: TMode): TVote => {
+    if (mode === 'balance') {
+        return {
+            id: 'now',
+            value: 0,
+            note: `Last ${NOW_SHORT} ticks: the leading side is ${z >= 0 ? 'rising' : 'fading'}; the balance record for that phase decides`,
+        };
     }
-    const z = (check.hits - check.expected) / Math.sqrt(Math.max(check.variance, 1e-9));
-    const rate = (check.hits / check.calls) * 100;
-    const fair = (check.expected / check.calls) * 100;
+    const signed = z;
     return {
-        id: 'history',
-        value: Math.tanh(z / 2),
-        note: `Right ${rate.toFixed(0)}% of ${check.calls} past calls (fair ${fair.toFixed(0)}%)`,
+        id: 'now',
+        value: signed >= 0 ? 0.5 * Math.tanh(signed / 2) : Math.tanh(signed / 2),
+        note: `Last ${NOW_SHORT} ticks: the leading side is ${z >= 0 ? 'rising' : 'fading'} (z ${z.toFixed(2)})`,
+    };
+};
+
+const recordZ = (r: TSelfCheck) => (r.hits - r.expected) / Math.sqrt(Math.max(r.variance, 1e-9));
+
+const balanceVote = (f: TForecast, call_text: string): TVote => {
+    if (f.samples < MIN_CHECK_CALLS) {
+        return { id: 'balance', value: 0, note: `Only ${f.samples} past setups like this so far` };
+    }
+    // Following needs the record to back it (z above 1); a record near fair counts a little
+    // against, because then the lead tells nothing about the next tick.
+    const signed = f.mode === 'follow' ? f.z - 1 : -f.z;
+    return {
+        id: 'balance',
+        value: Math.tanh(signed / 2),
+        note: `After ${f.samples} setups like this (leader ${f.phase}), ${
+            f.mode === 'follow' ? 'the leading side' : 'the other side'
+        } came next ${f.rate.toFixed(0)}% (fair ${f.fair.toFixed(0)}%), so the call is ${call_text}`,
     };
 };
 
@@ -298,8 +410,10 @@ const emptyTallies = (): Record<TSourceId, TSourceTally> => ({
     stats: { n: 0, s: 0 },
     delta: { n: 0, s: 0 },
     scanner: { n: 0, s: 0 },
-    history: { n: 0, s: 0 },
+    now: { n: 0, s: 0 },
+    balance: { n: 0, s: 0 },
 });
+const emptyPhases = () => ({ rising: emptyCheck(), fading: emptyCheck() });
 const emptyCheck = (): TSelfCheck => ({ calls: 0, hits: 0, expected: 0, variance: 0 });
 
 // How much better than fair a vote turned out: +ve when the branch was right about the next digit.
@@ -339,8 +453,13 @@ export const replayBrain = (digits: number[], windows: number[] = REPLAY_WINDOWS
         overunder: emptyCheck(),
         matchesdiffers: emptyCheck(),
     };
+    const phases: TReplay['phases'] = {
+        evenodd: emptyPhases(),
+        overunder: emptyPhases(),
+        matchesdiffers: emptyPhases(),
+    };
     const longest = Math.max(...windows);
-    if (digits.length < longest + 2) return { sources, checks };
+    if (digits.length < longest + 2) return { sources, checks, phases };
     const counts = prefixCounts(digits);
 
     for (let end = longest - 1; end < digits.length - 1; end++) {
@@ -351,6 +470,15 @@ export const replayBrain = (digits: number[], windows: number[] = REPLAY_WINDOWS
             const wins = winningDigits(s.contract, s.barrier);
             const p = wins.length / 10;
             const won = wins.includes(next);
+            const mom = momentumZ(counts, end, s.contract, s.barrier);
+            // Every moment one side leads counts as a setup for the balance branch.
+            if (s.edge >= MIN_EDGE_OF[s.group] / 2) {
+                const rec = phases[s.group][phaseOf(mom)];
+                rec.calls += 1;
+                rec.hits += won ? 1 : 0;
+                rec.expected += p;
+                rec.variance += p * (1 - p);
+            }
             const votes: TVote[] = [
                 avVote(s, MIN_EDGE_OF[s.group]),
                 statsVote(counts, end, windows, s.group, s.contract, s.barrier),
@@ -359,6 +487,7 @@ export const replayBrain = (digits: number[], windows: number[] = REPLAY_WINDOWS
                 const dv = deltaVote(delta_found, s.contract);
                 if (dv) votes.push(dv);
             }
+            votes.push(nowVote(mom, 'follow'));
             votes.forEach(v => addTally(sources[v.id], v.value, won, p));
             const consensus = weighted(votes, BASE_WEIGHTS);
             if (s.is_signal && consensus >= READY_CONSENSUS) {
@@ -370,7 +499,7 @@ export const replayBrain = (digits: number[], windows: number[] = REPLAY_WINDOWS
             }
         });
     }
-    return { sources, checks };
+    return { sources, checks, phases };
 };
 
 export type TBrainInput = {
@@ -406,43 +535,79 @@ export const analyseBrain = ({ digits, scanner, learned, replay: given_replay, h
         );
 
     const picks = signals.map((s): TBrainPick => {
-        const fair = winningDigits(s.contract, s.barrier).length * 10;
+        // How this asset balanced after setups like this one decides whether to follow the
+        // leading side or call the balancing side.
+        const mom = momentumZ(counts, end, s.contract, s.barrier);
+        const phase = phaseOf(mom);
+        const record = replay.phases[s.group][phase];
+        const z_lead = record.calls ? recordZ(record) : 0;
+        const mode: TMode = record.calls >= MIN_FLIP_SAMPLES && z_lead <= -FLIP_Z ? 'balance' : 'follow';
+        const call =
+            mode === 'follow' ? { contract: s.contract, barrier: s.barrier } : complementOf(s.contract, s.barrier);
+        const fair = winningDigits(call.contract, call.barrier).length * 10;
+        const lead_rate = record.calls ? (record.hits / record.calls) * 100 : 0;
+        const lead_fair = record.calls ? (record.expected / record.calls) * 100 : 0;
+        const forecast: TForecast = {
+            mode,
+            phase,
+            samples: Math.round(record.calls),
+            rate: mode === 'follow' ? lead_rate : 100 - lead_rate,
+            fair: mode === 'follow' ? lead_fair : 100 - lead_fair,
+            z: z_lead,
+        };
+        const call_text = signalText(call);
+
+        // Av and stats measure how strongly one side leads: that backs following it, or, when the
+        // record says this asset balances back, betting on the other side.
         const votes: TVote[] = [
             avVote(s, MIN_EDGE_OF[s.group]),
             statsVote(counts, end, windows, s.group, s.contract, s.barrier),
         ];
         if (s.group === 'evenodd') {
-            const dv = deltaVote(delta_found, s.contract, delta_supported);
+            const dv = deltaVote(delta_found, call.contract, delta_supported);
             if (dv) votes.push(dv);
         }
-        const sv = scanner ? scannerVote(scanner, s.contract, s.barrier) : null;
+        const sv = scanner ? scannerVote(scanner, call.contract, call.barrier) : null;
         if (sv) votes.push(sv);
-        votes.push(historyVote(replay.checks[s.group]));
+        votes.push(nowVote(mom, mode));
+        votes.push(balanceVote(forecast, call_text));
 
         const consensus = weighted(votes, weights);
         const independent = weighted(votes, weights, 'scanner');
         const agree = votes.filter(v => v.value >= VOTE_DEADBAND).length;
         const against = votes.filter(v => v.value <= -VOTE_DEADBAND).length;
+        // Following needs the Av rule (edge on the averages, in every window). Balancing needs a
+        // clear lead to balance against, but not in every window: a market that balances back
+        // rarely lets one side lead everywhere.
+        const has_setup = mode === 'follow' ? s.is_signal : s.edge >= MIN_EDGE_OF[s.group];
         const is_candidate =
-            s.is_signal &&
+            has_setup &&
             consensus >= READY_CONSENSUS &&
-            agree >= MIN_AGREE &&
+            agree >= (mode === 'follow' ? MIN_AGREE : MIN_AGREE_BALANCE) &&
             !votes.some(v => v.value <= STRONG_AGAINST);
+        const key = pickKey(call);
         const before = held?.[s.group];
-        const held_count = held ? (is_candidate ? (before?.key === pickKey(s) ? before.count : 0) + 1 : 0) : 0;
+        const held_count = held ? (is_candidate ? (before?.key === key ? before.count : 0) + 1 : 0) : 0;
         const is_ready = is_candidate && (!held || held_count >= CONFIRM_TICKS);
         let level: TBrainLevel = 'wait';
         if (is_ready) level = 'ready';
         else if (is_candidate || (consensus >= WATCH_CONSENSUS && s.edge > 0)) level = 'watch';
 
+        // Following: the edge on the averages. Balancing: the edge the record shows for that side,
+        // shrunk toward fair while the record is short.
+        const edge =
+            mode === 'follow'
+                ? s.edge
+                : (forecast.rate - forecast.fair) * (forecast.samples / (forecast.samples + 200));
+
         return {
             group: s.group,
-            contract: s.contract,
-            barrier: s.barrier,
-            chance: round1(fair + s.edge * clamp(consensus, 0, 1)),
-            raw_chance: s.chance,
+            contract: call.contract,
+            barrier: call.barrier,
+            chance: round1(fair + edge * clamp(consensus, 0, 1)),
+            raw_chance: mode === 'follow' ? s.chance : round1(100 - s.chance),
             fair,
-            edge: s.edge,
+            edge: round1(edge),
             votes,
             consensus,
             independent,
@@ -453,6 +618,7 @@ export const analyseBrain = ({ digits, scanner, learned, replay: given_replay, h
             held: held_count,
             level,
             av: s,
+            forecast,
         };
     });
 

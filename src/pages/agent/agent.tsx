@@ -134,6 +134,10 @@ const shortPick = (p: Pick<TBrainPick, 'contract' | 'barrier'>) =>
 const toneOf = (p: TBrainPick | null) =>
     p?.contract === 'DIGITEVEN' ? 'even' : p?.contract === 'DIGITODD' ? 'odd' : p ? 'ai' : undefined;
 
+// Which side the past record counts: the side that led at the time, or the other side.
+const sideText = (p: TBrainPick) =>
+    p.forecast.mode === 'balance' ? localize('the other side') : localize('the leading side');
+
 const voteState = (value: number) => (value >= VOTE_DEADBAND ? 'yes' : value <= -VOTE_DEADBAND ? 'no' : 'none');
 
 type TBrainPanelProps = {
@@ -192,7 +196,19 @@ const BrainPanel = ({
                             data-testid={`dt_agent_av_${p.group}`}
                         >
                             <span className='agent-av__name'>
-                                <span className='agent-av__group'>{GROUP_TITLE[p.group]}</span>
+                                <span className='agent-av__group'>
+                                    {GROUP_TITLE[p.group]}{' '}
+                                    <em
+                                        className={`agent-av__mode agent-av__mode--${p.forecast.mode}`}
+                                        title={
+                                            p.forecast.mode === 'balance'
+                                                ? localize('This asset has balanced back after setups like this')
+                                                : localize('Following the side that leads')
+                                        }
+                                    >
+                                        {p.forecast.mode === 'balance' ? localize('Balance') : localize('Follow')}
+                                    </em>
+                                </span>
                                 <b className='agent-av__pick'>{signalText(p)}</b>
                             </span>
                             <span
@@ -239,6 +255,24 @@ const BrainPanel = ({
                                     </i>
                                 ))}
                             </span>
+                            {/* What came next after past setups like this one: the forecast the call rests on. */}
+                            {p.forecast.samples > 0 && (
+                                <span className='agent-av__forecast'>
+                                    <Localize
+                                        i18n_default_text='After {{n}} setups like this ({{phase}}), {{side}} came next {{rate}}% · fair {{fair}}%'
+                                        values={{
+                                            n: p.forecast.samples,
+                                            phase:
+                                                p.forecast.phase === 'rising'
+                                                    ? localize('leader rising')
+                                                    : localize('leader fading'),
+                                            side: sideText(p),
+                                            rate: p.forecast.rate.toFixed(1),
+                                            fair: p.forecast.fair.toFixed(1),
+                                        }}
+                                    />
+                                </span>
+                            )}
                         </li>
                     );
                 })}
@@ -430,14 +464,8 @@ const Agent = observer(() => {
     const best = report?.best ?? null;
     const best_ready = best?.level === 'ready' ? best : null;
     const record = report ? brainMemory.record(symbol) : { wins: 0, losses: 0 };
-    const self_check = React.useMemo(() => {
-        if (!report) return null;
-        const checks = Object.values(report.replay.checks);
-        const calls = checks.reduce((n, c) => n + c.calls, 0);
-        const hits = checks.reduce((n, c) => n + c.hits, 0);
-        const expected = checks.reduce((n, c) => n + c.expected, 0);
-        return calls ? { calls, rate: (hits / calls) * 100, fair: (expected / calls) * 100 } : null;
-    }, [report]);
+    const forecast = best?.forecast;
+    const modeText = (p: TBrainPick) => (p.forecast.mode === 'balance' ? localize('balance') : localize('follow'));
     const last_scan = brainMemory.lastScan(symbol);
 
     // The node's panel. While it's open the digit boxes show the Av averages it reads.
@@ -612,9 +640,10 @@ const Agent = observer(() => {
                             {!report && <Localize i18n_default_text='Starting the AI node…' />}
                             {report && best_ready && (
                                 <Localize
-                                    i18n_default_text='{{pick}} ready · {{agree}}/{{total}} branches · {{chance}}%'
+                                    i18n_default_text='{{pick}} ready · {{mode}} · {{agree}}/{{total}} branches · {{chance}}%'
                                     values={{
                                         pick: signalText(best_ready),
+                                        mode: modeText(best_ready),
                                         agree: best_ready.agree,
                                         total: best_ready.votes.length,
                                         chance: best_ready.chance.toFixed(1),
@@ -623,24 +652,30 @@ const Agent = observer(() => {
                             )}
                             {report && best && !best_ready && (
                                 <Localize
-                                    i18n_default_text='Watching {{pick}} · {{agree}}/{{total}} branches'
-                                    values={{ pick: signalText(best), agree: best.agree, total: best.votes.length }}
+                                    i18n_default_text='Watching {{pick}} · {{mode}} · {{agree}}/{{total}} branches'
+                                    values={{
+                                        pick: signalText(best),
+                                        mode: modeText(best),
+                                        agree: best.agree,
+                                        total: best.votes.length,
+                                    }}
                                 />
                             )}
                             {report && !best && <Localize i18n_default_text='No call: the branches disagree' />}
                         </span>
                         <span className='agent-signal__stats'>
-                            {self_check ? (
+                            {best && forecast && forecast.samples > 0 ? (
                                 <Localize
-                                    i18n_default_text='Self-check {{rate}}% of {{calls}} (fair {{fair}}%)'
+                                    i18n_default_text='Past: {{side}} came next {{rate}}% of {{n}} like this (fair {{fair}}%)'
                                     values={{
-                                        rate: self_check.rate.toFixed(0),
-                                        calls: self_check.calls,
-                                        fair: self_check.fair.toFixed(0),
+                                        side: sideText(best),
+                                        rate: forecast.rate.toFixed(0),
+                                        n: forecast.samples,
+                                        fair: forecast.fair.toFixed(0),
                                     }}
                                 />
                             ) : (
-                                <Localize i18n_default_text='Self-check: no calls yet' />
+                                <Localize i18n_default_text='Learning how this market balances…' />
                             )}
                             {' · '}
                             <Localize

@@ -844,6 +844,29 @@
         }
     }
 
+    // Follow / Balance: whether the call follows the leading side or bets on the market balancing back.
+    &__mode {
+        padding: 0 0.4rem;
+        border-radius: 0.4rem;
+        background: color-mix(in srgb, #2563eb 16%, transparent);
+        color: #2563eb;
+        font-size: 0.9rem;
+        font-style: normal;
+        font-weight: bold;
+
+        &--balance {
+            background: color-mix(in srgb, #d97706 18%, transparent);
+            color: #d97706;
+        }
+    }
+
+    &__forecast {
+        grid-column: 1 / -1;
+        font-size: 1rem;
+        color: var(--text-less-prominent);
+        font-variant-numeric: tabular-nums;
+    }
+
     &__note {
         margin: 0;
         font-size: var(--text-size-xxxs);

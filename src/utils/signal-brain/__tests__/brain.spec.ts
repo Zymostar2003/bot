@@ -1,5 +1,6 @@
 import {
     analyseBrain,
+    complementOf,
     CONFIRM_TICKS,
     heldOf,
     learnedWeights,
@@ -18,6 +19,31 @@ const rng = (seed: number) => () => {
 };
 
 // Fair digits: every digit equally likely.
+// tilt > 0: digits frequent in the last 50 ticks get likelier (the leader keeps leading);
+// tilt < 0: they get rarer (the market balances back).
+const tilted = (n: number, tilt: number, seed: number) => {
+    const r = rng(seed * 31 + 5);
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+        const c = new Array(10).fill(0);
+        out.slice(-50).forEach(d => {
+            c[d] += 1;
+        });
+        const w = c.map(x => Math.exp(tilt * (x - 5)));
+        let u = r() * w.reduce((a, b) => a + b, 0);
+        let pick = 9;
+        for (let d = 0; d < 10; d++) {
+            u -= w[d];
+            if (u < 0) {
+                pick = d;
+                break;
+            }
+        }
+        out.push(pick);
+    }
+    return out;
+};
+
 const fairDigits = (n: number, seed = 1) => {
     const r = rng(seed);
     return Array.from({ length: n }, () => Math.floor(r() * 10));
@@ -49,22 +75,52 @@ describe('signal brain', () => {
         expect(eo.contract).toBe('DIGITODD');
         expect(eo.consensus).toBeGreaterThan(0.3);
         expect(eo.votes.find(v => v.id === 'stats')!.value).toBeGreaterThan(0.5);
-        expect(eo.votes.find(v => v.id === 'history')!.value).toBeGreaterThan(0);
+        expect(eo.votes.find(v => v.id === 'balance')!.value).toBeGreaterThan(0);
+        expect(eo.forecast.mode).toBe('follow');
         expect(eo.level).toBe('ready'); // a snapshot needs no hold
         expect(report.best?.group).toBe('evenodd');
     });
 
-    it('stays quiet on fair digits most of the time', () => {
+    it('stays quiet on fair digits live', () => {
         let ready = 0;
-        let runs = 0;
-        for (let seed = 1; seed <= 12; seed++) {
-            const report = analyseBrain({ digits: fairDigits(1200, seed) });
-            report.picks.forEach(p => {
-                runs += 1;
-                if (p.level === 'ready') ready += 1;
-            });
+        let picks = 0;
+        for (let seed = 1; seed <= 4; seed++) {
+            brainMemory.clear();
+            const digits = fairDigits(1400, seed);
+            const session = new BrainSession('FAIR');
+            for (let n = 1200; n < 1400; n++) {
+                session.update(digits.slice(n - 1200, n)).picks.forEach(p => {
+                    picks += 1;
+                    if (p.level === 'ready') ready += 1;
+                });
+            }
         }
-        expect(ready / runs).toBeLessThan(0.15);
+        expect(ready / picks).toBeLessThan(0.06);
+    });
+
+    it('follows a market whose leader keeps leading, and switches sides when it balances back', () => {
+        const modes = (tilt: number) => {
+            const out = { follow: 0, balance: 0 };
+            for (let seed = 1; seed <= 8; seed++) {
+                analyseBrain({ digits: tilted(1200, tilt, seed) }).picks.forEach(p => {
+                    out[p.forecast.mode] += 1;
+                });
+            }
+            return out;
+        };
+        const persist = modes(0.15);
+        const balance = modes(-0.15);
+        const fair = modes(0);
+        expect(persist.balance).toBe(0);
+        expect(balance.balance / (balance.balance + balance.follow)).toBeGreaterThan(0.3);
+        expect(fair.balance / (fair.balance + fair.follow)).toBeLessThan(0.1);
+    });
+
+    it('calls the balancing side as the other side of the leader', () => {
+        expect(complementOf('DIGITODD', null)).toEqual({ contract: 'DIGITEVEN', barrier: null });
+        expect(complementOf('DIGITOVER', 4)).toEqual({ contract: 'DIGITUNDER', barrier: 5 });
+        expect(complementOf('DIGITMATCH', 6)).toEqual({ contract: 'DIGITDIFF', barrier: 6 });
+        expect(winningDigits('DIGITUNDER', 5)).toEqual([0, 1, 2, 3, 4]);
     });
 
     it('the self-check finds no edge on fair digits and a real one on biased digits', () => {
