@@ -6,8 +6,16 @@ import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
 import useActiveSymbols from '@/hooks/useActiveSymbols';
 import { useStore } from '@/hooks/useStore';
+import {
+    analyseAverages,
+    averagePcts,
+    MIN_EDGE,
+    signalText,
+    TAverageSignal,
+    TDigitGroup,
+} from '@/utils/agent/average-analysis';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
-import { configureEvenOddBot } from '@/utils/agent/even-odd-bot';
+import { configureDigitBot, TDigitContract } from '@/utils/agent/even-odd-bot';
 import { backtestSignal, evaluateSignal, isSupported, parityOf, TParity, TSignal } from '@/utils/agent/even-odd-signal';
 import { DerivStream } from '@/utils/deriv-websocket';
 import {
@@ -117,6 +125,108 @@ const AgentRail = ({ buttons }: { buttons: TRailButton[] }) => (
     </nav>
 );
 
+const GROUP_TITLE: Record<TDigitGroup, string> = {
+    evenodd: 'Even/Odd',
+    overunder: 'Over/Under',
+    matchesdiffers: 'Matches/Differs',
+};
+
+type TAverageAnalysisProps = {
+    signals: TAverageSignal[];
+    is_ready: boolean;
+    tick_count: number;
+    can_trade: boolean;
+    is_loading: boolean;
+    has_error: boolean;
+    onOpen: (signal: TAverageSignal) => void;
+    onClose: () => void;
+};
+
+// Small popup shown with Av on: one row per digit contract with its best pick from the averages,
+// the chance it gives, and a button that opens the bot already set to that pick.
+const AverageAnalysis = ({
+    signals,
+    is_ready,
+    tick_count,
+    can_trade,
+    is_loading,
+    has_error,
+    onOpen,
+    onClose,
+}: TAverageAnalysisProps) => (
+    <div className='agent-av' role='dialog' aria-label={localize('Average analysis')} data-testid='dt_agent_av'>
+        <div className='agent-av__head'>
+            <span className='agent-av__live' aria-hidden='true' />
+            <b className='agent-av__title'>
+                <Localize i18n_default_text='Av analysis' />
+            </b>
+            <span className='agent-av__sub'>
+                <Localize i18n_default_text='1000 · 500 · 300 · 100 · 50' />
+            </span>
+            <button type='button' className='agent-av__close' aria-label={localize('Close')} onClick={onClose}>
+                ✕
+            </button>
+        </div>
+        {!is_ready ? (
+            <p className='agent-av__note'>
+                <Localize
+                    i18n_default_text='Analysing… {{count}} / {{total}} ticks'
+                    values={{ count: Math.min(tick_count, ROLLING_WINDOWS[0]), total: ROLLING_WINDOWS[0] }}
+                />
+            </p>
+        ) : (
+            <ul className='agent-av__list'>
+                {signals.map(s => (
+                    <li
+                        key={s.group}
+                        className={classNames('agent-av__row', { 'agent-av__row--signal': s.is_signal })}
+                        data-testid={`dt_agent_av_${s.group}`}
+                    >
+                        <span className='agent-av__name'>
+                            <span className='agent-av__group'>{GROUP_TITLE[s.group]}</span>
+                            <b className='agent-av__pick'>{signalText(s)}</b>
+                        </span>
+                        <span className='agent-av__chance'>
+                            {s.chance.toFixed(1)}%{' '}
+                            <small>
+                                {s.edge >= 0 ? '+' : ''}
+                                {s.edge.toFixed(1)}
+                            </small>
+                        </span>
+                        <button
+                            type='button'
+                            className='agent-av__open'
+                            disabled={!s.is_signal || !can_trade || is_loading}
+                            title={
+                                s.is_signal
+                                    ? localize('Open the bot set to {{pick}}', { pick: signalText(s) })
+                                    : localize('Needs +{{edge}} over the fair chance', { edge: MIN_EDGE[s.group] })
+                            }
+                            onClick={() => onOpen(s)}
+                        >
+                            {s.is_signal ? (
+                                <Localize i18n_default_text='Open bot' />
+                            ) : (
+                                <Localize i18n_default_text='Weak' />
+                            )}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        )}
+        {!can_trade && (
+            <p className='agent-av__note'>
+                <Localize i18n_default_text='Digit bots open for Continuous Indices only.' />
+            </p>
+        )}
+        {has_error && (
+            <p className='agent-av__note agent-av__note--error' role='alert'>
+                <Localize i18n_default_text='Could not open the bot. Please try again.' />
+            </p>
+        )}
+    </div>
+);
+
 const Agent = observer(() => {
     const { dashboard, chart_store } = useStore();
     const bot_builder_symbol = dashboard?.bot_builder_symbol;
@@ -190,6 +300,14 @@ const Agent = observer(() => {
     const digit_freq = window_pcts[rolling_window];
     const freq_hi = Math.max(...digit_freq);
     const freq_lo = Math.min(...digit_freq);
+
+    // "Av": each digit's share averaged over every rolling window. While it's on, the digit boxes
+    // show these averages and the analysis popup reads them.
+    const [show_avg, setShowAvg] = React.useState(false);
+    const avg_pcts = React.useMemo(() => averagePcts(ROLLING_WINDOWS.map(w => window_pcts[w])), [window_pcts]);
+    const box_pcts = show_avg ? avg_pcts : digit_freq;
+    const box_hi = Math.max(...box_pcts);
+    const box_lo = Math.min(...box_pcts);
     // Map a strength% to a viewBox y, scaled to the current spread (padded) so the line uses the
     // height well without ever touching the top/bottom walls.
     const strengthY = React.useMemo(() => {
@@ -310,27 +428,38 @@ const Agent = observer(() => {
     // Tapping the signal opens the Universal Risk Manager in Bot Builder, set to trade the signalled
     // side on this asset; the user only changes the stake, or just presses Run.
     const [bot_status, setBotStatus] = React.useState<'idle' | 'loading' | 'error'>('idle');
-    const openSignalBot = async () => {
-        if (!signal || !symbol_info || bot_status === 'loading') return;
+    // Loads the Universal Risk Manager set to one digit contract (and its barrier) on this asset,
+    // then switches to Bot Builder.
+    const openDigitBot = async (contract: TDigitContract, barrier: number | null) => {
+        if (!symbol_info || bot_status === 'loading') return;
         const bot = DELTAPRIME_BOTS.find(b => b.id === 'universal-risk-manager');
         if (!bot) return;
         setBotStatus('loading');
         try {
-            const xml = configureEvenOddBot(await bot.loadXml(), {
-                side: signal.side,
+            const xml = configureDigitBot(await bot.loadXml(), {
+                contract,
+                barrier,
                 symbol,
                 market: symbol_info.market,
                 submarket: symbol_info.submarket,
             });
-            await loadBotIntoBuilder(xml, `${bot.name} (${signal.side === 'EVEN' ? 'Even' : 'Odd'})`);
+            await loadBotIntoBuilder(xml, `${bot.name} (${signalText({ contract, barrier })})`);
             setBotStatus('idle');
+            setShowAvg(false);
             dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);
         } catch (e) {
             setBotStatus('error');
             // eslint-disable-next-line no-console
-            console.error('Failed to open the Even/Odd bot:', e);
+            console.error('Failed to open the digit bot:', e);
         }
     };
+    const openSignalBot = () => {
+        if (signal) openDigitBot(signal.side === 'EVEN' ? 'DIGITEVEN' : 'DIGITODD', null);
+    };
+
+    // Av analysis: Even/Odd, Over/Under and Matches/Differs read from the averaged shares.
+    const avg_signals = React.useMemo(() => analyseAverages(avg_pcts), [avg_pcts]);
+    const avg_ready = digits.length >= ROLLING_WINDOWS[0];
     const backtest_rate = backtest.samples ? Math.round((backtest.wins / backtest.samples) * 100) : null;
 
     const rail_buttons: TRailButton[] = [
@@ -347,6 +476,14 @@ const Agent = observer(() => {
             is_pulsing: !!signal && bot_status !== 'loading',
             is_disabled: !signal || bot_status === 'loading',
             onClick: openSignalBot,
+        },
+        {
+            id: 'average',
+            label: localize('Av: average of all windows, with Even/Odd, Over/Under and Matches/Differs analysis'),
+            icon: null,
+            badge: 'Av',
+            onClick: () => setShowAvg(v => !v),
+            is_active: show_avg,
         },
         {
             id: 'delta_lines',
@@ -434,13 +571,16 @@ const Agent = observer(() => {
                             </button>
                         ))}
                     </div>
-                    <div className='agent-window__digits'>
-                        {digit_freq.map((pct, d) => (
+                    <div
+                        className={classNames('agent-window__digits', { 'agent-window__digits--avg': show_avg })}
+                        aria-label={show_avg ? localize('Average share of every window') : undefined}
+                    >
+                        {box_pcts.map((pct, d) => (
                             <div
                                 key={d}
                                 className={classNames('agent-window__digit', {
-                                    'agent-window__digit--high': ready && pct === freq_hi,
-                                    'agent-window__digit--low': ready && pct === freq_lo,
+                                    'agent-window__digit--high': ready && pct === box_hi,
+                                    'agent-window__digit--low': ready && pct === box_lo,
                                 })}
                                 data-testid={`dt_agent_digit_${d}`}
                             >
@@ -630,6 +770,19 @@ const Agent = observer(() => {
                     )}
                 </div>
             </div>
+
+            {show_avg && (
+                <AverageAnalysis
+                    signals={avg_signals}
+                    is_ready={avg_ready}
+                    tick_count={digits.length}
+                    can_trade={can_signal}
+                    is_loading={bot_status === 'loading'}
+                    has_error={bot_status === 'error'}
+                    onOpen={s => openDigitBot(s.contract, s.barrier)}
+                    onClose={() => setShowAvg(false)}
+                />
+            )}
         </div>
     );
 });
