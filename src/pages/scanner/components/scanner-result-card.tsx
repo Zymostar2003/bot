@@ -21,20 +21,20 @@ const ScannerResultCard = ({ result, onApply, onDismiss, onFindEntry }: TScanner
     const is_signal = result.quality === 'SIGNAL';
     return (
         <div className={`scanner-result-card scanner-result-card--${is_signal ? 'signal' : 'watch'}`}>
-            <div className='scanner-result-card__banner'>
-                {is_signal ? (
-                    <>
-                        <AppIcon name='flame' className='icon-text__icon' color='var(--status-warning)' />
-                        <Localize i18n_default_text='Signal' />
-                    </>
-                ) : (
-                    <>
-                        <AppIcon name='eye' className='icon-text__icon' />
-                        <Localize i18n_default_text='Watch' />
-                    </>
-                )}
-            </div>
             <div className='scanner-result-card__main'>
+                <span className='scanner-result-card__banner'>
+                    {is_signal ? (
+                        <>
+                            <AppIcon name='flame' className='icon-text__icon' color='var(--status-warning)' />
+                            <Localize i18n_default_text='Signal' />
+                        </>
+                    ) : (
+                        <>
+                            <AppIcon name='eye' className='icon-text__icon' />
+                            <Localize i18n_default_text='Watch' />
+                        </>
+                    )}
+                </span>
                 <span className='scanner-result-card__asset'>{result.assetLabel}</span>
                 <span className='scanner-result-card__contract'>{getContractText(result)}</span>
                 {result.trend && (
@@ -54,7 +54,7 @@ const ScannerResultCard = ({ result, onApply, onDismiss, onFindEntry }: TScanner
                     <Localize i18n_default_text='Apply' />
                 </button>
                 <button type='button' className='scanner-result-card__find-entry' onClick={() => onFindEntry(result)}>
-                    <AppIcon name='crosshair' size={14} />
+                    <AppIcon name='crosshair' size={12} />
                     <Localize i18n_default_text='Find entry' />
                 </button>
                 <button type='button' className='scanner-result-card__dismiss' onClick={() => onDismiss(result)}>

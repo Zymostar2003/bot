@@ -11,7 +11,7 @@ import ScannerWatchCard from './scanner-watch-card';
 
 // Results area: _sc.results is already sorted score-descending by ScannerStore.scan()
 // (faithful port of the reference's `_sc.results.sort(...)`, reference lines 16913-16915) —
-// the top result renders as a larger card (its reasons folded under "Why?"), the rest as smaller rows
+// the top result renders as a larger card (its reasons folded under "Why?"), the next two as smaller rows
 // (reference's scout-hero-card + scout-mini-card split). No scan log / performance panel /
 // live validator in v1 (deferred).
 //
@@ -20,6 +20,9 @@ import ScannerWatchCard from './scanner-watch-card';
 // best combo regardless of quality — usually isn't. Rather than a bare "no signals" message,
 // show the regime context (why nothing qualified) plus the closest candidates for
 // informational reference. Nothing in this fallback is applyable to the bot.
+// Only the best result and the next two are shown; the rest are noise on a phone.
+const MAX_EXTRA_ROWS = 2;
+
 const ScannerResults = observer(() => {
     const scanner_store = useScannerStore();
     const { results, all_scored, regime_counts, status, is_scanning, applyResult, dismissResult, startEntryWatch } =
@@ -44,7 +47,7 @@ const ScannerResults = observer(() => {
                         <ScannerWatchCard result={watch_top} />
                         {!!watch_rest.length && (
                             <div className='scanner__results-list'>
-                                {watch_rest.slice(0, 4).map(result => (
+                                {watch_rest.slice(0, MAX_EXTRA_ROWS).map(result => (
                                     <ScannerResultRow key={`${result.asset}-${result.ct}`} result={result} readOnly />
                                 ))}
                             </div>
@@ -81,7 +84,7 @@ const ScannerResults = observer(() => {
             <ScannerEntryWatch />
             {!!rest.length && (
                 <div className='scanner__results-list'>
-                    {rest.map(result => (
+                    {rest.slice(0, MAX_EXTRA_ROWS).map(result => (
                         <ScannerResultRow
                             key={`${result.asset}-${result.ct}`}
                             result={result}

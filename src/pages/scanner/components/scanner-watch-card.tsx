@@ -14,11 +14,11 @@ type TScannerWatchCardProps = {
 // signal-only boundary in TradeSetupStore.applyFromScanner).
 const ScannerWatchCard = ({ result }: TScannerWatchCardProps) => (
     <div className='scanner-result-card scanner-result-card--reject'>
-        <div className='scanner-result-card__banner'>
-            <AppIcon name='search' className='icon-text__icon' />
-            <Localize i18n_default_text='No signal yet · closest match' />
-        </div>
         <div className='scanner-result-card__main'>
+            <span className='scanner-result-card__banner'>
+                <AppIcon name='search' className='icon-text__icon' />
+                <Localize i18n_default_text='Closest' />
+            </span>
             <span className='scanner-result-card__asset'>{result.assetLabel}</span>
             <span className='scanner-result-card__contract'>{getContractText(result)}</span>
         </div>
