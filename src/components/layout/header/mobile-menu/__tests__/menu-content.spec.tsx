@@ -10,8 +10,6 @@ jest.mock('@deriv-com/ui', () => ({
     useDevice: jest.fn(() => ({ isDesktop: false })),
 }));
 
-jest.mock('../../platform-switcher', () => jest.fn(() => <div>Mock Platform Switcher</div>));
-
 describe('MenuContent Component', () => {
     const mock_store = mockStore(mock_ws as any);
 
@@ -28,9 +26,10 @@ describe('MenuContent Component', () => {
         });
     });
 
-    it('renders PlatformSwitcher and only the Dark theme item', () => {
+    it('renders only the Dark theme item, without the platform switcher', () => {
         render(<MenuContent />, { wrapper });
-        expect(screen.getByText(/Mock Platform Switcher/)).toBeInTheDocument();
+        expect(screen.queryByText(/SmartTrader/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Looking for CFDs/)).not.toBeInTheDocument();
         expect(screen.getByText(/Dark theme/)).toBeInTheDocument();
         expect(screen.queryByText(/Trader's Hub/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Deriv.com/)).not.toBeInTheDocument();
