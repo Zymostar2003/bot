@@ -94,7 +94,9 @@ const SignalCard = ({
     is_loading: boolean;
     onOpenBot: (signal: TCopilotSignal) => void;
 }) => {
-    const [now, setNow] = React.useState(Date.now());
+    // The timer only re-renders the card; the time is read fresh, since it stops between signals and
+    // its last value would make a new signal look longer than 15 seconds.
+    const [, setNow] = React.useState(0);
     const is_live = !!signal && !signal.done;
     React.useEffect(() => {
         if (!is_live) return;
@@ -113,6 +115,7 @@ const SignalCard = ({
             </div>
         );
     }
+    const now = Date.now();
     const left = Math.max(0, Math.ceil((signal.ends - now) / 1000));
     const share = Math.max(0, Math.min(1, (signal.ends - now) / SIGNAL_MS));
     return (

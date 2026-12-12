@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { configureDigitBot, configureEvenOddBot } from '../even-odd-bot';
+import { configureDigitBot, configureEvenOddBot, isSameBot } from '../even-odd-bot';
 
 const URM_XML = fs.readFileSync(path.resolve(__dirname, '../../../xml/deltaprime/universal-risk-manager.xml'), 'utf8');
 const ASSET = { symbol: '1HZ100V', market: 'synthetic_index', submarket: 'random_index' };
@@ -49,5 +49,50 @@ describe('configureDigitBot on the Universal Risk Manager', () => {
         const doc = parse(configureDigitBot(once, { contract: 'DIGITUNDER', barrier: 7, ...ASSET }));
         expect(tradeOptions(doc).querySelectorAll('value[name="PREDICTION"]')).toHaveLength(1);
         expect(tradeOptions(doc).querySelector('value[name="PREDICTION"] field[name="NUM"]')?.textContent).toBe('7');
+    });
+});
+
+// What Bot Builder hands back for the bot after the user edited it: Blockly writes mutations as
+// <mutation …></mutation>, and here Take Profit is 9 and Stop Loss 20 instead of 3 and 6.
+const userCopy = () =>
+    URM_XML.replace(/ collection="false"/, '')
+        .replace(/<mutation([^>]*)\/>/g, '<mutation$1></mutation>')
+        .replace(
+            /(Take Profit<\/field>\s*<value name="VALUE">\s*<block type="math_number">\s*<field name="NUM">)3/,
+            '$19'
+        )
+        .replace(
+            /(Stop Loss<\/field>\s*<value name="VALUE">\s*<block type="math_number">\s*<field name="NUM">)6/,
+            '$120'
+        );
+const initValue = (doc: Document, name: string) =>
+    Array.from(doc.querySelectorAll('block[type="variables_set"]'))
+        .find(b => b.querySelector(':scope > field[name="VAR"]')?.textContent === name)
+        ?.querySelector(':scope > value[name="VALUE"] field[name="NUM"]')?.textContent;
+
+describe("setting up a signal on the user's own copy of the bot", () => {
+    it('recognises the bot by its variables', () => {
+        expect(isSameBot(userCopy(), URM_XML)).toBe(true);
+        expect(isSameBot(null, URM_XML)).toBe(false);
+        const other =
+            '<xml><variables><variable id="a">Stake</variable></variables><block type="trade_definition_tradeoptions"></block></xml>';
+        expect(isSameBot(other, URM_XML)).toBe(false);
+    });
+
+    it('keeps the Run once at start values and changes only the trade', () => {
+        const before = parse(userCopy());
+        expect(initValue(before, 'Take Profit')).toBe('9');
+        const doc = parse(configureDigitBot(userCopy(), { contract: 'DIGITUNDER', barrier: 6, ...ASSET }));
+        expect(doc.querySelector('parsererror')).toBeNull();
+        expect(initValue(doc, 'Take Profit')).toBe('9');
+        expect(initValue(doc, 'Stop Loss')).toBe('20');
+        for (const name of ['Stake', 'Initial Stake', 'Martingale', 'Max Consecutive Losses']) {
+            expect(initValue(doc, name)).toBe(initValue(before, name));
+        }
+        expect(fieldValues(doc, 'TYPE_LIST')).toEqual(['DIGITUNDER']);
+        const options = tradeOptions(doc);
+        expect(options.querySelectorAll('mutation')).toHaveLength(1);
+        expect(options.querySelector('mutation')?.getAttribute('has_prediction')).toBe('true');
+        expect(options.querySelector('value[name="PREDICTION"] field[name="NUM"]')?.textContent).toBe('6');
     });
 });

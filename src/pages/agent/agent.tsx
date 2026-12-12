@@ -8,7 +8,7 @@ import useActiveSymbols from '@/hooks/useActiveSymbols';
 import { useStore } from '@/hooks/useStore';
 import { averagePcts, signalText, TDigitGroup } from '@/utils/agent/average-analysis';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
-import { configureDigitBot, TDigitContract } from '@/utils/agent/even-odd-bot';
+import { configureDigitBot, isSameBot, TDigitContract } from '@/utils/agent/even-odd-bot';
 import { DB_WINDOWS } from '@/utils/agent-db/record';
 import { TickRecorder } from '@/utils/agent-db/recorder';
 import { getAgentStore } from '@/utils/agent-db/store';
@@ -47,7 +47,7 @@ import {
 } from '@deriv/quill-icons/LabelPaired';
 import { Localize, localize } from '@deriv-com/translations';
 import { DELTAPRIME_BOTS } from '../deltaprime-bots/bots';
-import { loadBotIntoBuilder } from '../deltaprime-bots/open-bot';
+import { loadBotIntoBuilder, workspaceXml } from '../deltaprime-bots/open-bot';
 import CopilotPanel from './copilot-panel';
 import DataPanel from './data-panel';
 import './agent.scss';
@@ -530,7 +530,9 @@ const Agent = observer(() => {
     const live_signal = copilot_signal && !copilot_signal.done ? copilot_signal : null;
 
     // Opening a call loads the Universal Risk Manager in Bot Builder, set to the pick on this asset;
-    // the user only changes the stake, or just presses Run.
+    // the user only changes the stake, or just presses Run. When Bot Builder already holds that bot,
+    // the user's copy is edited instead, so the Run once at start values they set (stake, martingale,
+    // take profit, stop loss…) stay as they are: only the asset, contract and prediction change.
     const [bot_status, setBotStatus] = React.useState<'idle' | 'loading' | 'error'>('idle');
     const openDigitBot = async (contract: TDigitContract, barrier: number | null) => {
         if (!symbol_info || bot_status === 'loading') return;
@@ -538,7 +540,9 @@ const Agent = observer(() => {
         if (!bot) return;
         setBotStatus('loading');
         try {
-            const xml = configureDigitBot(await bot.loadXml(), {
+            const template = await bot.loadXml();
+            const current = workspaceXml();
+            const xml = configureDigitBot(isSameBot(current, template) ? current! : template, {
                 contract,
                 barrier,
                 symbol,
