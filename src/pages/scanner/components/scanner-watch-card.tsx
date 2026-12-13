@@ -11,7 +11,7 @@ type TScannerWatchCardProps = {
 
 // Shown when nothing in the scan cleared the signal bar: the closest candidate, for reference only.
 // No Apply/Dismiss: applying a combo that didn't qualify to the bot would be misleading (see the
-// signal-only boundary in TradeSetupStore.applyFromScanner).
+// signal-only boundary in sendToBotBuilder).
 const ScannerWatchCard = ({ result }: TScannerWatchCardProps) => (
     <div className='scanner-result-card scanner-result-card--reject'>
         <div className='scanner-result-card__main'>

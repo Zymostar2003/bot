@@ -1,11 +1,11 @@
 import { action, computed, makeObservable, observable, reaction, runInAction } from 'mobx';
 import { toast } from 'react-toastify';
-import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
 import { DerivStream, fetchHistoryBatch } from '@/utils/deriv-websocket';
 import {
     CONTRACT_TYPES,
     CT_LABELS,
+    CT_NEEDS_PREDICTION,
     DEFAULT_MIN_TICKS,
     FILTER_TAB_CONTRACT_TYPES,
     SCAN_ASSETS,
@@ -34,6 +34,7 @@ import {
     TScanTrend,
     TScoreResult,
 } from '@/utils/scanner/types';
+import { sendToBotBuilder } from '@/utils/send-to-bot-builder';
 import { analyseBrain, TBrainReport, TScannerScores } from '@/utils/signal-brain/brain';
 import { brainMemory } from '@/utils/signal-brain/memory';
 import { DIGIT_CTS, isDigitContract, mergeWithBrain, scoreDigitContracts } from '@/utils/signal-brain/scanner-bridge';
@@ -618,21 +619,21 @@ export default class ScannerStore {
         this.pending_result = null;
     };
 
-    // Faithful port of _activateResult's own handoff target (reference lines 22885-22972):
-    // Scanner never places a trade itself — it configures the Trade Setup panel with the
-    // scan result, switches to it, and leaves the actual Run Bot press to the user (steps
-    // 1-4, 9 of _activateResult; step 5 "enable bot mode" has no equivalent since dbot has
-    // no separate bot-mode toggle; steps 7-8, syncing the main chart/payout preview, aren't
-    // ported either — TradeSetupStore has no chart/payout preview of its own to sync).
+    // Scanner never places a trade itself: it builds a Martingale bot for the scanned market and
+    // contract in Bot Builder, switches there, and leaves the Run press to the user.
     confirmApply = () => {
         const result = this.pending_result;
         this.is_confirm_open = false;
         this.pending_result = null;
         if (!result) return;
 
-        this.root_store.trade_setup.applyFromScanner(result);
-        this.root_store.dashboard.setActiveTab(DBOT_TABS.TRADE_SETUP);
-        toast.success(`${result.assetLabel} | ${result.ctLabel} — ready!`);
+        sendToBotBuilder(this.root_store, {
+            symbol: result.asset,
+            contract_type: result.ct,
+            ...(CT_NEEDS_PREDICTION[result.ct] ? { digit: extractBarrierDigit(result) ?? 5 } : {}),
+        })
+            .then(() => toast.success(`${result.assetLabel} | ${result.ctLabel} — ready in Bot Builder`))
+            .catch(() => toast.error('Could not open the bot in Bot Builder. Please try again.'));
 
         this.results = this.results.filter(r => r !== result);
         this.all_scored = this.all_scored.filter(r => r !== result);

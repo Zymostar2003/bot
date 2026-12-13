@@ -57,7 +57,7 @@
             // content's intrinsic width and sit at the column's start. That collapses
             // .dc-tabs__content to roughly content-width, pinned to the LEFT — so every centered
             // form/panel tab inside it (Signal Engine, Smart Analysis, Digit Psychology, Agent,
-            // Trade Setup, Tools, Copy Trading, …) loses the full-width containing block its own
+            // Tools, Copy Trading, …) loses the full-width containing block its own
             // `margin-inline: auto` needs and ends up stuck on the left instead of centered. At
             // normal window widths the content nearly fills the row, so it only shows up once the
             // viewport gets much wider. Pinning an explicit full-width column removes the
@@ -76,7 +76,6 @@
             --tab-icon-signal-engine: #22c55e;
             --tab-icon-smart-analysis: #c450e0;
             --tab-icon-scanner: #ffc53d;
-            --tab-icon-trade-setup: #ff5c5c;
             --tab-icon-agent: #3ddc84;
             --tab-icon-copy-trading: #a3e635;
             --tab-icon-manual-trader: #00a86b;
