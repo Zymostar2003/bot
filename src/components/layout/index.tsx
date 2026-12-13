@@ -10,6 +10,7 @@ import { useOfflineDetection } from '@/hooks/useOfflineDetection';
 import { useStore } from '@/hooks/useStore';
 import useTMB from '@/hooks/useTMB';
 import { handleOidcAuthFailure, isDemoAccount } from '@/utils/auth-utils';
+import { startNetworkRecovery } from '@/utils/network-recovery';
 import { requestOidcAuthentication } from '@deriv-com/auth-client';
 import { useDevice } from '@deriv-com/ui';
 import { crypto_currencies_display_order, fiat_currencies_display_order } from '../shared';
@@ -24,6 +25,10 @@ const Layout = observer(() => {
     const store = useStore();
     const is_quick_strategy_active = store?.quick_strategy?.is_open;
     useKeepPageInPlace(!isDesktop);
+
+    // Back online after a drop: refresh the page so every tab reconnects (not while a bot runs).
+    const run_panel = store?.run_panel;
+    useEffect(() => startNetworkRecovery({ isBusy: () => !!run_panel?.is_stop_button_visible }), [run_panel]);
 
     // The new Deriv API login's /oauth/callback must not trigger the legacy auto-login either.
     const isCallbackPage = ['/callback', '/oauth/callback'].includes(window.location.pathname);

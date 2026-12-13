@@ -1,0 +1,19 @@
+.refresh-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 4.8rem;
+    min-height: 4.8rem;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-inline-end: 1px solid var(--general-section-1);
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:active svg {
+        transform: rotate(90deg);
+        transition: transform 0.15s ease;
+    }
+}

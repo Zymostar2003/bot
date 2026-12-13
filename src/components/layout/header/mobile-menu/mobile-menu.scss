@@ -19,6 +19,18 @@
         }
     }
 
+    // The menu items, then "Follow us" under them (at the bottom when the items are short).
+    &__main {
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
+
+        .mobile-menu__content {
+            flex: 1;
+            height: auto;
+        }
+    }
+
     &__footer {
         justify-content: center;
         height: 4rem;
@@ -156,4 +168,62 @@
 .deriv-drawer__overlay.exit,
 .deriv-drawer__container.exit {
     pointer-events: none;
+}
+
+.social-links {
+    padding: 1.6rem 1.6rem 2rem;
+    border-top: 1px solid var(--general-section-1);
+
+    &__title {
+        margin: 0 0 1.2rem;
+        font-size: 1.2rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-less-prominent);
+    }
+
+    &__list {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0.4rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.6rem;
+        text-decoration: none;
+        cursor: default;
+
+        &[href] {
+            cursor: pointer;
+        }
+
+        &[href]:active .social-links__badge {
+            transform: scale(0.94);
+        }
+    }
+
+    &__badge {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 4.4rem;
+        height: 4.4rem;
+        border-radius: 1.2rem;
+        background: var(--general-section-1);
+        transition: transform 0.15s ease;
+    }
+
+    &__label {
+        font-size: 1rem;
+        line-height: 1.2;
+        color: var(--text-general);
+        white-space: nowrap;
+    }
 }
