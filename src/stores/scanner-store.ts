@@ -6,6 +6,7 @@ import { openRiskManagerBot } from '@/utils/agent/open-risk-manager';
 import { DerivStream, fetchHistoryBatch } from '@/utils/deriv-websocket';
 import {
     CONTRACT_TYPES,
+    contractsForAsset,
     CT_LABELS,
     CT_NEEDS_PREDICTION,
     DEFAULT_MIN_TICKS,
@@ -312,9 +313,13 @@ export default class ScannerStore {
         const activeCTs: TContractType[] = FILTER_TAB_CONTRACT_TYPES[this.active_tab] ?? CONTRACT_TYPES;
         const minTicks = this.min_ticks || DEFAULT_MIN_TICKS;
 
+        // Only the assets that can trade one of the picked contracts (no Jump Indices on a digits tab).
+        const scan_assets = SCAN_ASSETS.filter(asset => contractsForAsset(asset, activeCTs).length);
+        this.total_count = scan_assets.length;
+
         // Parallel batch-fetch over a dedicated clean socket, exactly matching reference implementation
         const historyMap = await fetchHistoryBatch(
-            SCAN_ASSETS.map(asset => asset.v),
+            scan_assets.map(asset => asset.v),
             minTicks,
             {
                 onProgress: (received, total) => {
@@ -336,8 +341,9 @@ export default class ScannerStore {
         const regime_counts: TRegimeCounts = { quiet: 0, normal: 0, volatile: 0, spiking: 0 };
         const next_scores: Record<string, number> = {};
 
-        const scan_digits = activeCTs.some(isDigitContract);
-        for (const asset of SCAN_ASSETS) {
+        for (const asset of scan_assets) {
+            const asset_cts = contractsForAsset(asset, activeCTs);
+            const scan_digits = asset_cts.some(isDigitContract);
             // The AI node replays ~700 ticks per asset; let the page breathe between assets.
             // eslint-disable-next-line no-await-in-loop
             await new Promise(resolve => setTimeout(resolve, 0));
@@ -352,7 +358,7 @@ export default class ScannerStore {
             regime_counts[dsRegime(hist)]++;
 
             const scores: TScannerScores = {};
-            for (const ct of activeCTs) {
+            for (const ct of asset_cts) {
                 scores[ct] = applyScannerFilters(scoreCombo(hist, ct), hist, ct);
             }
 
@@ -379,7 +385,7 @@ export default class ScannerStore {
             // only keeps SIGNAL/WATCH, so the Apply flow's guarantees are unchanged; this
             // wider `best` only feeds `all_scored`, the read-only Market Watch fallback.
             let best: (TScoreResult & { ct: TContractType; brain?: TScanResult['brain'] }) | null = null;
-            for (const ct of activeCTs) {
+            for (const ct of asset_cts) {
                 const merged = isDigitContract(ct)
                     ? mergeWithBrain(ct, scores[ct] as TScoreResult, brain_report)
                     : { res: scores[ct] as TScoreResult };
