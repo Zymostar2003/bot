@@ -2,9 +2,11 @@ import ReactDOM from 'react-dom/client';
 import { AuthWrapper } from './app/AuthWrapper';
 import DevToolsGuard from './components/devtools-guard';
 import { AnalyticsInitializer } from './utils/analytics';
+import { installChunkReload } from './utils/chunk-reload';
 import { registerPWA } from './utils/pwa-utils';
 import './styles/index.scss';
 
+installChunkReload();
 AnalyticsInitializer();
 registerPWA()
     .then(registration => {
