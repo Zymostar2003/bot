@@ -88,6 +88,7 @@ const DELTA_PAD = 10;
 const SIGNAL_SUBMARKETS = ['random_index'];
 // Continuous Indices by name (R_10…R_100, 1HZ10V…), so a signal is not locked while the market list is still loading.
 const CONTINUOUS_INDEX = /^(R_\d+|1HZ\d+V)$/;
+const isJumpIndex = (symbol: string, submarket?: string) => submarket === 'jump_index' || /^JD\d+$/.test(symbol);
 
 const lastDigitOf = (price: number, pip: number): number => parseInt(Number(price).toFixed(pip).slice(-1), 10);
 
@@ -305,16 +306,21 @@ const BrainPanel = ({
 const Agent = observer(() => {
     const { dashboard, chart_store } = useStore();
     const bot_builder_symbol = dashboard?.bot_builder_symbol;
-    const active_symbols = useActiveSymbols();
+    // Deriv offers no digit contracts on Jump Indices, so the Agent (digits only) leaves them out.
+    const all_symbols = useActiveSymbols();
+    const active_symbols = React.useMemo(
+        () => all_symbols.filter(s => !isJumpIndex(s.symbol, s.submarket)),
+        [all_symbols]
+    );
 
     // Starts on the Bot Builder's / Charts' asset and follows the Bot Builder's market from then
     // on, as Charts does. The market dropdown follows the asset unless the user picks a market.
     const [symbol, setSymbol] = React.useState<string>(
-        () => bot_builder_symbol || chart_store?.symbol || DEFAULT_SYMBOL
+        () => [bot_builder_symbol, chart_store?.symbol].find(s => s && !isJumpIndex(s)) || DEFAULT_SYMBOL
     );
     const [picked_market, setPickedMarket] = React.useState('');
     React.useEffect(() => {
-        if (!bot_builder_symbol) return;
+        if (!bot_builder_symbol || isJumpIndex(bot_builder_symbol)) return;
         setSymbol(bot_builder_symbol);
         setPickedMarket('');
     }, [bot_builder_symbol]);
