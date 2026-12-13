@@ -5,6 +5,7 @@ import {
     distribution,
     momentum,
     movesOf,
+    pullbackLength,
     pullbackStep,
     SEQ_WINDOWS,
     winsDigit,
@@ -93,10 +94,31 @@ describe('pullback', () => {
         expect(state).toEqual({ against: 3, done: true });
     });
 
-    it('confirms after two against when the next turns back in favour', () => {
+    it('does not confirm on two against followed by one in favour', () => {
         let state = { against: 0, done: false };
         [1, 3, 4].forEach(d => (state = pullbackStep(EVEN, state, d)));
+        expect(state).toEqual({ against: 0, done: false });
+    });
+
+    it('needs 2 in a row for Over 0/1/2 and Under 9/8/7, counting the barrier digit', () => {
+        const UNDER_7 = { contract: 'DIGITUNDER' as const, barrier: 7 };
+        expect(pullbackLength(UNDER_7)).toBe(2);
+        let state = { against: 0, done: false };
+        [7, 8].forEach(d => (state = pullbackStep(UNDER_7, state, d)));
+        expect(state).toEqual({ against: 2, done: true });
+
+        const OVER_1 = { contract: 'DIGITOVER' as const, barrier: 1 };
+        state = { against: 0, done: false };
+        [1, 0].forEach(d => (state = pullbackStep(OVER_1, state, d)));
         expect(state.done).toBe(true);
+        expect(pullbackLength({ contract: 'DIGITOVER', barrier: 3 })).toBe(3);
+        expect(pullbackLength({ contract: 'DIGITUNDER', barrier: 6 })).toBe(3);
+    });
+
+    it('needs no pullback for Matches/Differs', () => {
+        expect(pullbackLength({ contract: 'DIGITMATCH', barrier: 4 })).toBe(0);
+        expect(pullbackLength({ contract: 'DIGITDIFF', barrier: 4 })).toBe(0);
+        expect(pullbackStep({ contract: 'DIGITDIFF', barrier: 4 }, { against: 0, done: false }, 4).done).toBe(true);
     });
 
     it('starts over when a single sample against is followed by one in favour', () => {

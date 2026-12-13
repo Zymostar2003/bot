@@ -54,13 +54,14 @@ describe('SequentialAnalyst', () => {
         expect(a.get().phase).toBe('pullback');
         expect(a.get().signal?.label).toBe('EVEN');
 
-        // Two odd digits (against Even) and then an even one confirm the pullback.
-        [1, 3].forEach(d => {
+        // Even needs 3 odd digits in a row: an even one after two starts the count again.
+        [1, 3, 4, 1, 3].forEach(d => {
             digits.push(d);
             a.onTick([...digits]);
         });
         expect(a.get().pullback.against).toBe(2);
-        digits.push(4);
+        expect(a.get().phase).toBe('pullback');
+        digits.push(5);
         a.onTick([...digits]);
         expect(a.get().phase).toBe('ready');
         expect(a.get().ready_left).toBe(READY_TICKS);
@@ -73,6 +74,25 @@ describe('SequentialAnalyst', () => {
         expect(a.get().record).toEqual({ wins: 1, losses: 0 });
         expect(a.get().phase).toBe('analysing');
         expect(a.get().last_end).toBe('expired');
+    });
+
+    it('opens the entry window at once for Differs, which needs no pullback', () => {
+        const r = rng(5);
+        const n = 1200;
+        // 7 grows rare: a Differs 7 edge.
+        const digits = Array.from({ length: n }, (_, i) => {
+            const d = Math.floor(r() * 10);
+            return d === 7 && r() > 0.3 * (1 - i / n) ? Math.floor(r() * 7) : d;
+        });
+        const a = new SequentialAnalyst('R_10', ['matchesdiffers'], STEP);
+        a.onTick(digits);
+        finishPass();
+        digits.push(1);
+        a.onTick([...digits]);
+        finishPass();
+        expect(a.get().signal?.label).toBe('DIFFERS 7');
+        expect(a.get().phase).toBe('ready');
+        expect(a.get().ready_left).toBe(READY_TICKS);
     });
 
     it('starts over on another asset', () => {

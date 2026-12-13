@@ -10,8 +10,8 @@ import { useFirebaseCountriesConfig } from '@/hooks/firebase/useFirebaseCountrie
 import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
 import useTMB from '@/hooks/useTMB';
-import { manual_trader_store } from '@/pages/manual-trader/manual-trader-store';
 import { startOAuthLogin } from '@/utils/deriv-oauth/deriv-oauth';
+import { options_account_store } from '@/utils/options-trading/account-store';
 import { StandaloneCircleUserRegularIcon } from '@deriv/quill-icons/Standalone';
 import { Localize, useTranslations } from '@deriv-com/translations';
 import { Header, useDevice, Wrapper } from '@deriv-com/ui';
@@ -135,7 +135,7 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
                         })()}
                 </>
             );
-        } else if (manual_trader_store.has_token) {
+        } else if (options_account_store.has_token) {
             return <DerivAccountBadge />;
         } else {
             return (

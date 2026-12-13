@@ -1,4 +1,9 @@
 {
+    "git": {
+        "deploymentEnabled": {
+            "claude/*": false
+        }
+    },
     "outputDirectory": "dist",
     "buildCommand": "npm run build",
     "rewrites": [

@@ -17,7 +17,7 @@ Object.assign(global, {
 const setPending = (state: string, created_at = Date.now()) =>
     sessionStorage.setItem(
         'deriv_oauth_pending',
-        JSON.stringify({ state, code_verifier: 'verifier-1', return_to: '/#manual_trader', created_at })
+        JSON.stringify({ state, code_verifier: 'verifier-1', return_to: '/#dtrader', created_at })
     );
 
 describe('pkce', () => {
@@ -64,7 +64,7 @@ describe('completeOAuthLogin', () => {
         fetch_spy.mockResolvedValue({ ok: true, json: async () => ({ access_token: 'ory_at_x', expires_in: 60 }) });
         const result = await completeOAuthLogin('?code=abc&state=s1');
 
-        expect(result).toEqual({ access_token: 'ory_at_x', expires_in: 60, return_to: '/#manual_trader' });
+        expect(result).toEqual({ access_token: 'ory_at_x', expires_in: 60, return_to: '/#dtrader' });
         const [url, init] = fetch_spy.mock.calls[0];
         expect(url).toBe('/api/oauth/token');
         expect(JSON.parse(init.body)).toEqual({ code: 'abc', code_verifier: 'verifier-1' });

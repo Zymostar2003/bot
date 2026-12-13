@@ -2,8 +2,8 @@ import React from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
-import { manual_trader_store as store } from '@/pages/manual-trader/manual-trader-store';
-import { setOptionsAccessToken, TOptionsAccount } from '@/pages/manual-trader/options-auth';
+import { options_account_store as store } from '@/utils/options-trading/account-store';
+import { setOptionsAccessToken, TOptionsAccount } from '@/utils/options-trading/options-auth';
 import { Localize, localize } from '@deriv-com/translations';
 import './deriv-account-badge.scss';
 
@@ -17,7 +17,7 @@ const accountLabel = (account: TOptionsAccount) =>
     account.account_type === 'real' ? localize('Real') : localize('Demo');
 
 // Header view of the new Deriv login: the selected account and balance, a demo/real switch and Log out.
-// It shares its state with Manual Trader (one login for the whole site).
+// One login for the whole site: Bot Builder and the DTrader tab trade on the account picked here.
 const DerivAccountBadge = observer(() => {
     const [is_open, setOpen] = React.useState(false);
     const ref = React.useRef<HTMLDivElement>(null);
@@ -25,7 +25,7 @@ const DerivAccountBadge = observer(() => {
     // The bot trades on the selected account: no switching or logging out while it runs.
     // Same condition as Bot Builder's Stop button: running, or a contract still open.
     const is_bot_running = !!useStore()?.run_panel?.is_stop_button_visible;
-    const is_locked = store.is_busy || is_bot_running;
+    const is_locked = is_bot_running;
     const active = accounts.filter(item => item.status === 'active');
 
     React.useEffect(() => {

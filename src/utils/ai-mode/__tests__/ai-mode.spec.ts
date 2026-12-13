@@ -1,9 +1,36 @@
-import { AI_MODE_PULLBACK, AI_MODE_RUNS, AiMode } from '../ai-mode';
+import { AI_MODE_RUNS, AiMode, aiModePullback } from '../ai-mode';
 
 // Quotes with 2 decimals, so the last digit is the second decimal.
 const tick = (epoch: number, quote: number) => ({ epoch, quote });
 
 describe('AI mode gate', () => {
+    it('needs 2 ticks against for Over 0/1/2 and Under 9/8/7, 3 for the rest', () => {
+        const plan = (contract: 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'CALL', barrier: number | null) => ({
+            contract,
+            barrier,
+        });
+        [0, 1, 2].forEach(b => expect(aiModePullback(plan('DIGITOVER', b))).toBe(2));
+        [7, 8, 9].forEach(b => expect(aiModePullback(plan('DIGITUNDER', b))).toBe(2));
+        [3, 5, 8].forEach(b => expect(aiModePullback(plan('DIGITOVER', b))).toBe(3));
+        [1, 4, 6].forEach(b => expect(aiModePullback(plan('DIGITUNDER', b))).toBe(3));
+        expect(aiModePullback(plan('DIGITEVEN', null))).toBe(3);
+        expect(aiModePullback(plan('CALL', null))).toBe(3);
+    });
+
+    it('counts the barrier digit against Under 7 and opens after 2 in a row', () => {
+        const ai = new AiMode();
+        ai.arm({ symbol: 'R_10', contract: 'DIGITUNDER', barrier: 7, label: 'UNDER 7' });
+        const ticks = [tick(1, 100.02)];
+        expect(ai.allowPurchase('R_10', ticks, 2)).toBe(false);
+        // 7 is against (Under 7 loses on it), 3 is not and resets, then 7 and 9 make the pullback.
+        [100.07, 100.03, 100.07].forEach((q, i) => {
+            ticks.push(tick(2 + i, q));
+            expect(ai.allowPurchase('R_10', ticks, 2)).toBe(false);
+        });
+        ticks.push(tick(5, 100.09));
+        expect(ai.allowPurchase('R_10', ticks, 2)).toBe(true);
+    });
+
     it('lets everything through while unarmed or on another asset', () => {
         const ai = new AiMode();
         expect(ai.allowPurchase('R_10', [], 2)).toBe(true);
@@ -12,7 +39,7 @@ describe('AI mode gate', () => {
         expect(ai.allowPurchase('R_25', [tick(1, 100.01)], 2)).toBe(true);
     });
 
-    it(`waits for ${AI_MODE_PULLBACK} digits in a row against Even before the first runs`, () => {
+    it('waits for 3 digits in a row against Even before the first runs', () => {
         const ai = new AiMode();
         const notes: string[] = [];
         ai.notify = (_c, m) => notes.push(m);

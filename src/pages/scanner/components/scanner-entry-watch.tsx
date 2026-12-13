@@ -20,7 +20,7 @@ const PHASE_LABEL: Record<string, { icon: TAppIconName; text: string; color?: st
 
 const ScannerEntryWatch = observer(() => {
     const scanner_store = useScannerStore();
-    const { entry_watch, entry_watch_description, stopEntryWatch } = scanner_store;
+    const { entry_watch, entry_watch_description, entry_watch_target, stopEntryWatch } = scanner_store;
 
     if (!entry_watch) return null;
     const { result, phase, pullbacks, entry_digit, recent_ticks } = entry_watch;
@@ -47,7 +47,10 @@ const ScannerEntryWatch = observer(() => {
             <div className='scanner-entry-watch__desc'>{entry_watch_description}</div>
             {phase === 'pullback' && (
                 <div className='scanner-entry-watch__progress'>
-                    <Localize i18n_default_text='Pullback ticks: {{count}}' values={{ count: pullbacks }} />
+                    <Localize
+                        i18n_default_text='Pullback ticks: {{count}} / {{target}}'
+                        values={{ count: pullbacks, target: entry_watch_target }}
+                    />
                 </div>
             )}
             {phase === 'digit_hunt' && entry_digit && (

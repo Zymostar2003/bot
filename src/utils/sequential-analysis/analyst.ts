@@ -3,14 +3,15 @@
 //
 //   warming     collecting the first 1000 ticks
 //   analysing   repeated passes: distribution → momentum → correlation → pattern → validation
-//   pullback    a validated signal waits for 2-3 ticks against it (digits that lose it, or moves the other way)
+//   pullback    a validated signal waits for its pullback: 2-3 ticks in a row against it (digits that lose it,
+//               or moves the other way; see pullbackLength). Matches/Differs skip it and go straight to ready.
 //   ready       entry window: the pullback is in, enter now; expires after READY_TICKS ticks
 //
 // The session is an external store (subscribe / get) so React reads it with useSyncExternalStore.
 
 import {
     analyse,
-    PULLBACK_MAX,
+    pullbackLength,
     pullbackStep,
     SIGNAL_CONFIDENCE,
     TPullback,
@@ -207,16 +208,21 @@ export class SequentialAnalyst {
             return;
         }
         const { contract, barrier, family, label, fair, confidence, pattern } = best;
+        const signal = { contract, barrier, family, label, fair, confidence, pattern };
+        // Matches/Differs have no pullback: the entry window opens at once.
+        const no_pullback = !pullbackLength(signal);
         this.set({
-            phase: 'pullback',
+            phase: no_pullback ? 'ready' : 'pullback',
             validating: null,
-            signal: { contract, barrier, family, label, fair, confidence, pattern },
-            pullback: { against: 0, done: false, waited: 0 },
+            signal,
+            pullback: { against: 0, done: no_pullback, waited: 0 },
+            ready_left: no_pullback ? READY_TICKS : 0,
             last_end: null,
         });
+        if (no_pullback) this.scoring = signal;
     }
 
-    /** Waits for 2-3 samples against the signal; drops it if the edge fades or none comes. */
+    /** Waits for the signal's pullback (pullbackLength); drops it if the edge fades or none comes. */
     private watchPullback(samples: number) {
         const signal = this.state.signal!;
         const report = this.evaluate();
@@ -266,5 +272,5 @@ export class SequentialAnalyst {
     }
 }
 
-/** How many samples against the signal the pullback needs at most (for progress text). */
-export const PULLBACK_TARGET = PULLBACK_MAX;
+/** How many samples in a row against the signal its pullback needs (for progress text). */
+export const pullbackTarget = (signal: Pick<TSeqCandidate, 'contract' | 'barrier'>) => pullbackLength(signal);

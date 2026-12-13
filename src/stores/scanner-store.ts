@@ -25,7 +25,7 @@ import {
     TScanResult,
     TScanTrend,
 } from '@/utils/scanner/types';
-import { pullbackStep } from '@/utils/sequential-analysis/engine';
+import { pullbackLength, pullbackStep } from '@/utils/sequential-analysis/engine';
 import {
     combineRounds,
     SCAN_ROUNDS,
@@ -60,6 +60,12 @@ export function extractBarrierDigit(result: TScanResult): number | undefined {
     if (!match) return undefined;
     return Math.max(0, Math.min(9, parseInt(match[0], 10)));
 }
+
+/** The result as the pullback rules see it (contract and barrier digit). */
+const pullbackCandidate = (result: TScanResult) => ({
+    contract: result.ct,
+    barrier: extractBarrierDigit(result) ?? null,
+});
 
 export default class ScannerStore {
     root_store: RootStore;
@@ -154,6 +160,7 @@ export default class ScannerStore {
             live_full_history: computed,
             live_digit_pcts: computed,
             entry_watch_description: computed,
+            entry_watch_target: computed,
             setOpen: action.bound,
             toggle: action.bound,
             setActiveTab: action.bound,
@@ -208,8 +215,14 @@ export default class ScannerStore {
         return dPcts(this.live_full_history, 1000);
     }
 
+    /** How many ticks in a row against the watched result make its pullback. */
+    get entry_watch_target(): number {
+        return this.entry_watch ? pullbackLength(pullbackCandidate(this.entry_watch.result)) : 0;
+    }
+
     get entry_watch_description(): string {
-        return this.entry_watch ? entryWatchDescription(this.entry_watch.result.ct) : '';
+        const result = this.entry_watch?.result;
+        return result ? entryWatchDescription(result.ct, pullbackCandidate(result).barrier) : '';
     }
 
     // Faithful port of the scout-status-badge text states (reference: setBadge calls at
@@ -473,6 +486,11 @@ export default class ScannerStore {
     // Faithful port of _scStartEntry (reference lines 21498-21645) using DerivStream
     startEntryWatch = (result: TScanResult) => {
         this.stopEntryWatch();
+        // Matches/Differs have no pullback to wait for: straight to the risk check.
+        if (!pullbackLength(pullbackCandidate(result))) {
+            this.applyResult(result);
+            return;
+        }
 
         this.entry_watch = {
             result,
@@ -534,15 +552,11 @@ export default class ScannerStore {
             return;
         }
 
-        // A pullback is 2-3 ticks against the signal (digits that lose it; moves the other way for Rise/Fall),
-        // then the options to take it open.
+        // A pullback is 2 or 3 ticks in a row against the signal (see pullbackLength: digits that lose it, the
+        // barrier digit included; moves the other way for Rise/Fall), then the options to take it open.
         const is_move = result.ct === 'CALL' || result.ct === 'PUT';
         const sample = is_move ? Math.sign(tick.diff) : tick.digit;
-        const step = pullbackStep(
-            { contract: result.ct, barrier: result.barrier },
-            { against: ew.pullbacks, done: false },
-            sample
-        );
+        const step = pullbackStep(pullbackCandidate(result), { against: ew.pullbacks, done: false }, sample);
         ew.pullbacks = step.against;
         ew.phase = step.against > 0 ? 'pullback' : 'waiting';
         if (step.done) {

@@ -22,7 +22,7 @@ type TMartingaleCalculator = {
     onUseValues?: (result_usdt: TMartingaleResult, inputs: TMartingaleInputs) => void;
 };
 
-// Deriv's smallest stake for these contracts (also Manual Trader's minimum).
+// Deriv's smallest stake for these contracts.
 const MIN_STAKE_USDT = 0.35;
 
 type TRateStatus = 'loading' | 'live' | 'manual' | 'failed';
