@@ -26,17 +26,27 @@ import {
     TScanTrend,
 } from '@/utils/scanner/types';
 import { pullbackStep } from '@/utils/sequential-analysis/engine';
-import { SCAN_STAGES, SCAN_TICKS, scanTicks } from '@/utils/sequential-analysis/scanner';
+import {
+    combineRounds,
+    SCAN_ROUNDS,
+    SCAN_STAGES,
+    SCAN_TICKS,
+    scanTicks,
+    TSeqScan,
+} from '@/utils/sequential-analysis/scanner';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { dPcts } from '@/utils/signal-engine/pro-signal';
-import { beep } from '@/utils/signal-engine/sound';
+import { SCAN_BURST_GAP_S, SCAN_BURST_PIPS, scanBurst, scanDone } from '@/utils/signal-engine/sound';
 import { TTick } from '@/utils/signal-engine/types';
 import RootStore from './root-store';
 
 export type TScanStatus = 'idle' | 'scanning' | 'done' | 'stopped';
 
-// Pace of the visible stages per asset, so the scan shows its working.
-const STAGE_MS = 100;
+// Pace of the visible stages per asset. Every market is scanned SCAN_ROUNDS times on fresh ticks, so with ~15
+// markets a scan takes about 10-15 seconds.
+const STAGE_MS = 40;
+// The scanning sound: a quick burst of pips, then a half-second pause, until the scan ends.
+const SCAN_BURST_MS = SCAN_BURST_PIPS * SCAN_BURST_GAP_S * 1000 + 500;
 
 // Extracts the barrier/prediction digit from a scan result — reuses the OU branch's
 // already-numeric `barrier` field where present, otherwise falls back to pulling the
@@ -107,13 +117,7 @@ export default class ScannerStore {
     entry_watch: TEntryWatchState | null = null;
     _entry_watch_key: string | null = null;
 
-    // Faithful port of the reference's soundOn/_scSoundType-gated scan pulse + found beep
-    // (reference: _scStartPulse/_scStopPulse/_scPlaySound, lines 16685-16810). Reuses
-    // signal-engine/sound.ts's beep() primitive rather than re-implementing oscillator
-    // construction — the reference's per-sound-type biquad-filter/multi-tone shaping
-    // (chime/alert variants, lines 16783-16810) is not ported; only its default "supermarket
-    // beep" (type 1, the only one wired to a toggle here) is, via beep()'s simpler
-    // sine/square envelope. The 4-way sound-type picker itself is deferred (v1 scope).
+    // Scan sounds (signal-engine/sound.ts): a burst of rising pips every ~0.8s while scanning, a chime when done.
     sound_enabled = false;
     _audio_ctx: AudioContext | null = null;
     _pulse_timer: ReturnType<typeof setInterval> | null = null;
@@ -266,13 +270,12 @@ export default class ScannerStore {
         return this._audio_ctx;
     };
 
-    // Faithful port of _scStartPulse's rhythm (reference lines 16713-16748: an immediate
-    // first tick, then every ~0.6s) — a soft repeating tick while a scan is in flight.
+    // The scanning sound while a scan runs: a quick burst of rising pips, a half-second pause, repeat.
     startPulse = () => {
         if (this._pulse_timer) return;
-        const tick = () => beep(this.getAudioCtx, this.sound_enabled, 2730, 0.05, 'square');
-        tick();
-        this._pulse_timer = setInterval(tick, 600);
+        const burst = () => scanBurst(this.getAudioCtx, this.sound_enabled);
+        burst();
+        this._pulse_timer = setInterval(burst, SCAN_BURST_MS);
     };
 
     // Faithful port of _scStopPulse (reference lines 16749-16754).
@@ -310,57 +313,74 @@ export default class ScannerStore {
         const scan_assets = SCAN_ASSETS.filter(asset => contractsForAsset(asset, activeCTs, digit_symbols).length);
         this.total_count = scan_assets.length;
 
-        // Parallel batch-fetch over a dedicated clean socket, exactly matching reference implementation
-        const historyMap = await fetchHistoryBatch(
-            scan_assets.map(asset => asset.v),
-            minTicks,
-            {
-                onProgress: (received, total) => {
-                    if (token === this.scan_token) {
-                        runInAction(() => {
-                            this.received_count = received;
-                            this.progress = 10 + (received / total) * 80;
-                            this.progress_text = `Received ${received} / ${total} assets…`;
-                        });
-                    }
-                },
-            }
-        );
+        // Overall progress: each round is a slice of the bar, its fetch the first fifth of the slice.
+        const setProgress = (round: number, part: number, text: string) =>
+            runInAction(() => {
+                this.progress = 5 + (94 * (round - 1 + part)) / SCAN_ROUNDS;
+                this.progress_text = text;
+            });
 
-        if (token !== this.scan_token) return; // superseded by a newer scan() or stop()
+        // Every market is scanned SCAN_ROUNDS times, each round on freshly fetched ticks, one market at a time and
+        // stage by stage (utils/sequential-analysis): distribution across every window, momentum between windows,
+        // their correlation, the pattern, then validation. A pick only counts as a Signal if it holds across rounds.
+        const rounds = new Map<string, (TSeqScan | null)[]>();
+        const latest = new Map<string, TFullHistoryTick[]>();
+        for (let round = 1; round <= SCAN_ROUNDS; round++) {
+            const prefix = `Round ${round}/${SCAN_ROUNDS}`;
+            setProgress(round, 0, `${prefix} · Fetching fresh ticks…`);
+            // eslint-disable-next-line no-await-in-loop
+            const historyMap = await fetchHistoryBatch(
+                scan_assets.map(asset => asset.v),
+                minTicks,
+                {
+                    onProgress: (received, total) => {
+                        if (token !== this.scan_token) return;
+                        runInAction(() => (this.received_count = received));
+                        setProgress(
+                            round,
+                            (0.2 * received) / total,
+                            `${prefix} · Received ${received} / ${total} assets…`
+                        );
+                    },
+                }
+            );
+            if (token !== this.scan_token) return; // superseded by a newer scan() or stop()
+
+            let asset_index = 0;
+            for (const asset of scan_assets) {
+                asset_index++;
+                const asset_cts = contractsForAsset(asset, activeCTs, digit_symbols);
+                for (const stage of SCAN_STAGES) {
+                    if (token !== this.scan_token) return;
+                    setProgress(
+                        round,
+                        0.2 + (0.8 * asset_index) / scan_assets.length,
+                        `${prefix} · ${asset_index}/${scan_assets.length} ${asset.l} · ${stage}…`
+                    );
+                    // eslint-disable-next-line no-await-in-loop
+                    await new Promise(resolve => setTimeout(resolve, STAGE_MS));
+                }
+                if (token !== this.scan_token) return;
+
+                const rawTicks = historyMap.get(asset.v);
+                const pip_size = (api_base.pip_sizes as Record<string, number>)?.[asset.v] ?? 2;
+                const hist = rawTicks && rawTicks.length >= SCAN_TICKS ? toFullHistoryTicks(rawTicks, pip_size) : null;
+                if (hist) latest.set(asset.v, hist);
+                rounds.set(asset.v, [...(rounds.get(asset.v) ?? []), hist ? scanTicks(hist, asset_cts) : null]);
+            }
+        }
 
         const results: TScanResult[] = [];
         const all_scored: TScanResult[] = [];
         const regime_counts: TRegimeCounts = { quiet: 0, normal: 0, volatile: 0, spiking: 0 };
         const next_scores: Record<string, number> = {};
 
-        // One asset at a time, stage by stage (utils/sequential-analysis): distribution across every window,
-        // momentum between windows, their correlation, the pattern, then validation on earlier ticks. Each
-        // stage is shown as it runs.
-        let asset_index = 0;
         for (const asset of scan_assets) {
-            asset_index++;
-            const asset_cts = contractsForAsset(asset, activeCTs, digit_symbols);
-            for (const stage of SCAN_STAGES) {
-                if (token !== this.scan_token) return;
-                runInAction(() => {
-                    this.progress = 90 + (asset_index / scan_assets.length) * 9;
-                    this.progress_text = `${asset_index}/${scan_assets.length} ${asset.l} · ${stage}…`;
-                });
-                // eslint-disable-next-line no-await-in-loop
-                await new Promise(resolve => setTimeout(resolve, STAGE_MS));
-            }
-            if (token !== this.scan_token) return;
-
-            const rawTicks = historyMap.get(asset.v);
-            if (!rawTicks || rawTicks.length < SCAN_TICKS) continue;
-            const pip_size = (api_base.pip_sizes as Record<string, number>)?.[asset.v] ?? 2;
-            const hist: TFullHistoryTick[] = toFullHistoryTicks(rawTicks, pip_size);
-            if (hist.length < SCAN_TICKS) continue;
-
+            const hist = latest.get(asset.v);
+            if (!hist) continue;
             regime_counts[dsRegime(hist)]++;
 
-            const found = scanTicks(hist, asset_cts);
+            const found = combineRounds(rounds.get(asset.v) ?? []);
             if (!found) continue;
             const { best, quality, reasons } = found;
             const prev_score = this._previous_scores[asset.v];
@@ -395,10 +415,8 @@ export default class ScannerStore {
         results.sort((a, b) => b.score - a.score);
         all_scored.sort((a, b) => b.score - a.score);
 
-        // Faithful port of _stopPulse() + _scPlaySound(_scSoundType) firing together once
-        // the scan completes (reference lines 16935-16936).
         this.stopPulse();
-        beep(this.getAudioCtx, this.sound_enabled, 2730, 0.13, 'square');
+        scanDone(this.getAudioCtx, this.sound_enabled);
 
         runInAction(() => {
             this.results = results;

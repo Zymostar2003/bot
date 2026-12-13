@@ -82,3 +82,29 @@ export const scanTicks = (ticks: { price: number; digit: number }[], contracts: 
               : 'REJECT';
     return { best, validated, quality, reasons: stageFindings(best, validated) };
 };
+
+/** Rounds per scan: every market is scanned again on fresh ticks each round. */
+export const SCAN_ROUNDS = 3;
+/** Rounds the same pick must pass in before the Scanner calls it a Signal. */
+export const ROUNDS_TO_CONFIRM = 2;
+
+/**
+ * One market's result over every round of a scan: the last round's pick, scored by how it did across the
+ * rounds. A Signal in the last round that did not also pass in ROUNDS_TO_CONFIRM rounds is only a Watch.
+ */
+export const combineRounds = (rounds: (TSeqScan | null)[]): (TSeqScan & { held: number }) | null => {
+    const final = [...rounds].reverse().find(Boolean) ?? null;
+    if (!final) return null;
+    const label = final.best.label;
+    const same = rounds.filter((r): r is TSeqScan => !!r && r.best.label === label);
+    const held = same.filter(r => r.best.passes).length;
+    const confidence = Math.round(same.reduce((sum, r) => sum + r.best.confidence, 0) / same.length);
+    const quality: TScanQuality = final.quality === 'SIGNAL' && held < ROUNDS_TO_CONFIRM ? 'WATCH' : final.quality;
+    return {
+        ...final,
+        best: { ...final.best, confidence },
+        quality,
+        held,
+        reasons: [...final.reasons, `Consistency: ${label} passed in ${held}/${rounds.length} rounds`],
+    };
+};

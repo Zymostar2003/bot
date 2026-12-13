@@ -1,4 +1,4 @@
-import { SCAN_TICKS, scanTicks, stageFindings } from '../scanner';
+import { combineRounds, SCAN_TICKS, scanTicks, stageFindings } from '../scanner';
 
 const rng = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -40,5 +40,26 @@ describe('Scanner on the sequential engine', () => {
         const scan = scanTicks(ticksWithDigits(evenBuilding(SCAN_TICKS)), ['DIGITODD'])!;
         expect(scan.quality).toBe('REJECT');
         expect(stageFindings(scan.best, false)[4]).toBe('Validation: criteria not met');
+    });
+});
+
+describe('combining scan rounds', () => {
+    const base = scanTicks(ticksWithDigits(evenBuilding(SCAN_TICKS + 100)), ['DIGITEVEN', 'DIGITODD'])!;
+    const failing = { ...base, quality: 'REJECT' as const, best: { ...base.best, passes: false, confidence: 40 } };
+
+    it('keeps a Signal that held in enough rounds, averaging its confidence', () => {
+        const combined = combineRounds([failing, base, base])!;
+        expect(combined.quality).toBe('SIGNAL');
+        expect(combined.held).toBe(2);
+        expect(combined.best.confidence).toBe(Math.round((40 + 2 * base.best.confidence) / 3));
+        expect(combined.reasons[combined.reasons.length - 1]).toBe('Consistency: EVEN passed in 2/3 rounds');
+    });
+
+    it('downgrades a Signal seen in one round only to Watch', () => {
+        expect(combineRounds([failing, failing, base])!.quality).toBe('WATCH');
+    });
+
+    it('is empty when no round found anything', () => {
+        expect(combineRounds([null, null])).toBeNull();
     });
 });

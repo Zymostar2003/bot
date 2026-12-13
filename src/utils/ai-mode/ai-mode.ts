@@ -75,8 +75,9 @@ export class AiMode {
         this.listeners.forEach(fn => fn());
     }
 
-    disarm() {
-        if (!this.state.plan) return;
+    /** Stands down. Given a plan, only if that plan is still the armed one (a later arm is left alone). */
+    disarm(plan?: TAiModePlan) {
+        if (!this.state.plan || (plan && this.state.plan !== plan)) return;
         this.seen_epoch = 0;
         this.state = idle();
         this.listeners.forEach(fn => fn());
