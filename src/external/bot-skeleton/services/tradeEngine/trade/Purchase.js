@@ -1,12 +1,15 @@
+import { aiMode } from '@/utils/ai-mode/ai-mode';
 import { LogTypes } from '../../../constants/messages';
 import { api_base } from '../../api/api-base';
-import { contractStatus, info, log } from '../utils/broadcast';
+import { contractStatus, info, log, notify } from '../utils/broadcast';
 import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy } from '../utils/helpers';
 import { purchaseSuccessful } from './state/actions';
 import { BEFORE_PURCHASE } from './state/constants';
 
 let delayIndex = 0;
 let purchase_reference;
+
+aiMode.notify = notify;
 
 export default Engine =>
     class Purchase extends Engine {
@@ -16,6 +19,19 @@ export default Engine =>
                 return Promise.resolve();
             }
 
+            // AI mode (utils/ai-mode) may hold this purchase until the pullback it waits for is in; the
+            // before-purchase loop then asks again on the next tick.
+            if (aiMode.is_armed) {
+                return this.$scope.ticksService.request({ symbol: this.symbol }).then(ticks => {
+                    if (this.store.getState().scope !== BEFORE_PURCHASE) return undefined;
+                    if (!aiMode.allowPurchase(this.symbol, ticks ?? [], this.getPipSize())) return undefined;
+                    return this.buy(contract_type);
+                });
+            }
+            return this.buy(contract_type);
+        }
+
+        buy(contract_type) {
             const onSuccess = response => {
                 // Don't unnecessarily send a forget request for a purchased contract.
                 const { buy } = response;
@@ -34,6 +50,7 @@ export default Engine =>
                 }
 
                 delayIndex = 0;
+                aiMode.onPurchased();
                 log(LogTypes.PURCHASE, { longcode: buy.longcode, transaction_id: buy.transaction_id });
                 info({
                     accountID: this.accountInfo.loginid,

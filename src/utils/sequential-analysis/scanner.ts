@@ -1,0 +1,84 @@
+// The Scanner's use of the sequential engine: one asset, the contracts it may trade, its ticks → a scored
+// result. Validation here means the pick also passes on the ticks as they stood VALIDATION_LAG ticks ago, so a
+// signal that only appeared on the last tick or two is not called.
+
+import type { TBotContract } from '@/utils/agent/even-odd-bot';
+import type { TScanQuality } from '@/utils/scanner/types';
+import { analyse, PATTERN_NAME, SEQ_WINDOWS, TSeqFamily, TSeqResult } from './engine';
+
+export const VALIDATION_LAG = 5;
+/** Ticks the Scanner needs per asset: the longest window, the validation lag and one for the first move. */
+export const SCAN_TICKS = SEQ_WINDOWS[0] + VALIDATION_LAG + 1;
+export const WATCH_CONFIDENCE = 50;
+
+export const SCAN_STAGES = [
+    'Distribution analysis',
+    'Inter-window momentum',
+    'Correlation analysis',
+    'Pattern recognition',
+    'Signal validation',
+] as const;
+
+const FAMILY_OF: Record<TBotContract, TSeqFamily> = {
+    DIGITEVEN: 'evenodd',
+    DIGITODD: 'evenodd',
+    DIGITOVER: 'overunder',
+    DIGITUNDER: 'overunder',
+    DIGITMATCH: 'matchesdiffers',
+    DIGITDIFF: 'matchesdiffers',
+    CALL: 'risefall',
+    PUT: 'risefall',
+};
+
+export type TSeqScan = {
+    best: TSeqResult;
+    validated: boolean;
+    quality: TScanQuality;
+    reasons: string[];
+};
+
+const pp = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}`;
+
+/** What each stage found, in order, for the result card. */
+export const stageFindings = (r: TSeqResult, validated: boolean): string[] => [
+    `Distribution: ${r.label} ${SEQ_WINDOWS.map((w, i) => `${w}→${r.shares[i].toFixed(1)}%`).join(' ')} (fair ${Math.round(
+        r.fair * 100
+    )}%)`,
+    `Momentum: ${r.deltas.map(pp).join(' ')} pp, ${r.rising_steps}/${r.deltas.length} rising`,
+    `Correlation: above fair in ${r.edge_windows}/${SEQ_WINDOWS.length} windows, r=${r.correlation.toFixed(
+        2
+    )}, long edge ${pp(r.long_edge)} pp, recent ${pp(r.recent_edge)} pp`,
+    `Pattern: ${PATTERN_NAME[r.pattern]}, confidence ${r.confidence}%`,
+    `Validation: ${
+        r.passes ? (validated ? `held ${VALIDATION_LAG} ticks ago too` : 'new, not yet held') : 'criteria not met'
+    }`,
+];
+
+export const scanTicks = (ticks: { price: number; digit: number }[], contracts: TBotContract[]): TSeqScan | null => {
+    if (!contracts.length || ticks.length < SEQ_WINDOWS[0] + 1) return null;
+    const families = [...new Set(contracts.map(c => FAMILY_OF[c]))];
+    const has_digits = families.some(f => f !== 'risefall');
+    const run = (list: typeof ticks) =>
+        analyse({
+            digits: has_digits ? list.map(t => t.digit) : [],
+            prices: families.includes('risefall') ? list.map(t => t.price) : undefined,
+            families,
+        }).ranked.filter(r => contracts.includes(r.contract));
+
+    const ranked = run(ticks);
+    const best = ranked[0];
+    if (!best) return null;
+    let validated = false;
+    if (best.passes && ticks.length > SEQ_WINDOWS[0] + VALIDATION_LAG) {
+        const earlier = run(ticks.slice(0, -VALIDATION_LAG)).find(r => r.label === best.label);
+        validated = !!earlier?.passes;
+    }
+    const is_trend = best.pattern === 'accelerating' || best.pattern === 'sustained';
+    const quality: TScanQuality =
+        best.passes && validated
+            ? 'SIGNAL'
+            : best.passes || (is_trend && best.confidence >= WATCH_CONFIDENCE)
+              ? 'WATCH'
+              : 'REJECT';
+    return { best, validated, quality, reasons: stageFindings(best, validated) };
+};

@@ -680,6 +680,121 @@
     }
 }
 
+// The analyst strip: a div holding the tappable status line and the three signal actions.
+.agent-analyst-strip {
+    cursor: default;
+
+    &__line {
+        display: flex;
+        flex: 1 1 24rem;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.2rem 0.8rem;
+        min-width: 0;
+        padding: 0;
+        border: none;
+        background: none;
+        font: inherit;
+        text-align: start;
+        color: inherit;
+        cursor: pointer;
+    }
+}
+
+// The analyst's working: the steps of the current pass, then the top outcomes.
+.agent-analyst {
+    overflow-y: auto;
+    max-height: calc(100% - 1.6rem);
+
+    &__steps {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__step {
+        display: flex;
+        gap: 0.6rem;
+        align-items: flex-start;
+        font-size: var(--text-size-xxs);
+        color: var(--text-general);
+
+        &--pending {
+            opacity: 0.45;
+        }
+
+        &--running .agent-analyst__num {
+            border-color: #7c3aed;
+            color: #7c3aed;
+            animation: agent-av-blink 1.2s ease-in-out infinite;
+        }
+
+        &--done .agent-analyst__num {
+            border-color: #16a34a;
+            background: #16a34a;
+            color: #fff;
+        }
+    }
+
+    &__num {
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        width: 1.8rem;
+        height: 1.8rem;
+        border: 1px solid var(--border-normal);
+        border-radius: 50%;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    &__text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+
+        span,
+        em {
+            font-size: 1.1rem;
+            color: var(--text-less-prominent);
+            overflow-wrap: anywhere;
+        }
+    }
+
+    &__table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 1.1rem;
+        font-variant-numeric: tabular-nums;
+
+        th,
+        td {
+            padding: 0.2rem 0.4rem;
+            border-bottom: 1px solid var(--border-normal);
+            text-align: start;
+        }
+
+        th {
+            font-weight: 600;
+            color: var(--text-less-prominent);
+        }
+    }
+
+    &__pass td {
+        font-weight: 700;
+        color: #16a34a;
+    }
+
+    &__record {
+        margin: 0;
+        font-size: 1rem;
+        color: var(--text-less-prominent);
+    }
+}
+
 // "Av" analysis popup: a small card over the bottom of the tab, right of the rail.
 .agent-av {
     position: absolute;

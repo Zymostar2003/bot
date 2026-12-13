@@ -98,7 +98,7 @@ export default class RootStore {
         // list once available_symbols loads (see SmartAnalysisStore's constructor reaction).
         this.smart_analysis = new SmartAnalysisStore(this);
         // Uses this.quick_strategy and this.dashboard (both constructed above) at call time, to send an
-        // applied result to Bot Builder (ScannerStore.confirmApply -> openRiskManagerBot).
+        // applied result to Bot Builder (ScannerStore.confirmApply -> startSignalBot).
         this.scanner = new ScannerStore(this);
         // Depends on this.client (already constructed above) for its is_real_account gate on
         // the Leader panel's allow_copiers toggle (not applicable for virtual accounts).
