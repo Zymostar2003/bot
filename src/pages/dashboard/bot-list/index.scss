@@ -8,6 +8,10 @@
         z-index: 10;
         width: 100%;
 
+        @include mobile-or-tablet-screen {
+            top: 4.8rem; // below the mobile header (layout.scss)
+        }
+
         .dc-mobile-full-page-modal {
             @include mobile-or-tablet-screen {
                 width: 100%;
