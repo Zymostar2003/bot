@@ -1,3 +1,5 @@
+import { runInAction } from 'mobx';
+import { manual_trader_store } from '@/pages/manual-trader/manual-trader-store';
 import { hasOptionsAccessToken, setOptionsAccessToken } from '@/pages/manual-trader/options-auth';
 import { render, screen } from '@testing-library/react';
 import DTrader, { getDTraderUrl, handleDTraderMessage } from '../dtrader';
@@ -76,5 +78,23 @@ describe('DTrader tab', () => {
         expect(login).toHaveBeenCalled();
         handleDTraderMessage(message({ type: 'dtrader:logout' }, ORIGIN, frame), { origin: ORIGIN, frame, login });
         expect(hasOptionsAccessToken()).toBe(false);
+    });
+
+    it("shows DTrader's balance updates in the site's header", () => {
+        const frame = { postMessage: jest.fn() } as unknown as Window;
+        const options = { origin: ORIGIN, frame, login: jest.fn() };
+        runInAction(() => {
+            manual_trader_store.accounts = [
+                { account_id: 'DOT1', currency: 'USD', account_type: 'demo', status: 'active', balance: 9500 },
+            ];
+        });
+        const send = (data: object, origin = ORIGIN) => handleDTraderMessage(message(data, origin, frame), options);
+
+        send({ type: 'dtrader:balance', account_id: 'DOT1', balance: 9490.6 });
+        expect(manual_trader_store.accounts[0].balance).toBe(9490.6);
+
+        send({ type: 'dtrader:balance', account_id: 'DOT1', balance: '1e9' });
+        send({ type: 'dtrader:balance', account_id: 'DOT1', balance: 5 }, 'https://evil.example.com');
+        expect(manual_trader_store.accounts[0].balance).toBe(9490.6);
     });
 });
