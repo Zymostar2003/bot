@@ -437,6 +437,7 @@ const Agent = observer(() => {
             is_busy={bot_status === 'loading'}
             is_bot_running={run_panel.is_running}
             onStart={startSignal}
+            contract={entry_ready?.contract}
         />
     );
 

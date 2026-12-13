@@ -25,6 +25,8 @@ export default Engine =>
                     if (this.is_proposal_subscription_required) {
                         this.checkProposalReady();
                     }
+                    // An open Rise/Fall contract finishes on its exit tick (OpenContract.js).
+                    this.settleFromTickStream(ticks);
                     const lastTick = ticks.slice(-1)[0];
                     const { epoch } = lastTick;
                     this.store.dispatch({ type: constants.NEW_TICK, payload: epoch });

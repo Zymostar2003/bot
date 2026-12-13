@@ -1,7 +1,9 @@
 import { getRoundedNumber } from '@/components/shared';
+import { localize } from '@deriv-com/translations';
 import { api_base } from '../../api/api-base';
-import { contract as broadcastContract, contractStatus } from '../utils/broadcast';
+import { contract as broadcastContract, contractCorrected, contractStatus, notify } from '../utils/broadcast';
 import { openContractReceived, sell } from './state/actions';
+import { canSettleFromTicks, settleFromTicks } from './tick-settle';
 
 // Contracts whose value is fixed once they expire (the result is decided by the exit tick). Multipliers and
 // accumulators are left out: they end by being sold, not by expiring.
@@ -31,10 +33,11 @@ export default Engine =>
                     const contract = data.proposal_open_contract;
                     if (!contract) return;
 
-                    // A contract the engine already finished on its expiry: pass on Deriv's later update (the sale)
-                    // while no new contract is open, without running the bot again. Once the next contract is open
-                    // it is dropped, so it can't replace that contract in the summary card.
+                    // A contract the engine already finished (on its expiry, or from the tick stream): pass on Deriv's
+                    // later update (the sale) while no new contract is open, without running the bot again. Once the
+                    // next contract is open it is dropped, so it can't replace that contract in the summary card.
                     if (this.settledContractId && contract.contract_id === this.settledContractId) {
+                        this.checkTickSettlement(contract);
                         if (!this.contractId)
                             broadcastContract({ accountID: api_base.account_info.loginid, ...contract });
                         if (contract.is_sold) this.settledContractId = '';
@@ -53,33 +56,90 @@ export default Engine =>
                     const settles_on_expiry = !this.isSold && isFinalOnExpiry(contract);
                     const finished = settles_on_expiry ? withFinalValue(contract) : contract;
 
-                    this.data.contract = finished;
-
-                    broadcastContract({ accountID: api_base.account_info.loginid, ...finished });
-
                     if (this.isSold || settles_on_expiry) {
-                        if (settles_on_expiry) this.settledContractId = contract.contract_id;
-                        this.isSold = true;
-                        this.contractId = '';
-                        clearTimeout(this.transaction_recovery_timeout);
-                        this.updateTotals(finished);
-                        contractStatus({
-                            id: 'contract.sold',
-                            data: finished.transaction_ids?.sell,
-                            contract: finished,
-                        });
-
-                        if (this.afterPromise) {
-                            this.afterPromise();
-                        }
-
-                        this.store.dispatch(sell());
-                    } else {
-                        this.store.dispatch(openContractReceived());
+                        this.finishContract(finished, settles_on_expiry);
+                        return;
                     }
+
+                    this.data.contract = contract;
+                    broadcastContract({ accountID: api_base.account_info.loginid, ...contract });
+                    this.store.dispatch(openContractReceived());
+                    // The exit tick may already be in the tick stream (Deriv's entry tick update can trail it).
+                    this.settleFromTickStream();
                 }
             });
             api_base.pushSubscription(subscription);
+        }
+
+        // The contract is over: totals, the journal, then the bot's After Purchase. `settled_early`: before Deriv's
+        // sale, so Deriv's later updates for it are only passed on (see above).
+        finishContract(finished, settled_early) {
+            this.data.contract = finished;
+            broadcastContract({ accountID: api_base.account_info.loginid, ...finished });
+
+            if (settled_early) this.settledContractId = finished.contract_id;
+            this.isSold = true;
+            this.contractId = '';
+            clearTimeout(this.transaction_recovery_timeout);
+            this.updateTotals(finished);
+            contractStatus({
+                id: 'contract.sold',
+                data: finished.transaction_ids?.sell,
+                contract: finished,
+            });
+
+            if (this.afterPromise) {
+                this.afterPromise();
+            }
+
+            this.store.dispatch(sell());
+        }
+
+        // Rise/Fall on ticks: finish the open contract as soon as its exit tick is in the bot's tick stream
+        // (tick-settle.js), instead of waiting for Deriv to report it. Called on every tick and contract update.
+        settleFromTickStream(ticks) {
+            if (!this.contractId || this.isSold) return;
+            const contract = this.data.contract;
+            if (!contract || contract.contract_id !== this.contractId) return;
+            if (!canSettleFromTicks(contract.contract_type)) return;
+
+            const symbol = contract.underlying ?? this.symbol;
+            const is_own_stream = ticks && symbol === this.symbol;
+            const stream = is_own_stream ? ticks : this.$scope?.ticksService?.ticks?.get(symbol);
+            const options = this.tradeOptions ?? {};
+            const finished = settleFromTicks(contract, stream, {
+                tick_count: options.duration_unit === 't' ? Number(options.duration) : undefined,
+                payout: this.purchase_payout,
+                pip: this.getPipSize?.(),
+                has_barrier: options.barrierOffset !== undefined || options.prediction !== undefined,
+            });
+            if (!finished) return;
+
+            this.tick_settlement = { contract_id: finished.contract_id, contract: finished, checked: false };
+            this.finishContract(finished, true);
+        }
+
+        // Deriv's own result for a contract finished from the tick stream. Should it ever differ, the totals the
+        // bot reads (Total Profit, Take Profit/Stop Loss) and the transaction list take Deriv's result.
+        checkTickSettlement(contract) {
+            const local = this.tick_settlement;
+            if (!local || local.checked || local.contract_id !== contract.contract_id) return;
+            const is_final = Boolean(contract.is_sold) || isFinalOnExpiry(contract);
+            if (!is_final) return;
+            local.checked = true;
+
+            const deriv = withFinalValue(contract);
+            if (Number(deriv.profit) === Number(local.contract.profit)) return;
+
+            this.correctTotals(local.contract, deriv);
+            contractCorrected({ accountID: api_base.account_info.loginid, ...deriv });
+            notify(
+                'warn',
+                localize('Deriv settled contract {{id}} at {{profit}}; the totals now use that result.', {
+                    id: contract.contract_id,
+                    profit: deriv.profit,
+                })
+            );
         }
 
         waitForAfter() {

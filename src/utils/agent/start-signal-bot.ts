@@ -1,6 +1,6 @@
 import { IReactionDisposer, when } from 'mobx';
 import { DBOT_TABS } from '@/constants/bot-contents';
-import { aiMode } from '@/utils/ai-mode/ai-mode';
+import { aiMode, isAiModeContract } from '@/utils/ai-mode/ai-mode';
 import { openRiskManagerBot, TRiskManagerPick } from './open-risk-manager';
 
 /**
@@ -25,9 +25,12 @@ let stop_watch: IReactionDisposer | null = null;
 
 export const startSignalBot = async (
     pick: TRiskManagerPick & { label: string },
-    mode: TStartMode,
+    requested_mode: TStartMode,
     { run_panel, dashboard }: TStores
 ) => {
+    // Matches/Differs have no pullback to wait for: the buttons don't offer AI mode for them, and if asked anyway
+    // the bot runs plainly.
+    const mode = requested_mode === 'ai' && !isAiModeContract(pick.contract) ? 'auto' : requested_mode;
     stop_watch?.();
     stop_watch = null;
     aiMode.disarm();

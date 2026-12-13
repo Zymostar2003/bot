@@ -464,6 +464,8 @@ export default class RunPanelStore {
         observer.register('bot.contract', this.onBotContractEvent);
         observer.register('bot.contract', summary_card.onBotContractEvent);
         observer.register('bot.contract', transactions.onBotContractEvent);
+        // Deriv's result for a contract the bot finished from the tick stream, if it differs (OpenContract.js).
+        observer.register('bot.contract.corrected', transactions.onBotContractEvent);
         observer.register('Error', this.onError);
         observer.register('bot.recoverOpenPositionLimitExceeded', this.OpenPositionLimitExceededEvent);
     };
@@ -700,6 +702,7 @@ export default class RunPanelStore {
         observer.unregisterAll('bot.trade_again');
         observer.unregisterAll('contract.status');
         observer.unregisterAll('bot.contract');
+        observer.unregisterAll('bot.contract.corrected');
         observer.unregisterAll('Error');
     };
 

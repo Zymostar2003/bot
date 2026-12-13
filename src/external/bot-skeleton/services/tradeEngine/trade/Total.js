@@ -69,6 +69,37 @@ export default Engine =>
             log(win ? LogTypes.PROFIT : LogTypes.LOST, { currency, profit });
         }
 
+        // Swap a result counted earlier (`was`) for Deriv's own (`now`) for the same contract.
+        correctTotals(was, now) {
+            const { currency } = now;
+            const was_profit = Number(was.profit);
+            const now_profit = Number(now.profit);
+            const was_win = was_profit > 0;
+            const now_win = now_profit > 0;
+            const accountStat = this.getAccountStat();
+
+            if (was_win !== now_win) {
+                accountStat.totalWins += now_win ? 1 : -1;
+                accountStat.totalLosses += now_win ? -1 : 1;
+            }
+            const delta = now_profit - was_profit;
+            const payout_delta = Number(now.sell_price) - Number(was.sell_price);
+            this.sessionProfit = getRoundedNumber(Number(this.sessionProfit) + delta, currency);
+            accountStat.totalProfit = getRoundedNumber(Number(accountStat.totalProfit) + delta, currency);
+            accountStat.totalPayout = getRoundedNumber(Number(accountStat.totalPayout) + payout_delta, currency);
+
+            info({
+                profit: now_profit,
+                contract: now,
+                accountID: this.accountInfo.loginid,
+                totalProfit: accountStat.totalProfit,
+                totalWins: accountStat.totalWins,
+                totalLosses: accountStat.totalLosses,
+                totalStake: accountStat.totalStake,
+                totalPayout: accountStat.totalPayout,
+            });
+        }
+
         updateAndReturnTotalRuns() {
             this.sessionRuns++;
             const accountStat = this.getAccountStat();

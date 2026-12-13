@@ -56,6 +56,7 @@ const ScannerApplyDialog = observer(() => {
                     is_busy={false}
                     is_bot_running={run_panel.is_running}
                     onStart={confirmApply}
+                    contract={pending_result?.ct}
                 />
             </div>
         </Dialog>

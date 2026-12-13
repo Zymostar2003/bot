@@ -43,6 +43,8 @@ export default Engine =>
                 });
 
                 this.contractId = buy.contract_id;
+                // The payout, in case Deriv's open contract leaves it out (tick-settle.js).
+                this.purchase_payout = buy.payout;
                 this.store.dispatch(purchaseSuccessful());
 
                 if (this.is_proposal_subscription_required) {
