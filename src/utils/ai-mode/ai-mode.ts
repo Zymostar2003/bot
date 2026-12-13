@@ -1,13 +1,17 @@
 // AI mode: a gate in front of the trade engine's purchases (Purchase.js). Armed from the Agent or the Scanner
-// with the signal the bot was set to, it lets RUNS purchases through, then holds the next purchase until
-// PULLBACK ticks in a row go against the signal (digits that lose it; for Rise, down moves; for Fall, up
-// moves), then lets RUNS more through, and so on until the bot stops. Unarmed, it lets everything through.
+// with the signal the bot was set to, it holds the first purchase until PULLBACK ticks in a row go against the
+// signal (digits that lose it; for Rise, down moves; for Fall, up moves), lets RUNS purchases through, waits
+// for the next pullback, and so on until the bot stops. Unarmed, it lets everything through.
 
 import { TBotContract } from '@/utils/agent/even-odd-bot';
 import { winsSample } from '@/utils/sequential-analysis/engine';
 
 export const AI_MODE_RUNS = 4;
 export const AI_MODE_PULLBACK = 3;
+
+/** Matches and Differs bet on one digit, with nothing to pull back against, so AI mode is not offered for them. */
+export const isAiModeContract = (contract?: string | null) =>
+    !!contract && contract !== 'DIGITMATCH' && contract !== 'DIGITDIFF';
 
 export type TAiModePlan = {
     symbol: string;
@@ -36,10 +40,11 @@ type TNotify = (className: string, message: string) => void;
 const isMove = (contract: TBotContract) => contract === 'CALL' || contract === 'PUT';
 const lastDigit = (quote: number, pip: number) => Number(Number(quote).toFixed(pip).slice(-1));
 
+// Armed, it starts out waiting for the first pullback.
 const idle = (plan: TAiModePlan | null = null): TAiModeState => ({
     plan,
     bought: 0,
-    waiting: false,
+    waiting: !!plan,
     against: 0,
     batches: 0,
 });
@@ -106,9 +111,14 @@ export class AiMode {
 
         const last = ticks[ticks.length - 1];
         if (!last) return false;
-        // The wait starts at the tick the batch ended on.
+        // The wait starts at the tick the run (or the batch) started on.
         if (!this.seen_epoch) {
             this.seen_epoch = last.epoch;
+            if (!this.state.batches)
+                this.notify(
+                    'info',
+                    `AI mode: waiting for ${AI_MODE_PULLBACK} ticks in a row against ${plan.label} before the first ${AI_MODE_RUNS} runs.`
+                );
             return false;
         }
         let { against } = this.state;
@@ -122,7 +132,7 @@ export class AiMode {
         if (against >= AI_MODE_PULLBACK) {
             this.notify(
                 'success',
-                `AI mode: pullback of ${AI_MODE_PULLBACK} ticks against ${plan.label} is in. Buying ${AI_MODE_RUNS} more.`
+                `AI mode: pullback of ${AI_MODE_PULLBACK} ticks against ${plan.label} is in. Buying ${AI_MODE_RUNS} runs.`
             );
             this.set({ waiting: false, against: 0, bought: 0 });
             return true;

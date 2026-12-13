@@ -3,6 +3,9 @@ import { observer as globalObserver } from '../../../utils/observer';
 
 export const contract = c => globalObserver.emit('bot.contract', c);
 
+// Deriv's result for a contract the bot had already finished from the tick stream, when the two differ.
+export const contractCorrected = c => globalObserver.emit('bot.contract.corrected', c);
+
 export const contractStatus = c => globalObserver.emit('contract.status', c);
 
 export const info = i => globalObserver.emit('bot.info', i);

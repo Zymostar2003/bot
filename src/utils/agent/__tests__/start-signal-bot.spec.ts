@@ -16,8 +16,8 @@ const makeStores = () => {
     return { run_panel, dashboard: { setActiveTab: jest.fn() } };
 };
 
-const pick = (label: string) => ({
-    contract: 'DIGITEVEN' as const,
+const pick = (label: string, contract: 'DIGITEVEN' | 'DIGITMATCH' | 'DIGITDIFF' = 'DIGITEVEN') => ({
+    contract,
     barrier: null,
     label,
     symbol: 'R_10',
@@ -47,6 +47,15 @@ describe('startSignalBot and AI mode', () => {
         const stores = makeStores();
         await startSignalBot(pick('EVEN'), 'ai', stores);
         await startSignalBot(pick('EVEN'), 'auto', stores);
+        expect(aiMode.is_armed).toBe(false);
+    });
+
+    it('runs Matches/Differs plainly, without AI mode', async () => {
+        const stores = makeStores();
+        await startSignalBot(pick('MATCHES 4', 'DIGITMATCH'), 'ai', stores);
+        expect(aiMode.is_armed).toBe(false);
+        expect(stores.run_panel.runs).toBe(1);
+        await startSignalBot(pick('DIFFERS 4', 'DIGITDIFF'), 'ai', stores);
         expect(aiMode.is_armed).toBe(false);
     });
 });
