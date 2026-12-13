@@ -21,7 +21,6 @@ import { handleOidcAuthFailure } from '@/utils/auth-utils';
 import { getLastTab, saveLastTab } from '@/utils/last-tab';
 import {
     LabelPairedAndroidCaptionIcon,
-    LabelPairedArrowUpArrowDownCaptionRegularIcon,
     LabelPairedChartLineCaptionRegularIcon,
     LabelPairedChartTradingviewCaptionRegularIcon,
     LabelPairedGaugeMaxCaptionRegularIcon,
@@ -53,7 +52,6 @@ const SmartAnalysis = lazy(() => import('../smart-analysis'));
 const Scanner = lazy(() => import('../scanner'));
 const Agent = lazy(() => import('../agent'));
 const CopyTrading = lazy(() => import('../copy-trading'));
-const ManualTrader = lazy(() => import('../manual-trader'));
 const DTrader = lazy(() => import('../dtrader'));
 const RiskCalculator = lazy(() => import('../risk-calculator'));
 
@@ -105,7 +103,6 @@ const AppWrapper = observer(() => {
         'scanner',
         'agent',
         'copy_trading',
-        'manual_trader',
         'dtrader',
         'risk_calculator',
     ];
@@ -523,27 +520,6 @@ const AppWrapper = observer(() => {
                                     }
                                 >
                                     <CopyTrading />
-                                </Suspense>
-                            </div>
-                            <div
-                                label={
-                                    <>
-                                        <LabelPairedArrowUpArrowDownCaptionRegularIcon
-                                            height='24px'
-                                            width='24px'
-                                            fill='var(--tab-icon-manual-trader)'
-                                        />
-                                        <Localize i18n_default_text='Manual Trader' />
-                                    </>
-                                }
-                                id='id-manual-trader'
-                            >
-                                <Suspense
-                                    fallback={
-                                        <ChunkLoader message={localize('Please wait, loading manual trader...')} />
-                                    }
-                                >
-                                    <ManualTrader />
                                 </Suspense>
                             </div>
                             <div

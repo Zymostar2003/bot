@@ -2,10 +2,10 @@ import { reaction } from 'mobx';
 import { api_base } from '@/external/bot-skeleton';
 import { V2GetActiveToken } from '@/external/bot-skeleton/services/api/appId';
 import { getOptionsSession, setOptionsSession } from '@/external/bot-skeleton/services/api/options-session';
-import { manual_trader_store } from '@/pages/manual-trader/manual-trader-store';
-import { getTradingSocketUrl } from '@/pages/manual-trader/options-auth';
 import type ClientStore from '@/stores/client-store';
 import type { TAuthData, TLandingCompany } from '@/types/api-types';
+import { options_account_store } from '@/utils/options-trading/account-store';
+import { getTradingSocketUrl } from '@/utils/options-trading/options-auth';
 
 // Connects Bot Builder to the new Deriv login (the one in the header): the account picked there (Demo or Real)
 // becomes the bot's account. Its trades go over that account's authenticated options socket (see api_base), and
@@ -23,11 +23,11 @@ const refreshBalanceSoon = () => {
     if (refresh_timer) clearTimeout(refresh_timer);
     refresh_timer = setTimeout(() => {
         refresh_timer = null;
-        if (manual_trader_store.has_token) manual_trader_store.loadAccounts();
+        if (options_account_store.has_token) options_account_store.loadAccounts();
     }, BALANCE_REFRESH_MS);
 };
 
-const selectedAccount = () => (manual_trader_store.has_token ? manual_trader_store.account : null);
+const selectedAccount = () => (options_account_store.has_token ? options_account_store.account : null);
 
 export const startOptionsBridge = (client: ClientStore) => {
     if (is_started) return;
@@ -46,7 +46,7 @@ export const startOptionsBridge = (client: ClientStore) => {
                 balance: Number(account.balance) || 0,
                 getSocketUrl: () => getTradingSocketUrl(account),
                 onBalance: balance => {
-                    manual_trader_store.setAccountBalance(account_id, balance);
+                    options_account_store.setAccountBalance(account_id, balance);
                     if (client.loginid === account_id) client.setBalance(balance.toFixed(2));
                 },
                 onTransaction: refreshBalanceSoon,

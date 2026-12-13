@@ -1,8 +1,8 @@
 import { runInAction } from 'mobx';
 import { mockStore, StoreProvider } from '@/hooks/useStore';
-import { manual_trader_store } from '@/pages/manual-trader/manual-trader-store';
-import { hasOptionsAccessToken, setOptionsAccessToken } from '@/pages/manual-trader/options-auth';
 import { mock_ws } from '@/utils/mock';
+import { options_account_store } from '@/utils/options-trading/account-store';
+import { hasOptionsAccessToken, setOptionsAccessToken } from '@/utils/options-trading/options-auth';
 import { render, screen } from '@testing-library/react';
 import DTrader, { getDTraderUrl, handleDTraderMessage } from '../dtrader';
 
@@ -39,10 +39,10 @@ describe('DTrader tab', () => {
         process.env.DTRADER_URL = ORIGIN;
         setOptionsAccessToken('tok-123', 3600);
         runInAction(() => {
-            manual_trader_store.accounts = [
+            options_account_store.accounts = [
                 { account_id: 'DOT1', currency: 'USD', account_type: 'demo', status: 'active', balance: 9500 },
             ];
-            manual_trader_store.is_loading_accounts = true;
+            options_account_store.is_loading_accounts = true;
         });
         try {
             renderTab();
@@ -51,7 +51,7 @@ describe('DTrader tab', () => {
         } finally {
             process.env.DTRADER_URL = saved;
             runInAction(() => {
-                manual_trader_store.is_loading_accounts = false;
+                options_account_store.is_loading_accounts = false;
             });
         }
     });
@@ -116,17 +116,17 @@ describe('DTrader tab', () => {
         const frame = { postMessage: jest.fn() } as unknown as Window;
         const options = { origin: ORIGIN, frame, login: jest.fn() };
         runInAction(() => {
-            manual_trader_store.accounts = [
+            options_account_store.accounts = [
                 { account_id: 'DOT1', currency: 'USD', account_type: 'demo', status: 'active', balance: 9500 },
             ];
         });
         const send = (data: object, origin = ORIGIN) => handleDTraderMessage(message(data, origin, frame), options);
 
         send({ type: 'dtrader:balance', account_id: 'DOT1', balance: 9490.6 });
-        expect(manual_trader_store.accounts[0].balance).toBe(9490.6);
+        expect(options_account_store.accounts[0].balance).toBe(9490.6);
 
         send({ type: 'dtrader:balance', account_id: 'DOT1', balance: '1e9' });
         send({ type: 'dtrader:balance', account_id: 'DOT1', balance: 5 }, 'https://evil.example.com');
-        expect(manual_trader_store.accounts[0].balance).toBe(9490.6);
+        expect(options_account_store.accounts[0].balance).toBe(9490.6);
     });
 });

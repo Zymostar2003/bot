@@ -1,8 +1,8 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { completeOAuthLogin, OAuthError } from '@/utils/deriv-oauth/deriv-oauth';
+import { hasOptionsAccessToken, setOptionsAccessToken } from '@/utils/options-trading/options-auth';
 import { Localize, localize } from '@deriv-com/translations';
-import { hasOptionsAccessToken, setOptionsAccessToken } from '../manual-trader/options-auth';
 import './oauth-callback.scss';
 
 // One exchange per callback URL, so a re-run effect (React StrictMode) can't spend the code twice.

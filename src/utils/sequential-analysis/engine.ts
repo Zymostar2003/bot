@@ -245,27 +245,36 @@ export const PATTERN_NAME: Record<TSeqPattern, string> = {
 
 export type TPullback = { against: number; done: boolean };
 
-export const PULLBACK_MIN = 2;
-export const PULLBACK_MAX = 3;
+/**
+ * How many samples in a row against the signal make its pullback. Matches and Differs bet on one digit and
+ * need none. Over 0/1/2 and Under 9/8/7 lose on only a few digits (the barrier digit included: Under 7 loses
+ * on 7, 8 and 9), so 2 in a row is already a pullback. Every other Over/Under, Even/Odd and Rise/Fall needs 3.
+ */
+export const pullbackLength = (candidate: Pick<TSeqCandidate, 'contract' | 'barrier'>) => {
+    const { contract, barrier } = candidate;
+    if (contract === 'DIGITMATCH' || contract === 'DIGITDIFF') return 0;
+    if (contract === 'DIGITOVER' && typeof barrier === 'number' && barrier <= 2) return 2;
+    if (contract === 'DIGITUNDER' && typeof barrier === 'number' && barrier >= 7) return 2;
+    return 3;
+};
 
 /**
- * One new sample during the pullback watch. A pullback is a short run of samples against the signal: it is
- * confirmed once PULLBACK_MAX come in a row, or once PULLBACK_MIN came and the next sample turns back in the
- * signal's favour.
+ * One new sample during the pullback watch. The pullback is in once pullbackLength(candidate) samples in a
+ * row went against the signal (digits that lose it; moves the other way for Rise/Fall); a sample in the
+ * signal's favour starts the count again.
  */
 export const pullbackStep = (
     candidate: Pick<TSeqCandidate, 'contract' | 'barrier'>,
     state: TPullback,
     sample: number,
-    max = PULLBACK_MAX,
-    min = PULLBACK_MIN
+    length = pullbackLength(candidate)
 ): TPullback => {
-    if (state.done) return state;
+    if (state.done || length <= 0) return { against: state.against, done: true };
     if (!winsSample(candidate, sample)) {
         const against = state.against + 1;
-        return { against, done: against >= max };
+        return { against, done: against >= length };
     }
-    return state.against >= min ? { against: state.against, done: true } : { against: 0, done: false };
+    return { against: 0, done: false };
 };
 
 /** Consecutive samples against the candidate at the end of the list. */

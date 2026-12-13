@@ -2,14 +2,14 @@ import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
-import { manual_trader_store } from '@/pages/manual-trader/manual-trader-store';
+import { startOAuthLogin } from '@/utils/deriv-oauth/deriv-oauth';
+import { options_account_store } from '@/utils/options-trading/account-store';
 import {
     hasOptionsAccessToken,
     onOptionsAuthChange,
     setOptionsAccessToken,
     shareSessionWith,
-} from '@/pages/manual-trader/options-auth';
-import { startOAuthLogin } from '@/utils/deriv-oauth/deriv-oauth';
+} from '@/utils/options-trading/options-auth';
 import { Localize, localize } from '@deriv-com/translations';
 import './dtrader.scss';
 
@@ -51,7 +51,7 @@ export const handleDTraderMessage = (
     else if (type === 'dtrader:balance') {
         const { account_id, balance } = event.data ?? {};
         if (typeof account_id === 'string' && typeof balance === 'number' && Number.isFinite(balance))
-            manual_trader_store.setAccountBalance(account_id, balance);
+            options_account_store.setAccountBalance(account_id, balance);
     }
 };
 
@@ -74,9 +74,9 @@ const DTrader = observer(() => {
 
     const { ui } = useStore();
     const { is_dark_mode_on } = ui;
-    const { account, accounts, account_type, is_real_confirmed, is_loading_accounts } = manual_trader_store;
-    // The header's account, but real only once confirmed there; otherwise DTrader opens on demo.
-    const account_id = account && (account_type === 'demo' || is_real_confirmed) ? account.account_id : undefined;
+    const { account, accounts, is_loading_accounts } = options_account_store;
+    // The account picked in the header (Demo unless Real was picked there).
+    const account_id = account?.account_id;
 
     React.useEffect(() => {
         if (!origin) return undefined;

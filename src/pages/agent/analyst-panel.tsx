@@ -2,7 +2,7 @@ import React from 'react';
 import classNames from 'classnames';
 import {
     ANALYST_STEPS,
-    PULLBACK_TARGET,
+    pullbackTarget,
     SequentialAnalyst,
     TAnalystState,
     TAnalystStep,
@@ -126,20 +126,22 @@ const buildSteps = (state: TAnalystState): TStepRow[] => {
             detail:
                 phase === 'pullback'
                     ? localize(
-                          'Waiting for 2-{{max}} {{unit}} against {{label}}: {{n}} so far ({{waited}} ticks watched)',
+                          'Waiting for {{max}} {{unit}} in a row against {{label}}: {{n}} so far ({{waited}} ticks watched)',
                           {
-                              max: PULLBACK_TARGET,
+                              max: pullbackTarget(signal),
                               unit: unitOf(signal),
                               label: signal.label,
                               n: pullback.against,
                               waited: pullback.waited,
                           }
                       )
-                    : localize('{{n}} {{unit}} against {{label}}, then back', {
-                          n: pullback.against,
-                          unit: unitOf(signal),
-                          label: signal.label,
-                      }),
+                    : pullbackTarget(signal)
+                      ? localize('{{n}} {{unit}} in a row against {{label}}', {
+                            n: pullback.against,
+                            unit: unitOf(signal),
+                            label: signal.label,
+                        })
+                      : localize('Not needed for Matches/Differs'),
             status: phase === 'pullback' ? 'running' : 'done',
         });
         if (phase === 'ready')
@@ -174,7 +176,7 @@ export const phaseLine = (state: TAnalystState) => {
         return localize('{{label}} signal confirmed. Waiting for a pullback: {{n}}/{{max}} against', {
             label: signal.label,
             n: state.pullback.against,
-            max: PULLBACK_TARGET,
+            max: pullbackTarget(signal),
         });
     const running = ANALYST_STEPS[Math.min(step, ANALYST_STEPS.length - 1)];
     return step < ANALYST_STEPS.length

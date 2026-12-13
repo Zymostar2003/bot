@@ -23,9 +23,8 @@ export const DBOT_TABS: TDashboardTabIndex = Object.freeze({
     SCANNER: 8,
     AGENT: 9,
     COPY_TRADING: 10,
-    MANUAL_TRADER: 11,
-    DTRADER: 12,
-    RISK_CALCULATOR: 13,
+    DTRADER: 11,
+    RISK_CALCULATOR: 12,
 });
 
 export const MAX_STRATEGIES = 10;
@@ -42,7 +41,6 @@ export const TAB_IDS = [
     'id-scanner',
     'id-agent',
     'id-copy-trading',
-    'id-manual-trader',
     'id-dtrader',
     'id-risk-calculator',
 ];

@@ -30,7 +30,7 @@ export const getOAuthConfig = () => {
     return { client_id, redirect_uri, is_configured: !!client_id && !!redirect_uri };
 };
 
-// Where the app returns after login, e.g. '/#manual_trader'. Same-origin paths only.
+// Where the app returns after login, e.g. '/#dtrader'. Same-origin paths only.
 const safeReturnPath = (return_to: string) =>
     return_to.startsWith('/') && !return_to.startsWith('//') ? return_to : '/';
 
