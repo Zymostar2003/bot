@@ -12,6 +12,7 @@ import Endpoint from '@/pages/endpoint';
 import { TAuthData } from '@/types/api-types';
 import { initializeI18n, localize, TranslationProvider } from '@deriv-com/translations';
 import CoreStoreProvider from './CoreStoreProvider';
+import RouteError from './route-error';
 import './app-root.scss';
 
 const Layout = lazy(() => import('../components/layout'));
@@ -39,6 +40,7 @@ const router = createBrowserRouter(
     createRoutesFromElements(
         <Route
             path='/'
+            errorElement={<RouteError />}
             element={
                 <SuspenseWrapper>
                     <TranslationProvider defaultLang='EN' i18nInstance={i18nInstance}>
