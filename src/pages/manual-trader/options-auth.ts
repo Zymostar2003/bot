@@ -129,9 +129,15 @@ export const onOptionsAuthChange = (listener: () => void) => {
 
 // Hands this login (or its absence) to the site's own DTrader app in the DTrader tab (pages/dtrader), so it opens
 // signed in. A message to that frame's exact origin only; never a URL, never logged.
-export const shareSessionWith = (target: Window, origin: string, account_id?: string) => {
+export const shareSessionWith = (
+    target: Window,
+    origin: string,
+    account_id?: string,
+    extra: Record<string, string | number | boolean | null> = {}
+) => {
     target.postMessage(
         {
+            ...extra,
             type: 'dtrader:session',
             token: access_token,
             expires_at: access_token ? access_expires_at : null,

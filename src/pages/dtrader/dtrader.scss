@@ -4,7 +4,7 @@
  * @define dtrader-tab
  */
 
-// Bounded height like the TradingView tab: on phones it stops above the pinned run panel.
+// Fills the page under the header and the tab bar (there is no bot Run panel on this tab).
 .dtrader-tab {
     position: relative;
     box-sizing: border-box;
@@ -13,9 +13,9 @@
     display: flex;
 
     @include mobile-or-tablet-screen {
-        height: calc(100vh - 20.4rem);
+        height: calc(100vh - 9.8rem);
         // stylelint-disable-next-line unit-allowed-list -- dvh tracks the visible area as the address bar shows/hides
-        height: calc(100dvh - 20.4rem);
+        height: calc(100dvh - 9.8rem);
     }
 
     iframe {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
+import { useStore } from '@/hooks/useStore';
 import { manual_trader_store } from '@/pages/manual-trader/manual-trader-store';
 import {
     hasOptionsAccessToken,
@@ -37,12 +38,14 @@ export const handleDTraderMessage = (
         origin,
         frame,
         account_id,
+        is_dark = false,
         login,
-    }: { origin: string; frame: Window | null | undefined; account_id?: string; login: () => void }
+    }: { origin: string; frame: Window | null | undefined; account_id?: string; is_dark?: boolean; login: () => void }
 ) => {
     if (!frame || event.origin !== origin || event.source !== frame) return;
     const type = event.data?.type;
-    if (type === 'dtrader:ready') shareSessionWith(frame, origin, account_id);
+    // The theme goes with the session, so DTrader starts in this site's light or dark mode.
+    if (type === 'dtrader:ready') shareSessionWith(frame, origin, account_id, { dark: is_dark });
     else if (type === 'dtrader:login') login();
     else if (type === 'dtrader:logout') setOptionsAccessToken(null);
     else if (type === 'dtrader:balance') {
@@ -69,7 +72,9 @@ const DTrader = observer(() => {
         []
     );
 
-    const { account, account_type, is_real_confirmed, is_loading_accounts } = manual_trader_store;
+    const { ui } = useStore();
+    const { is_dark_mode_on } = ui;
+    const { account, accounts, account_type, is_real_confirmed, is_loading_accounts } = manual_trader_store;
     // The header's account, but real only once confirmed there; otherwise DTrader opens on demo.
     const account_id = account && (account_type === 'demo' || is_real_confirmed) ? account.account_id : undefined;
 
@@ -80,11 +85,17 @@ const DTrader = observer(() => {
                 origin,
                 frame: frame.current?.contentWindow,
                 account_id,
+                is_dark: is_dark_mode_on,
                 login: () => startOAuthLogin('/#dtrader').catch(() => undefined),
             });
         window.addEventListener('message', onMessage);
         return () => window.removeEventListener('message', onMessage);
-    }, [origin, account_id]);
+    }, [origin, account_id, is_dark_mode_on]);
+
+    // Switching this site's theme switches DTrader's too, without reloading it.
+    React.useEffect(() => {
+        if (origin) frame.current?.contentWindow?.postMessage({ type: 'dtrader:theme', dark: is_dark_mode_on }, origin);
+    }, [origin, is_dark_mode_on]);
 
     if (!url) {
         return (
@@ -97,8 +108,9 @@ const DTrader = observer(() => {
         );
     }
 
-    // Wait for the accounts so DTrader opens once, on the right account.
-    if (has_token && is_loading_accounts) {
+    // Wait for the accounts so DTrader opens once, on the right account. Only the first time: the header refreshes
+    // the accounts after every trade to update the balance, and that must not reload DTrader.
+    if (has_token && is_loading_accounts && !accounts.length) {
         return (
             <div className='dtrader-tab dtrader-tab--empty'>
                 <p>
