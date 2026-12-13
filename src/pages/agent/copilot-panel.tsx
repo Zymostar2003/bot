@@ -137,7 +137,7 @@ const SignalCard = ({
                 <small>
                     {signal.done ? (
                         <Localize
-                            i18n_default_text='Ended · won {{wins}} of {{ticks}} ticks'
+                            i18n_default_text='Ended · won {{wins}} of {{ticks}} ticks · waiting for the next signal'
                             values={{ wins: signal.wins, ticks: signal.ticks }}
                         />
                     ) : (
@@ -153,17 +153,25 @@ const SignalCard = ({
                 className='agent-copilot__signal-bot'
                 disabled={signal.done || !can_trade || is_loading}
                 title={
-                    can_trade
-                        ? localize('Open the bot set to {{word}} on {{asset}}', {
-                              word: signal.word,
-                              asset: signal.symbol_name,
-                          })
-                        : localize('Digit bots open for Continuous Indices only.')
+                    signal.done
+                        ? localize('This signal’s 15 seconds are up. Wait for the next signal.')
+                        : can_trade
+                          ? localize('Open the bot set to {{word}} on {{asset}}', {
+                                word: signal.word,
+                                asset: signal.symbol_name,
+                            })
+                          : localize('Digit bots open for Continuous Indices only.')
                 }
                 onClick={() => onOpenBot(signal)}
                 data-testid='dt_copilot_signal_bot'
             >
-                {is_loading ? <Localize i18n_default_text='Opening…' /> : <Localize i18n_default_text='Set up bot' />}
+                {is_loading ? (
+                    <Localize i18n_default_text='Opening…' />
+                ) : signal.done ? (
+                    <Localize i18n_default_text='Ended' />
+                ) : (
+                    <Localize i18n_default_text='Set up bot' />
+                )}
             </button>
             {!signal.done && (
                 <i

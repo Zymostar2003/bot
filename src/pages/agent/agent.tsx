@@ -8,7 +8,8 @@ import useActiveSymbols from '@/hooks/useActiveSymbols';
 import { useStore } from '@/hooks/useStore';
 import { averagePcts, signalText, TDigitGroup } from '@/utils/agent/average-analysis';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
-import { configureDigitBot, isSameBot, TDigitContract } from '@/utils/agent/even-odd-bot';
+import { TDigitContract } from '@/utils/agent/even-odd-bot';
+import { openRiskManagerBot } from '@/utils/agent/open-risk-manager';
 import { DB_WINDOWS } from '@/utils/agent-db/record';
 import { TickRecorder } from '@/utils/agent-db/recorder';
 import { getAgentStore } from '@/utils/agent-db/store';
@@ -46,8 +47,6 @@ import {
     LabelPairedTableLayoutMdRegularIcon,
 } from '@deriv/quill-icons/LabelPaired';
 import { Localize, localize } from '@deriv-com/translations';
-import { DELTAPRIME_BOTS } from '../deltaprime-bots/bots';
-import { loadBotIntoBuilder, workspaceXml } from '../deltaprime-bots/open-bot';
 import CopilotPanel from './copilot-panel';
 import DataPanel from './data-panel';
 import './agent.scss';
@@ -87,6 +86,8 @@ const DELTA_PAD = 10;
 
 // Digit bots open on Continuous Indices, which have every digit contract.
 const SIGNAL_SUBMARKETS = ['random_index'];
+// Continuous Indices by name (R_10…R_100, 1HZ10V…), so a signal is not locked while the market list is still loading.
+const CONTINUOUS_INDEX = /^(R_\d+|1HZ\d+V)$/;
 
 const lastDigitOf = (price: number, pip: number): number => parseInt(Number(price).toFixed(pip).slice(-1), 10);
 
@@ -458,7 +459,7 @@ const Agent = observer(() => {
     // self-check) on each new tick and combines them; see utils/signal-brain/brain.ts. What it learns
     // here is shared with the Scanner through brainMemory.
     const symbol_info = active_symbols.find(s => s.symbol === symbol);
-    const can_signal = SIGNAL_SUBMARKETS.includes(symbol_info?.submarket ?? '');
+    const can_signal = symbol_info ? SIGNAL_SUBMARKETS.includes(symbol_info.submarket) : CONTINUOUS_INDEX.test(symbol);
     const session_ref = React.useRef<BrainSession | null>(null);
     // The tick database: one row per tick with every window's shares and shifts, the balance and
     // the AI node's future probabilities (resolved won / lost on the next tick). See utils/agent-db.
@@ -535,21 +536,16 @@ const Agent = observer(() => {
     // take profit, stop loss…) stay as they are: only the asset, contract and prediction change.
     const [bot_status, setBotStatus] = React.useState<'idle' | 'loading' | 'error'>('idle');
     const openDigitBot = async (contract: TDigitContract, barrier: number | null) => {
-        if (!symbol_info || bot_status === 'loading') return;
-        const bot = DELTAPRIME_BOTS.find(b => b.id === 'universal-risk-manager');
-        if (!bot) return;
+        if (!can_signal || bot_status === 'loading') return;
         setBotStatus('loading');
         try {
-            const template = await bot.loadXml();
-            const current = workspaceXml();
-            const xml = configureDigitBot(isSameBot(current, template) ? current! : template, {
+            await openRiskManagerBot({
                 contract,
                 barrier,
                 symbol,
-                market: symbol_info.market,
-                submarket: symbol_info.submarket,
+                market: symbol_info?.market ?? 'synthetic_index',
+                submarket: symbol_info?.submarket ?? 'random_index',
             });
-            await loadBotIntoBuilder(xml, `${bot.name} (${signalText({ contract, barrier })})`);
             setBotStatus('idle');
             setPanel(null);
             dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);

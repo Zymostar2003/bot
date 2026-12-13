@@ -14,8 +14,12 @@ export const TRADE_TYPE_OF: Record<TDigitContract, 'evenodd' | 'overunder' | 'ma
 // Contracts that need a digit (the "barrier", shown as Prediction in Bot Builder).
 export const needsBarrier = (contract: TDigitContract) => TRADE_TYPE_OF[contract] !== 'evenodd';
 
+// The Universal Risk Manager also trades Rise/Fall (it ships set to it); the Scanner can pick those.
+export type TBotContract = TDigitContract | 'CALL' | 'PUT';
+const isRiseFall = (contract: TBotContract): contract is 'CALL' | 'PUT' => contract === 'CALL' || contract === 'PUT';
+
 export type TDigitBotSettings = {
-    contract: TDigitContract;
+    contract: TBotContract;
     /** The digit for Over/Under and Matches/Differs; ignored for Even/Odd. */
     barrier?: number | null;
     symbol: string;
@@ -56,11 +60,12 @@ export const configureDigitBot = (
     out = setField(out, 'MARKET_LIST', market);
     out = setField(out, 'SUBMARKET_LIST', submarket);
     out = setField(out, 'SYMBOL_LIST', symbol);
-    out = setField(out, 'TRADETYPECAT_LIST', 'digits');
-    out = setField(out, 'TRADETYPE_LIST', TRADE_TYPE_OF[contract]);
+    const rise_fall = isRiseFall(contract);
+    out = setField(out, 'TRADETYPECAT_LIST', rise_fall ? 'callput' : 'digits');
+    out = setField(out, 'TRADETYPE_LIST', rise_fall ? 'callput' : TRADE_TYPE_OF[contract]);
     out = setField(out, 'TYPE_LIST', contract);
     out = setField(out, 'PURCHASE_LIST', contract);
-    out = setPrediction(out, needsBarrier(contract) && barrier !== null ? barrier : null);
+    out = setPrediction(out, !rise_fall && needsBarrier(contract) && barrier !== null ? barrier : null);
     return out;
 };
 

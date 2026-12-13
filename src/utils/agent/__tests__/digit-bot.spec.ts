@@ -50,6 +50,19 @@ describe('configureDigitBot on the Universal Risk Manager', () => {
         expect(tradeOptions(doc).querySelectorAll('value[name="PREDICTION"]')).toHaveLength(1);
         expect(tradeOptions(doc).querySelector('value[name="PREDICTION"] field[name="NUM"]')?.textContent).toBe('7');
     });
+
+    it('sets Rise/Fall (a Scanner pick) back from a digit contract, without a Prediction', () => {
+        const digits = configureDigitBot(URM_XML, { contract: 'DIGITOVER', barrier: 3, ...ASSET });
+        const doc = parse(configureDigitBot(digits, { contract: 'PUT', barrier: null, ...ASSET, symbol: 'JD25' }));
+        expect(doc.querySelector('parsererror')).toBeNull();
+        expect(fieldValues(doc, 'SYMBOL_LIST')).toEqual(['JD25']);
+        expect(fieldValues(doc, 'TRADETYPECAT_LIST')).toEqual(['callput']);
+        expect(fieldValues(doc, 'TRADETYPE_LIST')).toEqual(['callput']);
+        expect(fieldValues(doc, 'TYPE_LIST')).toEqual(['PUT']);
+        expect(new Set(fieldValues(doc, 'PURCHASE_LIST'))).toEqual(new Set(['PUT']));
+        expect(tradeOptions(doc).querySelector('mutation')?.getAttribute('has_prediction')).toBe('false');
+        expect(tradeOptions(doc).querySelector('value[name="PREDICTION"]')).toBeNull();
+    });
 });
 
 // What Bot Builder hands back for the bot after the user edited it: Blockly writes mutations as

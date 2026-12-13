@@ -1,6 +1,8 @@
 import { action, computed, makeObservable, observable, reaction, runInAction } from 'mobx';
 import { toast } from 'react-toastify';
+import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
+import { openRiskManagerBot } from '@/utils/agent/open-risk-manager';
 import { DerivStream, fetchHistoryBatch } from '@/utils/deriv-websocket';
 import {
     CONTRACT_TYPES,
@@ -34,7 +36,6 @@ import {
     TScanTrend,
     TScoreResult,
 } from '@/utils/scanner/types';
-import { sendToBotBuilder } from '@/utils/send-to-bot-builder';
 import { analyseBrain, TBrainReport, TScannerScores } from '@/utils/signal-brain/brain';
 import { brainMemory } from '@/utils/signal-brain/memory';
 import { DIGIT_CTS, isDigitContract, mergeWithBrain, scoreDigitContracts } from '@/utils/signal-brain/scanner-bridge';
@@ -619,18 +620,25 @@ export default class ScannerStore {
         this.pending_result = null;
     };
 
-    // Scanner never places a trade itself: it builds a Martingale bot for the scanned market and
-    // contract in Bot Builder, switches there, and leaves the Run press to the user.
+    // Scanner never places a trade itself: like the Agent, it loads the Universal Risk Manager in Bot Builder set
+    // to the scanned asset, contract and prediction (keeping the user's own stake, martingale, take profit and stop
+    // loss when that bot is already open), switches there, and leaves the Run press to the user.
     confirmApply = () => {
         const result = this.pending_result;
         this.is_confirm_open = false;
         this.pending_result = null;
         if (!result) return;
 
-        sendToBotBuilder(this.root_store, {
+        const info = (api_base.active_symbols ?? []).find(
+            (item: { symbol?: string }) => item.symbol === result.asset
+        ) as { market?: string; submarket?: string } | undefined;
+        this.root_store.dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);
+        openRiskManagerBot({
+            contract: result.ct,
+            barrier: CT_NEEDS_PREDICTION[result.ct] ? (extractBarrierDigit(result) ?? 5) : null,
             symbol: result.asset,
-            contract_type: result.ct,
-            ...(CT_NEEDS_PREDICTION[result.ct] ? { digit: extractBarrierDigit(result) ?? 5 } : {}),
+            market: info?.market ?? 'synthetic_index',
+            submarket: info?.submarket ?? (result.asset.startsWith('JD') ? 'jump_index' : 'random_index'),
         })
             .then(() => toast.success(`${result.assetLabel} | ${result.ctLabel} — ready in Bot Builder`))
             .catch(() => toast.error('Could not open the bot in Bot Builder. Please try again.'));
