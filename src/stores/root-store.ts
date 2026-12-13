@@ -21,7 +21,6 @@ import SmartAnalysisStore from './smart-analysis-store';
 import SummaryCardStore from './summary-card-store';
 import ToolbarStore from './toolbar-store';
 import ToolboxStore from './toolbox-store';
-import TradeSetupStore from './trade-setup-store';
 import TransactionsStore from './transactions-store';
 import UiStore from './ui-store';
 
@@ -50,7 +49,6 @@ export default class RootStore {
     public signal_engine: SignalEngineStore;
     public smart_analysis: SmartAnalysisStore;
     public scanner: ScannerStore;
-    public trade_setup: TradeSetupStore;
     public copy_trading: CopyTradingStore;
 
     public ui: UiStore;
@@ -99,15 +97,9 @@ export default class RootStore {
         // No chart_store dependency — auto-selects the first symbol in its own category-filtered
         // list once available_symbols loads (see SmartAnalysisStore's constructor reaction).
         this.smart_analysis = new SmartAnalysisStore(this);
-        // Depends on this.dashboard (already constructed above) and this.trade_setup (below)
-        // for its apply-to-bot handoff (ScannerStore.confirmApply -> trade_setup.
-        // applyFromScanner + dashboard.setActiveTab) — resolved lazily at call time, not at
-        // construction, so the fact trade_setup is constructed AFTER scanner here doesn't
-        // matter.
+        // Uses this.quick_strategy and this.dashboard (both constructed above) at call time, to send an
+        // applied result to Bot Builder (ScannerStore.confirmApply -> sendToBotBuilder).
         this.scanner = new ScannerStore(this);
-        // Depends on this.quick_strategy (already constructed above) for its Run Bot write
-        // path (TradeSetupStore.runBot -> quick_strategy.onSubmit).
-        this.trade_setup = new TradeSetupStore(this);
         // Depends on this.client (already constructed above) for its is_real_account gate on
         // the Leader panel's allow_copiers toggle (not applicable for virtual accounts).
         this.copy_trading = new CopyTradingStore(this);

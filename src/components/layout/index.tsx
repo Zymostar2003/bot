@@ -5,6 +5,7 @@ import { observer } from 'mobx-react-lite';
 import { Outlet } from 'react-router-dom';
 import PWAUpdateNotification from '@/components/pwa-update-notification';
 import { api_base } from '@/external/bot-skeleton';
+import { useKeepPageInPlace } from '@/hooks/useKeepPageInPlace';
 import { useOfflineDetection } from '@/hooks/useOfflineDetection';
 import { useStore } from '@/hooks/useStore';
 import useTMB from '@/hooks/useTMB';
@@ -22,6 +23,7 @@ const Layout = observer(() => {
     const { isOnline } = useOfflineDetection();
     const store = useStore();
     const is_quick_strategy_active = store?.quick_strategy?.is_open;
+    useKeepPageInPlace(!isDesktop);
 
     // The new Deriv API login's /oauth/callback must not trigger the legacy auto-login either.
     const isCallbackPage = ['/callback', '/oauth/callback'].includes(window.location.pathname);

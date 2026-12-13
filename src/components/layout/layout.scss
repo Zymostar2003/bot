@@ -5,6 +5,13 @@
     flex-direction: column;
     height: 100vh;
 
+    @include mobile-or-tablet-screen {
+        // The visible height: 100vh is the height with the address bar hidden, which leaves the page taller than
+        // the screen, so it can be dragged and the header slides off the top.
+        // stylelint-disable-next-line unit-allowed-list -- dvh is the only unit for the visible height
+        height: 100dvh;
+    }
+
     .deriv-header {
         background: var(--general-main-1);
         height: 4.9rem;

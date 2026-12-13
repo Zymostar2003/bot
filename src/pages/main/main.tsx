@@ -2,7 +2,6 @@ import React, { lazy, Suspense, useEffect } from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { useLocation, useNavigate } from 'react-router-dom';
-import FloatingRunBot from '@/components/floating-run-bot';
 import ChunkLoader from '@/components/loader/chunk-loader';
 import { generateOAuthURL } from '@/components/shared';
 import DesktopWrapper from '@/components/shared_ui/desktop-wrapper';
@@ -32,7 +31,6 @@ import {
     LabelPairedSearchCaptionRegularIcon,
     LabelPairedShieldCheckCaptionRegularIcon,
     LabelPairedSignalCaptionRegularIcon,
-    LabelPairedSlidersCaptionRegularIcon,
     LabelPairedUsersCaptionRegularIcon,
 } from '@deriv/quill-icons/LabelPaired';
 import { LegacyGuide1pxIcon } from '@deriv/quill-icons/Legacy';
@@ -53,7 +51,6 @@ const TradingView = lazy(() => import('../tradingview'));
 const SignalEngine = lazy(() => import('../signal-engine'));
 const SmartAnalysis = lazy(() => import('../smart-analysis'));
 const Scanner = lazy(() => import('../scanner'));
-const TradeSetup = lazy(() => import('../trade-setup'));
 const Agent = lazy(() => import('../agent'));
 const CopyTrading = lazy(() => import('../copy-trading'));
 const ManualTrader = lazy(() => import('../manual-trader'));
@@ -105,7 +102,6 @@ const AppWrapper = observer(() => {
         'signal_engine',
         'smart_analysis',
         'scanner',
-        'trade_setup',
         'agent',
         'copy_trading',
         'manual_trader',
@@ -491,25 +487,6 @@ const AppWrapper = observer(() => {
                             <div
                                 label={
                                     <>
-                                        <LabelPairedSlidersCaptionRegularIcon
-                                            height='24px'
-                                            width='24px'
-                                            fill='var(--tab-icon-trade-setup)'
-                                        />
-                                        <Localize i18n_default_text='Trade Setup' />
-                                    </>
-                                }
-                                id='id-trade-setup'
-                            >
-                                <Suspense
-                                    fallback={<ChunkLoader message={localize('Please wait, loading trade setup...')} />}
-                                >
-                                    <TradeSetup />
-                                </Suspense>
-                            </div>
-                            <div
-                                label={
-                                    <>
                                         <LabelPairedAndroidCaptionIcon
                                             height='24px'
                                             width='24px'
@@ -639,7 +616,6 @@ const AppWrapper = observer(() => {
             >
                 {message}
             </Dialog>
-            <FloatingRunBot />
         </React.Fragment>
     );
 });

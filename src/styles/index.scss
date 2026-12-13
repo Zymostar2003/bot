@@ -6,6 +6,16 @@ body {
     background: var(--general-main-1);
 }
 
+// Phones: every tab scrolls inside its own panel, so the page itself stays put and the header (with the account
+// balance) is always on screen. See useKeepPageInPlace for the keyboard.
+@media (width <= 1279px) {
+    html,
+    body {
+        overflow: hidden;
+        overscroll-behavior: none;
+    }
+}
+
 .icon-general-fill-path {
     path {
         fill: var(--text-general);

@@ -418,8 +418,8 @@ const MartingaleCalculator = ({ defaultCurrency, balanceUsdt, onUseValues }: TMa
                             </button>
                             <span className='martingale-calculator__hint'>
                                 {applied
-                                    ? localize('Applied to Trade Setup. Review them there before running the bot.')
-                                    : localize('Sends these values to Trade Setup.')}
+                                    ? localize('Sent to Bot Builder. Review the bot there before running it.')
+                                    : localize('Builds a Martingale bot with these values in Bot Builder.')}
                             </span>
                         </div>
                     )}
