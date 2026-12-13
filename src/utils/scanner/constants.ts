@@ -22,10 +22,17 @@ export const SCAN_ASSETS: TScanAsset[] = [
 ];
 
 // Deriv offers no digit contracts (Even/Odd, Over/Under, Matches/Differs) on Jump Indices: they are scanned for
-// Rise/Fall only.
+// Rise/Fall only. `digit_symbols` (Deriv's own answer, see utils/digit-markets) also rules out any other asset
+// Deriv lists no digits for.
 export const NO_DIGITS_GROUPS: TScanAsset['g'][] = ['jump'];
-export const contractsForAsset = (asset: TScanAsset, cts: TContractType[]): TContractType[] =>
-    NO_DIGITS_GROUPS.includes(asset.g) ? cts.filter(ct => ct === 'CALL' || ct === 'PUT') : cts;
+export const contractsForAsset = (
+    asset: TScanAsset,
+    cts: TContractType[],
+    digit_symbols: Set<string> | null = null
+): TContractType[] =>
+    NO_DIGITS_GROUPS.includes(asset.g) || (digit_symbols && !digit_symbols.has(asset.v))
+        ? cts.filter(ct => ct === 'CALL' || ct === 'PUT')
+        : cts;
 
 // Faithful port of CONTRACT_TYPES / CT_LABELS (reference lines 16660-16679).
 export const CONTRACT_TYPES: TContractType[] = [

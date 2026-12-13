@@ -160,7 +160,7 @@ const SignalCard = ({
                                 word: signal.word,
                                 asset: signal.symbol_name,
                             })
-                          : localize('Digit bots open for Continuous Indices only.')
+                          : localize('Deriv offers no digit contracts on this market.')
                 }
                 onClick={() => onOpenBot(signal)}
                 data-testid='dt_copilot_signal_bot'

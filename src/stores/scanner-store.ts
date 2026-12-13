@@ -4,6 +4,7 @@ import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
 import { openRiskManagerBot } from '@/utils/agent/open-risk-manager';
 import { DerivStream, fetchHistoryBatch } from '@/utils/deriv-websocket';
+import { getCachedDigitSymbols } from '@/utils/digit-markets';
 import {
     CONTRACT_TYPES,
     contractsForAsset,
@@ -314,7 +315,8 @@ export default class ScannerStore {
         const minTicks = this.min_ticks || DEFAULT_MIN_TICKS;
 
         // Only the assets that can trade one of the picked contracts (no Jump Indices on a digits tab).
-        const scan_assets = SCAN_ASSETS.filter(asset => contractsForAsset(asset, activeCTs).length);
+        const digit_symbols = getCachedDigitSymbols();
+        const scan_assets = SCAN_ASSETS.filter(asset => contractsForAsset(asset, activeCTs, digit_symbols).length);
         this.total_count = scan_assets.length;
 
         // Parallel batch-fetch over a dedicated clean socket, exactly matching reference implementation
@@ -342,7 +344,7 @@ export default class ScannerStore {
         const next_scores: Record<string, number> = {};
 
         for (const asset of scan_assets) {
-            const asset_cts = contractsForAsset(asset, activeCTs);
+            const asset_cts = contractsForAsset(asset, activeCTs, digit_symbols);
             const scan_digits = asset_cts.some(isDigitContract);
             // The AI node replays ~700 ticks per asset; let the page breathe between assets.
             // eslint-disable-next-line no-await-in-loop
