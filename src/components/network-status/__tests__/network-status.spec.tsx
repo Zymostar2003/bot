@@ -56,6 +56,38 @@ describe('NetworkStatus', () => {
         expect(screen.getByRole('status')).toHaveTextContent('The page refreshes by itself once it is back.');
     });
 
+    it('sits just below the tab bar, so the tabs stay reachable', async () => {
+        const tab_bar = document.createElement('ul');
+        tab_bar.className = 'dc-tabs__list--main__tabs';
+        tab_bar.getBoundingClientRect = () => ({ bottom: 96 }) as DOMRect;
+        document.body.appendChild(tab_bar);
+        startWatchdog();
+        render(<NetworkStatus />);
+        await dropConnection();
+        expect(screen.getByRole('status')).toHaveStyle({ top: '104px' });
+        tab_bar.remove();
+    });
+
+    it('says the page refreshes in a moment when it came back too soon after the last refresh', async () => {
+        startWatchdog();
+        render(<NetworkStatus />);
+        const dropAndReturn = async () => {
+            await dropConnection();
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(BLIP_MS);
+            });
+            net.up = true;
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(POLL_MS * 2);
+            });
+        };
+        await dropAndReturn();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        await dropAndReturn();
+        expect(screen.getByRole('status')).toHaveTextContent("You're back online. The page refreshes in a moment.");
+        expect(screen.getByRole('button', { name: 'Refresh now' })).toBeInTheDocument();
+    });
+
     it('offers the held-back refresh when the connection came back during a bot run', async () => {
         is_running = true;
         startWatchdog();
