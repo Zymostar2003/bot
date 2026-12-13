@@ -1,7 +1,15 @@
+import { hasOptionsAccessToken, setOptionsAccessToken } from '@/pages/manual-trader/options-auth';
 import { render, screen } from '@testing-library/react';
-import DTrader, { getDTraderUrl } from '../dtrader';
+import DTrader, { getDTraderUrl, handleDTraderMessage } from '../dtrader';
+
+const ORIGIN = 'https://dtrader.example.com';
+
+const message = (data: object, origin = ORIGIN, source: unknown = null) =>
+    ({ data, origin, source }) as unknown as MessageEvent;
 
 describe('DTrader tab', () => {
+    afterEach(() => setOptionsAccessToken(null));
+
     it('accepts only https addresses', () => {
         expect(getDTraderUrl('https://dtrader.example.com')).toBe('https://dtrader.example.com/');
         expect(getDTraderUrl('http://dtrader.example.com')).toBe('');
@@ -13,5 +21,60 @@ describe('DTrader tab', () => {
         render(<DTrader />);
         expect(screen.getByText('DTrader is not connected yet.')).toBeInTheDocument();
         expect(document.querySelector('iframe')).toBeNull();
+    });
+
+    it("hands this site's login to DTrader, only at DTrader's origin", () => {
+        setOptionsAccessToken('tok-123', 3600);
+        const frame = { postMessage: jest.fn() } as unknown as Window;
+        const login = jest.fn();
+        handleDTraderMessage(message({ type: 'dtrader:ready' }, ORIGIN, frame), {
+            origin: ORIGIN,
+            frame,
+            account_id: 'DOT1',
+            login,
+        });
+        expect(frame.postMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'dtrader:session', token: 'tok-123', account_id: 'DOT1' }),
+            ORIGIN
+        );
+        const [{ expires_at }] = (frame.postMessage as jest.Mock).mock.calls[0];
+        expect(expires_at).toBeGreaterThan(Date.now());
+    });
+
+    it('says there is no login when logged out', () => {
+        const frame = { postMessage: jest.fn() } as unknown as Window;
+        handleDTraderMessage(message({ type: 'dtrader:ready' }, ORIGIN, frame), {
+            origin: ORIGIN,
+            frame,
+            account_id: 'DOT1',
+            login: jest.fn(),
+        });
+        expect(frame.postMessage).toHaveBeenCalledWith(
+            { type: 'dtrader:session', token: null, expires_at: null, account_id: null },
+            ORIGIN
+        );
+    });
+
+    it('ignores other sites and other frames', () => {
+        setOptionsAccessToken('tok-123', 3600);
+        const frame = { postMessage: jest.fn() } as unknown as Window;
+        const other = { postMessage: jest.fn() } as unknown as Window;
+        const options = { origin: ORIGIN, frame, login: jest.fn() };
+        handleDTraderMessage(message({ type: 'dtrader:ready' }, 'https://evil.example.com', frame), options);
+        handleDTraderMessage(message({ type: 'dtrader:ready' }, ORIGIN, other), options);
+        handleDTraderMessage(message({ type: 'dtrader:logout' }, 'https://evil.example.com', frame), options);
+        expect(frame.postMessage).not.toHaveBeenCalled();
+        expect(other.postMessage).not.toHaveBeenCalled();
+        expect(hasOptionsAccessToken()).toBe(true);
+    });
+
+    it("sends DTrader's Log in and Log out to this site's login", () => {
+        setOptionsAccessToken('tok-123', 3600);
+        const frame = { postMessage: jest.fn() } as unknown as Window;
+        const login = jest.fn();
+        handleDTraderMessage(message({ type: 'dtrader:login' }, ORIGIN, frame), { origin: ORIGIN, frame, login });
+        expect(login).toHaveBeenCalled();
+        handleDTraderMessage(message({ type: 'dtrader:logout' }, ORIGIN, frame), { origin: ORIGIN, frame, login });
+        expect(hasOptionsAccessToken()).toBe(false);
     });
 });

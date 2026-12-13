@@ -27,6 +27,7 @@ export type TOptionsAccount = {
 const SESSION_KEY = 'deriv_options_session';
 
 let access_token: string | null = null;
+let access_expires_at: number | null = null;
 let expiry_timer: ReturnType<typeof setTimeout> | null = null;
 let signed_out_reason = '';
 const listeners = new Set<() => void>();
@@ -73,6 +74,7 @@ const applyToken = (token: string | null, expires_at: number | null, reason: str
     if (expiry_timer) clearTimeout(expiry_timer);
     expiry_timer = null;
     access_token = token || null;
+    access_expires_at = access_token ? expires_at : null;
     signed_out_reason = access_token ? '' : reason;
     saveSession(access_token ? { token: access_token, expires_at } : null);
     if (access_token && expires_at !== null) {
@@ -123,6 +125,20 @@ export const onOptionsAuthChange = (listener: () => void) => {
     return () => {
         listeners.delete(listener);
     };
+};
+
+// Hands this login (or its absence) to the site's own DTrader app in the DTrader tab (pages/dtrader), so it opens
+// signed in. A message to that frame's exact origin only; never a URL, never logged.
+export const shareSessionWith = (target: Window, origin: string, account_id?: string) => {
+    target.postMessage(
+        {
+            type: 'dtrader:session',
+            token: access_token,
+            expires_at: access_token ? access_expires_at : null,
+            account_id: access_token ? (account_id ?? null) : null,
+        },
+        origin
+    );
 };
 
 const buildHeaders = () => {
