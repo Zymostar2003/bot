@@ -3,6 +3,7 @@ import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
 import { useStore } from '@/hooks/useStore';
 import { startOAuthLogin } from '@/utils/deriv-oauth/deriv-oauth';
+import { onNetworkRestored } from '@/utils/network-recovery';
 import { options_account_store } from '@/utils/options-trading/account-store';
 import {
     hasOptionsAccessToken,
@@ -60,7 +61,7 @@ const DTrader = observer(() => {
     const origin = url ? new URL(url).origin : '';
     const frame = React.useRef<HTMLIFrameElement>(null);
     const [has_token, setHasToken] = React.useState(hasOptionsAccessToken());
-    // Reloads DTrader whenever this site logs in or out, so it picks the change up.
+    // Reloads DTrader whenever this site logs in or out, so it picks the change up, or reconnects.
     const [session, setSession] = React.useState(0);
 
     React.useEffect(
@@ -71,6 +72,9 @@ const DTrader = observer(() => {
             }),
         []
     );
+
+    // Back online while a bot runs (the page isn't refreshed then): reload DTrader so it reconnects.
+    React.useEffect(() => onNetworkRestored(() => setSession(n => n + 1)), []);
 
     const { ui } = useStore();
     const { is_dark_mode_on } = ui;

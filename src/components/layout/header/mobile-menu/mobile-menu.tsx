@@ -11,6 +11,7 @@ import BackButton from './back-button';
 import MenuContent from './menu-content';
 import MenuHeader from './menu-header';
 import ReportsSubmenu from './reports-submenu';
+import SocialLinks from './social-links';
 import ToggleButton from './toggle-button';
 import './mobile-menu.scss';
 
@@ -77,7 +78,10 @@ const MobileMenu = () => {
                             <ReportsSubmenu />
                         </>
                     ) : (
-                        <MenuContent onOpenSubmenu={openSubmenu} />
+                        <div className='mobile-menu__main'>
+                            <MenuContent onOpenSubmenu={openSubmenu} />
+                            <SocialLinks />
+                        </div>
                     )}
                 </Drawer.Content>
 

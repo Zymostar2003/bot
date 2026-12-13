@@ -61,13 +61,18 @@ const tone = (ctx: AudioContext, at: number, freq: number, dur: number, peak = 0
 export const SCAN_BURST_PIPS = 5;
 export const SCAN_BURST_GAP_S = 0.065;
 
+// The pips rise from SCAN_PIP_BASE_HZ in SCAN_PIP_STEP_HZ steps: high and thin, like a scanner.
+export const SCAN_PIP_BASE_HZ = 2600;
+export const SCAN_PIP_STEP_HZ = 260;
+
 /** The scanning sound: a quick burst of rising pips. Played every SCAN_BURST_MS while a scan runs. */
 export function scanBurst(getAudioCtx: () => AudioContext, soundOn: boolean) {
     if (!soundOn) return;
     const ctx = getAudioCtx();
     if (ctx.state === 'suspended') ctx.resume();
     const start = ctx.currentTime + 0.01;
-    for (let i = 0; i < SCAN_BURST_PIPS; i++) tone(ctx, start + i * SCAN_BURST_GAP_S, 1500 + i * 180, 0.045);
+    for (let i = 0; i < SCAN_BURST_PIPS; i++)
+        tone(ctx, start + i * SCAN_BURST_GAP_S, SCAN_PIP_BASE_HZ + i * SCAN_PIP_STEP_HZ, 0.04, 0.16);
 }
 
 /** The scan-complete sound: a short two-note chime. */

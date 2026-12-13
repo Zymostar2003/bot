@@ -23,6 +23,7 @@ import DerivAccountBadge from './deriv-account-badge';
 import MenuItems from './menu-items';
 import MobileMenu from './mobile-menu';
 import PlatformSwitcher from './platform-switcher';
+import RefreshButton from './refresh-button';
 import './header.scss';
 
 type TAppHeaderProps = {
@@ -204,6 +205,7 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
             <Wrapper variant='left'>
                 <AppLogo />
                 <MobileMenu />
+                <RefreshButton />
                 {isDesktop && <MenuItems.TradershubLink />}
                 {isDesktop && <MenuItems />}
                 {isDesktop && <PlatformSwitcher />}
