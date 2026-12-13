@@ -1,5 +1,5 @@
 import { toast } from 'react-toastify';
-import CopyTradingStore from '../copy-trading-store';
+import CopyTradingStore, { NOT_OFFERED_MESSAGE } from '../copy-trading-store';
 
 const mockSend = jest.fn();
 
@@ -117,6 +117,65 @@ describe('CopyTradingStore', () => {
         await store.previewStats();
         expect(mockSend).toHaveBeenCalledWith({ copytrading_statistics: 1, trader_id: 'CR1234567' });
         expect(store.stats_error).toBe('Trader does not allow copy.');
+    });
+
+    describe('on a connection that does not offer copy trading', () => {
+        const unknownMethod = () => Promise.reject({ error: { code: 'UnknownMethod', message: 'Unknown method' } });
+
+        it('says so instead of showing raw errors', async () => {
+            mockSend.mockImplementation(unknownMethod);
+            const store = makeStore();
+            store.setStatus('ready');
+            await flush();
+            expect(store.is_not_offered).toBe(true);
+            expect(store.isOffered('get_settings')).toBe(false);
+            expect(store.isOffered('api_token')).toBe(false);
+            expect(store.load_error).toBeNull();
+        });
+
+        it('keeps what works when only some calls are missing', async () => {
+            mockSend.mockImplementation(request => (request.api_token ? unknownMethod() : respond(request)));
+            const store = makeStore();
+            store.setStatus('ready');
+            await flush();
+            expect(store.is_not_offered).toBe(false);
+            expect(store.isOffered('api_token')).toBe(false);
+            expect(store.allow_copiers).toBe(true);
+            expect(store.copiers).toEqual([{ loginid: 'CR2' }]);
+            expect(store.load_error).toBeNull();
+        });
+
+        it('explains a refused action plainly', async () => {
+            const store = makeStore();
+            store.setStatus('ready');
+            await flush();
+            mockSend.mockImplementation(unknownMethod);
+            store.setTraderToken('TRADERTOKEN1');
+            store.requestStartCopy();
+            await store.confirmStartCopy();
+            expect(toast.error).toHaveBeenCalledWith(NOT_OFFERED_MESSAGE);
+            expect(store.isOffered('copy_start')).toBe(false);
+        });
+
+        it('asks again on refresh and forgets the answer when the account changes', async () => {
+            mockSend.mockImplementation(unknownMethod);
+            const store = makeStore();
+            store.setStatus('ready');
+            await flush();
+            expect(store.is_not_offered).toBe(true);
+
+            mockSend.mockImplementation(respond);
+            store.init();
+            await flush();
+            expect(store.is_not_offered).toBe(false);
+            expect(store.copiers).toEqual([{ loginid: 'CR2' }]);
+
+            mockSend.mockImplementation(unknownMethod);
+            store.init();
+            await flush();
+            store.setStatus('connecting');
+            expect(store.unsupported_calls).toEqual([]);
+        });
     });
 
     it('clears account data when the connection goes away', async () => {

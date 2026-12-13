@@ -10,6 +10,7 @@ import {
 import { api_base, ApiHelpers, DBot, runIrreversibleEvents } from '@/external/bot-skeleton';
 import { setCurrency } from '@/external/bot-skeleton/scratch/utils';
 import { TApiHelpersStore } from '@/types/stores.types';
+import { bootStep } from '@/utils/boot-progress';
 import { localize } from '@deriv-com/translations';
 import RootStore from './root-store';
 
@@ -180,6 +181,7 @@ export default class AppStore {
 
         blockly_store.setContainerSize();
         blockly_store.setLoading(false);
+        bootStep('workspace');
 
         this.registerCurrencyReaction.call(this);
         this.registerOnAccountSwitch.call(this);

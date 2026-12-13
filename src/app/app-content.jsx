@@ -19,6 +19,7 @@ import { useOfflineDetection } from '@/hooks/useOfflineDetection';
 import { useStore } from '@/hooks/useStore';
 import useThemeSwitcher from '@/hooks/useThemeSwitcher';
 import useTrackjs from '@/hooks/useTrackjs';
+import { bootStep } from '@/utils/boot-progress';
 import initDatadog from '@/utils/datadog';
 import initHotjar from '@/utils/hotjar';
 import { setSmartChartsPublicPath } from '@deriv/deriv-charts';
@@ -71,6 +72,7 @@ const AppContent = observer(() => {
 
     useEffect(() => {
         if (connectionStatus === CONNECTION_STATUS.OPENED) {
+            bootStep('markets');
             setIsApiInitialized(true);
             common.setSocketOpened(true);
             // Clear offline timeout if connection is restored

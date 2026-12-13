@@ -2,7 +2,14 @@
 // bundle, which asks for code and style chunks by their old names. The new deploy no longer has them, so the
 // request fails with "Loading CSS chunk … failed" / ChunkLoadError and the app shows an error page. Reloading
 // fetches the new index.html and its new chunks, so the first such failure reloads the page, once per minute at
-// most so a chunk that is genuinely missing (or no network) cannot cause a reload loop.
+// most so a chunk that is genuinely missing cannot cause a reload loop.
+//
+// A chunk also fails to load when the connection is down. Reloading then fails as well (and used up the one
+// reload a minute, so the page stayed stuck after the connection came back). So the connection is checked
+// first: when it is down, the network watchdog refreshes the page once it is back (see network-recovery.ts).
+
+import { bootDismiss } from './boot-progress';
+import { checkConnection, reportConnectionProblem } from './network-recovery';
 
 const RELOAD_KEY = 'chunk_reload_at';
 const RELOAD_GAP_MS = 60_000;
@@ -33,12 +40,35 @@ export const reloadForNewVersion = (now = Date.now()): boolean => {
     return true;
 };
 
+export type TChunkFailureOutcome = 'reloading' | 'offline' | 'failed';
+
+/** Deals with a chunk that failed to load: waits for the connection when it is down (offline), else reloads for
+ * a new version (reloading), unless that already happened in the last minute (failed). */
+export const handleChunkFailure = async (): Promise<TChunkFailureOutcome> => {
+    if (!(await checkConnection())) {
+        // The watchdog refreshes the page once the connection is back (or offers to, while a bot runs).
+        reportConnectionProblem(true);
+        return 'offline';
+    }
+    if (reloadForNewVersion()) return 'reloading';
+    bootDismiss();
+    return 'failed';
+};
+
 /** Catches chunk failures outside React's error boundaries (lazy imports in stores, preloads). */
 export const installChunkReload = () => {
+    let is_handling = false;
+    const onChunkFailure = () => {
+        if (is_handling) return;
+        is_handling = true;
+        handleChunkFailure().finally(() => {
+            is_handling = false;
+        });
+    };
     window.addEventListener('unhandledrejection', event => {
-        if (isChunkLoadError(event.reason)) reloadForNewVersion();
+        if (isChunkLoadError(event.reason)) onChunkFailure();
     });
     window.addEventListener('error', event => {
-        if (isChunkLoadError(event.error ?? event.message)) reloadForNewVersion();
+        if (isChunkLoadError(event.error ?? event.message)) onChunkFailure();
     });
 };

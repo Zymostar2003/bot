@@ -1,0 +1,520 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<xml xmlns="https://developers.google.com/blockly/xml" is_dbot="true" collection="false">
+  <variables>
+    <variable id="psr_stake">Stake</variable>
+    <variable id="psr_initial_stake">Initial Stake</variable>
+    <variable id="psr_martingale">Martingale</variable>
+    <variable id="psr_losses">Consecutive Losses</variable>
+    <variable id="psr_max_losses">Max Consecutive Losses</variable>
+    <variable id="psr_take_profit">Take Profit</variable>
+    <variable id="psr_stop_loss">Stop Loss</variable>
+    <variable id="psr_digits">Digits</variable>
+  </variables>
+  <block type="trade_definition" id="psr_trade_91" deletable="false" x="0" y="0">
+    <statement name="TRADE_OPTIONS">
+      <block type="trade_definition_market" id="psr_market_92" deletable="false" movable="false">
+        <field name="MARKET_LIST">synthetic_index</field>
+        <field name="SUBMARKET_LIST">random_index</field>
+        <field name="SYMBOL_LIST">R_50</field>
+        <next>
+          <block type="trade_definition_tradetype" id="psr_tradetype_93" deletable="false" movable="false">
+            <field name="TRADETYPECAT_LIST">digits</field>
+            <field name="TRADETYPE_LIST">evenodd</field>
+            <next>
+              <block type="trade_definition_contracttype" id="psr_contracttype_94" deletable="false" movable="false">
+                <field name="TYPE_LIST">both</field>
+                <next>
+                  <block type="trade_definition_candleinterval" id="psr_candle_95" deletable="false" movable="false">
+                    <field name="CANDLEINTERVAL_LIST">60</field>
+                    <next>
+                      <block type="trade_definition_restartbuysell" id="psr_restartbuysell_96" deletable="false" movable="false">
+                        <field name="TIME_MACHINE_ENABLED">FALSE</field>
+                        <next>
+                          <block type="trade_definition_restartonerror" id="psr_restarterror_97" deletable="false" movable="false">
+                            <field name="RESTARTONERROR">TRUE</field>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="INITIALIZATION">
+      <block type="variables_set" id="psr_set_2">
+        <field name="VAR" id="psr_initial_stake">Initial Stake</field>
+        <value name="VALUE">
+          <block type="math_number" id="psr_num_1">
+            <field name="NUM">1</field>
+          </block>
+        </value>
+        <next>
+          <block type="variables_set" id="psr_set_4">
+            <field name="VAR" id="psr_stake">Stake</field>
+            <value name="VALUE">
+              <block type="variables_get" id="psr_get_3">
+                <field name="VAR" id="psr_initial_stake">Initial Stake</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="psr_set_6">
+                <field name="VAR" id="psr_martingale">Martingale</field>
+                <value name="VALUE">
+                  <block type="math_number" id="psr_num_5">
+                    <field name="NUM">2.1</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="variables_set" id="psr_set_8">
+                    <field name="VAR" id="psr_losses">Consecutive Losses</field>
+                    <value name="VALUE">
+                      <block type="math_number" id="psr_num_7">
+                        <field name="NUM">0</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="psr_set_10">
+                        <field name="VAR" id="psr_max_losses">Max Consecutive Losses</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="psr_num_9">
+                            <field name="NUM">4</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="psr_set_12">
+                            <field name="VAR" id="psr_take_profit">Take Profit</field>
+                            <value name="VALUE">
+                              <block type="math_number" id="psr_num_11">
+                                <field name="NUM">3</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="psr_set_14">
+                                <field name="VAR" id="psr_stop_loss">Stop Loss</field>
+                                <value name="VALUE">
+                                  <block type="math_number" id="psr_num_13">
+                                    <field name="NUM">8</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="SUBMARKET">
+      <block type="trade_definition_tradeoptions" id="psr_options_98">
+        <mutation has_first_barrier="false" has_second_barrier="false" has_prediction="false"/>
+        <field name="DURATIONTYPE_LIST">t</field>
+        <value name="DURATION">
+          <shadow type="math_number_positive" id="psr_duration_99">
+            <field name="NUM">1</field>
+          </shadow>
+        </value>
+        <value name="AMOUNT">
+          <block type="variables_get" id="psr_get_90">
+            <field name="VAR" id="psr_stake">Stake</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+  <block type="before_purchase" id="psr_before_100" deletable="false" x="0" y="760">
+    <statement name="BEFOREPURCHASE_STACK">
+      <block type="variables_set" id="psr_set_16">
+        <field name="VAR" id="psr_digits">Digits</field>
+        <value name="VALUE">
+          <block type="lastDigitList" id="psr_lastDigitList_15"/>
+        </value>
+        <next>
+          <block type="controls_if" id="psr_if_47">
+            <mutation elseif="1"/>
+            <value name="IF0">
+              <block type="logic_operation" id="psr_logic_30">
+                <field name="OP">AND</field>
+                <value name="A">
+                  <block type="math_number_property" id="psr_parity_20">
+                    <mutation divisor_input="false"/>
+                    <field name="PROPERTY">EVEN</field>
+                    <value name="NUMBER_TO_CHECK">
+                      <block type="lists_getIndex" id="psr_item_18">
+                        <mutation statement="false" at="true"/>
+                        <field name="MODE">GET</field>
+                        <field name="WHERE">FROM_END</field>
+                        <value name="VALUE">
+                          <block type="variables_get" id="psr_get_17">
+                            <field name="VAR" id="psr_digits">Digits</field>
+                          </block>
+                        </value>
+                        <value name="AT">
+                          <block type="math_number" id="psr_num_19">
+                            <field name="NUM">1</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="logic_operation" id="psr_logic_29">
+                    <field name="OP">AND</field>
+                    <value name="A">
+                      <block type="math_number_property" id="psr_parity_24">
+                        <mutation divisor_input="false"/>
+                        <field name="PROPERTY">EVEN</field>
+                        <value name="NUMBER_TO_CHECK">
+                          <block type="lists_getIndex" id="psr_item_22">
+                            <mutation statement="false" at="true"/>
+                            <field name="MODE">GET</field>
+                            <field name="WHERE">FROM_END</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="psr_get_21">
+                                <field name="VAR" id="psr_digits">Digits</field>
+                              </block>
+                            </value>
+                            <value name="AT">
+                              <block type="math_number" id="psr_num_23">
+                                <field name="NUM">2</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="math_number_property" id="psr_parity_28">
+                        <mutation divisor_input="false"/>
+                        <field name="PROPERTY">EVEN</field>
+                        <value name="NUMBER_TO_CHECK">
+                          <block type="lists_getIndex" id="psr_item_26">
+                            <mutation statement="false" at="true"/>
+                            <field name="MODE">GET</field>
+                            <field name="WHERE">FROM_END</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="psr_get_25">
+                                <field name="VAR" id="psr_digits">Digits</field>
+                              </block>
+                            </value>
+                            <value name="AT">
+                              <block type="math_number" id="psr_num_27">
+                                <field name="NUM">3</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="purchase" id="psr_buy_31">
+                <field name="PURCHASE_LIST">DIGITODD</field>
+              </block>
+            </statement>
+            <value name="IF1">
+              <block type="logic_operation" id="psr_logic_45">
+                <field name="OP">AND</field>
+                <value name="A">
+                  <block type="math_number_property" id="psr_parity_35">
+                    <mutation divisor_input="false"/>
+                    <field name="PROPERTY">ODD</field>
+                    <value name="NUMBER_TO_CHECK">
+                      <block type="lists_getIndex" id="psr_item_33">
+                        <mutation statement="false" at="true"/>
+                        <field name="MODE">GET</field>
+                        <field name="WHERE">FROM_END</field>
+                        <value name="VALUE">
+                          <block type="variables_get" id="psr_get_32">
+                            <field name="VAR" id="psr_digits">Digits</field>
+                          </block>
+                        </value>
+                        <value name="AT">
+                          <block type="math_number" id="psr_num_34">
+                            <field name="NUM">1</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="logic_operation" id="psr_logic_44">
+                    <field name="OP">AND</field>
+                    <value name="A">
+                      <block type="math_number_property" id="psr_parity_39">
+                        <mutation divisor_input="false"/>
+                        <field name="PROPERTY">ODD</field>
+                        <value name="NUMBER_TO_CHECK">
+                          <block type="lists_getIndex" id="psr_item_37">
+                            <mutation statement="false" at="true"/>
+                            <field name="MODE">GET</field>
+                            <field name="WHERE">FROM_END</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="psr_get_36">
+                                <field name="VAR" id="psr_digits">Digits</field>
+                              </block>
+                            </value>
+                            <value name="AT">
+                              <block type="math_number" id="psr_num_38">
+                                <field name="NUM">2</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="math_number_property" id="psr_parity_43">
+                        <mutation divisor_input="false"/>
+                        <field name="PROPERTY">ODD</field>
+                        <value name="NUMBER_TO_CHECK">
+                          <block type="lists_getIndex" id="psr_item_41">
+                            <mutation statement="false" at="true"/>
+                            <field name="MODE">GET</field>
+                            <field name="WHERE">FROM_END</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="psr_get_40">
+                                <field name="VAR" id="psr_digits">Digits</field>
+                              </block>
+                            </value>
+                            <value name="AT">
+                              <block type="math_number" id="psr_num_42">
+                                <field name="NUM">3</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO1">
+              <block type="purchase" id="psr_buy_46">
+                <field name="PURCHASE_LIST">DIGITEVEN</field>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+  <block type="after_purchase" id="psr_after_101" x="0" y="1100">
+    <statement name="AFTERPURCHASE_STACK">
+      <block type="controls_if" id="psr_if_89">
+        <mutation else="1"/>
+        <value name="IF0">
+          <block type="logic_operation" id="psr_logic_80">
+            <field name="OP">AND</field>
+            <value name="A">
+              <block type="logic_compare" id="psr_cmp_75">
+                <field name="OP">LT</field>
+                <value name="A">
+                  <block type="total_profit" id="psr_total_profit_73"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="psr_get_74">
+                    <field name="VAR" id="psr_take_profit">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <value name="B">
+              <block type="logic_compare" id="psr_cmp_79">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="total_profit" id="psr_total_profit_76"/>
+                </value>
+                <value name="B">
+                  <block type="math_single" id="psr_neg_78">
+                    <field name="OP">NEG</field>
+                    <value name="NUM">
+                      <block type="variables_get" id="psr_get_77">
+                        <field name="VAR" id="psr_stop_loss">Stop Loss</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="controls_if" id="psr_if_63">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="contract_check_result" id="psr_won_58">
+                <field name="CHECK_RESULT">win</field>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="notify" id="psr_notify_59">
+                <field name="NOTIFICATION_TYPE">success</field>
+                <field name="NOTIFICATION_SOUND">earned-money</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="psr_text_60">
+                    <field name="TEXT">Winning trade!</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="variables_set" id="psr_set_49">
+                    <field name="VAR" id="psr_stake">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="psr_get_48">
+                        <field name="VAR" id="psr_initial_stake">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="psr_set_51">
+                        <field name="VAR" id="psr_losses">Consecutive Losses</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="psr_num_50">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="notify" id="psr_notify_61">
+                <field name="NOTIFICATION_TYPE">warn</field>
+                <field name="NOTIFICATION_SOUND">severe-error</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="psr_text_62">
+                    <field name="TEXT">Losing trade!</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="variables_set" id="psr_set_55">
+                    <field name="VAR" id="psr_stake">Stake</field>
+                    <value name="VALUE">
+                      <block type="math_arithmetic" id="psr_math_54">
+                        <field name="OP">MULTIPLY</field>
+                        <value name="A">
+                          <block type="variables_get" id="psr_get_52">
+                            <field name="VAR" id="psr_stake">Stake</field>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="variables_get" id="psr_get_53">
+                            <field name="VAR" id="psr_martingale">Martingale</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="math_change" id="psr_change_56">
+                        <field name="VAR" id="psr_losses">Consecutive Losses</field>
+                        <value name="DELTA">
+                          <shadow type="math_number" id="psr_delta_57">
+                            <field name="NUM">1</field>
+                          </shadow>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <next>
+              <block type="controls_if" id="psr_if_71">
+                <value name="IF0">
+                  <block type="logic_compare" id="psr_cmp_66">
+                    <field name="OP">GTE</field>
+                    <value name="A">
+                      <block type="variables_get" id="psr_get_64">
+                        <field name="VAR" id="psr_losses">Consecutive Losses</field>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="psr_get_65">
+                        <field name="VAR" id="psr_max_losses">Max Consecutive Losses</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <statement name="DO0">
+                  <block type="variables_set" id="psr_set_68">
+                    <field name="VAR" id="psr_stake">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="psr_get_67">
+                        <field name="VAR" id="psr_initial_stake">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="psr_set_70">
+                        <field name="VAR" id="psr_losses">Consecutive Losses</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="psr_num_69">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </statement>
+                <next>
+                  <block type="trade_again" id="psr_again_72"/>
+                </next>
+              </block>
+            </next>
+          </block>
+        </statement>
+        <statement name="ELSE">
+          <block type="controls_if" id="psr_if_88">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="logic_compare" id="psr_cmp_83">
+                <field name="OP">GTE</field>
+                <value name="A">
+                  <block type="total_profit" id="psr_total_profit_81"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="psr_get_82">
+                    <field name="VAR" id="psr_take_profit">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="text_print" id="psr_print_84">
+                <value name="TEXT">
+                  <shadow type="text" id="psr_text_85">
+                    <field name="TEXT">Kichele</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="text_print" id="psr_print_86">
+                <value name="TEXT">
+                  <shadow type="text" id="psr_text_87">
+                    <field name="TEXT">Manyoya</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+          </block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+</xml>

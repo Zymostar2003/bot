@@ -1,12 +1,26 @@
 import ReactDOM from 'react-dom/client';
+import { api_base } from '@/external/bot-skeleton/services/api/api-base';
+import { connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { AuthWrapper } from './app/AuthWrapper';
 import DevToolsGuard from './components/devtools-guard';
 import { AnalyticsInitializer } from './utils/analytics';
+import { bootStep, isBootOffline, showBootNetworkState } from './utils/boot-progress';
 import { installChunkReload } from './utils/chunk-reload';
+import { onNetworkStateChange, reportConnectionProblem, startNetworkRecovery } from './utils/network-recovery';
 import { registerPWA } from './utils/pwa-utils';
 import './styles/index.scss';
 
+bootStep('engine');
 installChunkReload();
+// Watches the connection from the start, so a drop is noticed (and the page refreshed once it is back) even on an
+// error page or while the app is still loading.
+onNetworkStateChange(showBootNetworkState);
+startNetworkRecovery({
+    connection_status: connectionStatus$,
+    reconnect: () => api_base.reconnectIfNotConnected(),
+});
+// The welcome screen already found the connection down: carry on from there (refresh once it is back).
+if (isBootOffline()) reportConnectionProblem(true);
 AnalyticsInitializer();
 registerPWA()
     .then(registration => {

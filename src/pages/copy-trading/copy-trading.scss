@@ -121,6 +121,13 @@
     &__hint {
         font-size: var(--text-size-xxxs);
         color: var(--text-less-prominent);
+
+        // Amber text is hard to read on white, so the amber goes in a side bar.
+        &--warn {
+            padding-left: 0.8rem;
+            border-left: 3px solid var(--status-warning);
+            color: var(--text-general);
+        }
     }
 
     &__error {

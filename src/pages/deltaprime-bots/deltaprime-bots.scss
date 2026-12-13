@@ -2,7 +2,11 @@
     display: flex;
     flex-direction: column;
     gap: 1.6rem;
-    max-width: 72rem;
+    box-sizing: border-box;
+
+    // Full width up to three cards side by side; one card per row on phones.
+    width: 100%;
+    max-width: 96rem;
     margin: 0 auto;
     padding: 1.6rem;
 
