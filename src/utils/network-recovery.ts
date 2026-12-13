@@ -5,12 +5,15 @@
 // for itself. When the market socket closes, a code chunk fails to load or the browser does report offline, it
 // asks the site's own server for a tiny file every few seconds. A failed request means the connection is down;
 // the first success after that means it is back:
-// - no bot running: the page refreshes, which reconnects every tab and reloads anything that failed;
+// - no bot running: the page refreshes, which reconnects every tab and reloads anything that failed. Refreshes are
+//   spaced out (RELOAD_GAP_MS) so a connection that keeps coming and going can't loop them: one that comes too soon
+//   after the last is put off until the gap is over, never dropped;
 // - a bot running (or a contract still open): the page is left alone, since a refresh would stop the bot. The
 //   sockets are told to reconnect now, NETWORK_RESTORED_EVENT tells the other parts (such as the DTrader tab) to
 //   reconnect, and a banner offers the refresh.
-// If the server answers all along, only the market socket has a problem: it reconnects by itself (see
-// connection-recovery.ts), and a refresh would not help.
+// If the server answers all along but the market socket stayed closed past a short grace period (typically the
+// phone moved from Wi-Fi to mobile data, which reports no outage), the socket reconnects by itself (see
+// connection-recovery.ts) and the page refreshes once it has: parts of the page still hold the old connection.
 
 export const NETWORK_RESTORED_EVENT = 'app:network-restored';
 export const HEARTBEAT_URL = '/ping.txt';
@@ -67,6 +70,16 @@ export const claimNetworkReload = (now = Date.now()): boolean => {
     }
 };
 
+/** How long until a refresh for the network is allowed again (0: now), or null without storage (no loop guard). */
+export const getNetworkReloadWait = (now = Date.now()): number | null => {
+    try {
+        const last = Number(window.sessionStorage.getItem(RELOAD_KEY) || 0);
+        return Math.max(0, RELOAD_GAP_MS - (now - last));
+    } catch {
+        return null;
+    }
+};
+
 // Whether a refresh now would interrupt something. The layout sets it once the stores exist.
 let busy_check: () => boolean = () => false;
 export const setNetworkBusyCheck = (check: () => boolean) => {
@@ -99,6 +112,11 @@ export class NetworkWatchdog {
     private readonly closed_grace_ms: number;
     private readonly poll_ms: number;
     private socket_open = true;
+    // The market socket stayed closed past the grace period while the server answered: refresh once it reopens.
+    private socket_dropped = false;
+    private reload_timer: ReturnType<typeof setTimeout> | null = null;
+    /** A refresh is planned (the last one was too recent): the banner says it is coming. */
+    reload_pending = false;
     // Something broke during this outage (the socket closed, a chunk failed), so its return needs a refresh.
     private broke_something = false;
     private down_since = 0;
@@ -128,6 +146,7 @@ export class NetworkWatchdog {
     stop() {
         this.is_stopped = true;
         this.clearTimer();
+        this.cancelReload();
         window.removeEventListener('offline', this.onOffline);
         window.removeEventListener('online', this.onOnline);
         document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -154,6 +173,7 @@ export class NetworkWatchdog {
 
     /** The banner was closed: forget the refresh it offered. */
     dismiss() {
+        this.cancelReload();
         if (this.state === 'restored') this.setState('online');
     }
 
@@ -196,8 +216,16 @@ export class NetworkWatchdog {
         if (status === 'opened') {
             this.socket_open = true;
             // The socket got through, so the connection is probably back: confirm it now.
-            if (this.state === 'offline') this.checkNow();
-            else if (!this.is_checking) this.clearTimer();
+            if (this.state === 'offline') {
+                this.checkNow();
+                return;
+            }
+            if (!this.is_checking) this.clearTimer();
+            if (this.socket_dropped) {
+                // Back after a real drop: refresh so that every part of the page picks up the new connection.
+                this.socket_dropped = false;
+                this.refreshForNetwork();
+            }
             return;
         }
         if (status !== 'closed') return;
@@ -215,6 +243,8 @@ export class NetworkWatchdog {
         if (this.is_checking || this.is_stopped) return;
         // Nothing is wrong any more (the socket reopened during the wait).
         if (!force && this.state !== 'offline' && this.socket_open) return;
+        // The socket stayed closed past the grace period: whatever the server says, it had to be replaced.
+        if (!this.socket_open && this.state !== 'offline') this.socket_dropped = true;
         this.is_checking = true;
         const outage = this.outage_count;
         if (this.state === 'online') this.setState('checking');
@@ -235,13 +265,22 @@ export class NetworkWatchdog {
             this.broke_something = false;
             this.setState('online');
         }
-        // The server answers but the market socket is still closed: it keeps retrying by itself. Look again later
-        // in case the connection drops while the socket is down (it would not close a second time to tell us).
+        if (this.socket_dropped && this.socket_open) {
+            // It already reopened while the server was being asked.
+            this.socket_dropped = false;
+            this.refreshForNetwork();
+            return;
+        }
+        // The server answers but the market socket is still closed: it keeps retrying by itself, and the page
+        // refreshes once it reopens. Look again later in case the connection drops while the socket is down (it
+        // would not close a second time to tell us).
         if (!this.socket_open) this.schedule(SOCKET_CHECK_MS);
     }
 
     private goOffline() {
         if (this.is_stopped) return;
+        // Dropped again before a planned refresh: the next return plans it anew.
+        this.cancelReload();
         if (this.state !== 'offline') {
             this.outage_count += 1;
             this.down_since = Date.now();
@@ -254,20 +293,56 @@ export class NetworkWatchdog {
     }
 
     private onRestored() {
-        const needs_refresh = this.broke_something || !this.socket_open || Date.now() - this.down_since >= BLIP_MS;
+        const needs_refresh =
+            this.broke_something || this.socket_dropped || !this.socket_open || Date.now() - this.down_since >= BLIP_MS;
         this.broke_something = false;
+        this.socket_dropped = false;
         if (!needs_refresh) {
             this.setState('online');
             return;
         }
-        if (!this.isBusy() && claimNetworkReload()) {
-            this.setState('online');
-            this.reload();
-            return;
+        this.refreshForNetwork();
+    }
+
+    // The connection is back after something broke: refresh the page, unless that would stop a running bot.
+    private refreshForNetwork() {
+        if (!this.isBusy()) {
+            if (claimNetworkReload()) {
+                this.setState('online');
+                this.reload();
+                return;
+            }
+            // The last refresh was too recent: refresh once the gap is over.
+            const wait = getNetworkReloadWait();
+            if (wait !== null) this.planReload(wait);
         }
         this.setState('restored');
         this.options.reconnect?.();
         window.dispatchEvent(new Event(NETWORK_RESTORED_EVENT));
+    }
+
+    private planReload(delay: number) {
+        this.cancelReload();
+        this.reload_pending = true;
+        this.reload_timer = setTimeout(
+            () => {
+                this.reload_timer = null;
+                this.reload_pending = false;
+                if (this.is_stopped || this.state !== 'restored') return;
+                if (this.isBusy()) return; // a bot started meanwhile: the banner still offers the refresh
+                if (claimNetworkReload()) {
+                    this.setState('online');
+                    this.reload();
+                }
+            },
+            Math.max(delay, 500)
+        );
+    }
+
+    private cancelReload() {
+        if (this.reload_timer) clearTimeout(this.reload_timer);
+        this.reload_timer = null;
+        this.reload_pending = false;
     }
 }
 
@@ -291,6 +366,9 @@ export const startNetworkRecovery = (options: TNetworkRecoveryOptions = {}) => {
 };
 
 export const getNetworkState = (): TNetworkState => active_watchdog?.state ?? 'online';
+
+/** The connection is back and the page refreshes by itself in a moment (see NetworkWatchdog.reload_pending). */
+export const isNetworkReloadPending = () => !!active_watchdog?.reload_pending;
 
 /** Calls `listener` whenever the connection state changes (for the banner and the welcome screen). */
 export const onNetworkStateChange = (listener: (state: TNetworkState) => void) => {

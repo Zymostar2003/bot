@@ -1,5 +1,6 @@
 import { makeAutoObservable } from 'mobx';
 import { aiMode } from '@/utils/ai-mode/ai-mode';
+import { openRiskManagerBot } from '../open-risk-manager';
 import { startSignalBot } from '../start-signal-bot';
 
 jest.mock('../open-risk-manager', () => ({ openRiskManagerBot: jest.fn(() => Promise.resolve()) }));
@@ -48,6 +49,16 @@ describe('startSignalBot and AI mode', () => {
         await startSignalBot(pick('EVEN'), 'ai', stores);
         await startSignalBot(pick('EVEN'), 'auto', stores);
         expect(aiMode.is_armed).toBe(false);
+    });
+
+    it('opens and runs the bot without toasts (they would cover Bot Builder on a phone)', async () => {
+        const stores = makeStores();
+        const run = jest.spyOn(stores.run_panel, 'onRunButtonClick');
+        await startSignalBot(pick('EVEN'), 'auto', stores);
+        expect(openRiskManagerBot).toHaveBeenLastCalledWith(expect.objectContaining({ symbol: 'R_10' }), {
+            quiet: true,
+        });
+        expect(run).toHaveBeenCalledWith({ quiet: true });
     });
 
     it('runs Matches/Differs plainly, without AI mode', async () => {

@@ -12,7 +12,7 @@ import { openRiskManagerBot, TRiskManagerPick } from './open-risk-manager';
 export type TStartMode = 'open' | 'auto' | 'ai';
 
 type TStores = {
-    run_panel: { run_id: string; onRunButtonClick: () => unknown };
+    run_panel: { run_id: string; onRunButtonClick: (options?: { quiet?: boolean }) => unknown };
     dashboard: { setActiveTab: (tab: number) => void };
 };
 
@@ -35,7 +35,8 @@ export const startSignalBot = async (
     stop_watch = null;
     aiMode.disarm();
     const { label, ...bot_pick } = pick;
-    await openRiskManagerBot(bot_pick);
+    // A signal opens and runs the bot without toasts: they pile up over Bot Builder's summary on a phone.
+    await openRiskManagerBot(bot_pick, { quiet: true });
     dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);
     if (mode === 'open') return;
 
@@ -45,7 +46,7 @@ export const startSignalBot = async (
     const plan = { symbol: pick.symbol, contract: pick.contract, barrier: pick.barrier, label };
     if (mode === 'ai') aiMode.arm(plan);
     const previous_run = run_panel.run_id;
-    await run_panel.onRunButtonClick();
+    await run_panel.onRunButtonClick({ quiet: true });
     if (mode !== 'ai') return;
     const this_run = run_panel.run_id;
     if (this_run === previous_run) {

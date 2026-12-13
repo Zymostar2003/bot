@@ -1,17 +1,36 @@
+@use 'components/shared/styles/mixins' as *;
+
+// The tab area cuts off whatever is taller than the screen (see copy-trading.scss), so the gallery scrolls within
+// a height of its own. The scroll area spans the full width; the cards stay centred inside it.
 .deltaprime-bots {
     display: flex;
     flex-direction: column;
     gap: 1.6rem;
     box-sizing: border-box;
-
-    // Full width up to three cards side by side; one card per row on phones.
     width: 100%;
-    max-width: 96rem;
-    margin: 0 auto;
-    padding: 1.6rem;
+    height: calc(100vh - 17.2rem);
+    padding: 1.6rem 1.6rem 4.8rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    @include mobile-or-tablet-screen {
+        height: calc(100vh - 11rem);
+
+        // Room for the run panel along the bottom of the screen.
+        padding-bottom: 9.6rem;
+    }
+
+    // Up to three cards side by side; one card per row on phones.
+    &__error,
+    &__list {
+        flex-shrink: 0;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 96rem;
+        margin: 0 auto;
+    }
 
     &__error {
-        margin: 0;
         padding: 1rem 1.2rem;
         border-radius: 0.8rem;
         font-size: 1.3rem;

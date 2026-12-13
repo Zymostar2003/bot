@@ -35,7 +35,8 @@ export const workspaceXml = (): string | null => {
 };
 
 // Loads a bot's XML into the Bot Builder workspace. Throws if the workspace isn't ready or the load fails.
-export const loadBotIntoBuilder = async (block_string: string, file_name: string) => {
+// `quiet`: no "You've successfully imported a bot" toast (bots opened for a signal, which say so themselves).
+export const loadBotIntoBuilder = async (block_string: string, file_name: string, { quiet = false } = {}) => {
     const workspace = await waitForWorkspace();
     if (!workspace) throw new Error('Bot Builder is not ready yet.');
     const result = await load({
@@ -46,6 +47,7 @@ export const loadBotIntoBuilder = async (block_string: string, file_name: string
         drop_event: null,
         strategy_id: null,
         showIncompatibleStrategyDialog: null,
+        show_snackbar: !quiet,
     });
     if (result?.error) throw new Error(result.error);
 };

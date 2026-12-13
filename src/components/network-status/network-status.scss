@@ -18,6 +18,9 @@
     transform: translateX(-50%);
     animation: network-status-in 0.25s ease-out;
 
+    // Taps go through to the page underneath, except on the buttons.
+    pointer-events: none;
+
     &--offline {
         padding-inline-end: 1.6rem;
     }
@@ -44,6 +47,7 @@
 
     &__refresh {
         flex: none;
+        pointer-events: auto;
         padding: 0.6rem 1.4rem;
         border: none;
         border-radius: 1.6rem;
@@ -56,6 +60,7 @@
 
     &__close {
         flex: none;
+        pointer-events: auto;
         width: 2.8rem;
         height: 2.8rem;
         padding: 0;

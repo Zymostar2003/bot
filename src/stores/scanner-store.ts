@@ -611,7 +611,7 @@ export default class ScannerStore {
             mode,
             this.root_store
         )
-            .then(() => toast.success(`${result.assetLabel} | ${result.dir} — ready in Bot Builder`))
+            // No toast when it worked: Bot Builder opens with the bot, and toasts would cover it on a phone.
             .catch(() => toast.error('Could not open the bot in Bot Builder. Please try again.'));
 
         this.results = this.results.filter(r => r !== result);

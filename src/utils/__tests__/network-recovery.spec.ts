@@ -3,8 +3,10 @@ import {
     BLIP_MS,
     checkConnection,
     CLOSED_GRACE_MS,
+    dismissNetworkRestored,
     getNetworkState,
     HEARTBEAT_URL,
+    isNetworkReloadPending,
     NETWORK_RESTORED_EVENT,
     onNetworkRestored,
     onNetworkStateChange,
@@ -130,6 +132,38 @@ describe('network recovery', () => {
         expect(reload).toHaveBeenCalledTimes(1);
     });
 
+    it('refreshes once a socket that stayed closed reopens, though the server answered (Wi-Fi to mobile data)', async () => {
+        start();
+        socket.next('closed');
+        await jest.advanceTimersByTimeAsync(CLOSED_GRACE_MS);
+        expect(heartbeat).toHaveBeenCalledTimes(1);
+        expect(reload).not.toHaveBeenCalled();
+        socket.next('opened');
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('refreshes as soon as the socket reopens, even while the server is still being asked', async () => {
+        let answer: (value: boolean) => void = () => undefined;
+        heartbeat.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+        start();
+        socket.next('closed');
+        await jest.advanceTimersByTimeAsync(CLOSED_GRACE_MS);
+        socket.next('opened');
+        expect(reload).toHaveBeenCalledTimes(1);
+        answer(true);
+        await jest.advanceTimersByTimeAsync(SOCKET_CHECK_MS);
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not refresh when the socket reopens within the grace time', async () => {
+        start();
+        socket.next('closed');
+        await jest.advanceTimersByTimeAsync(CLOSED_GRACE_MS - 100);
+        socket.next('opened');
+        await jest.advanceTimersByTimeAsync(SOCKET_CHECK_MS);
+        expect(reload).not.toHaveBeenCalled();
+    });
+
     it('does not refresh after a short drop that broke nothing', async () => {
         start();
         net.up = false;
@@ -187,6 +221,71 @@ describe('network recovery', () => {
         jest.setSystemTime(Date.now() + RELOAD_GAP_MS);
         await dropAndReturn();
         expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    describe('a return too soon after the last refresh', () => {
+        const dropAndReturn = async () => {
+            net.up = false;
+            socket.next('closed');
+            await jest.advanceTimersByTimeAsync(CLOSED_GRACE_MS);
+            net.up = true;
+            await jest.advanceTimersByTimeAsync(POLL_MS);
+            socket.next('opened');
+        };
+
+        it('puts the refresh off until the gap is over instead of dropping it', async () => {
+            start();
+            await dropAndReturn();
+            expect(reload).toHaveBeenCalledTimes(1);
+            await dropAndReturn();
+            expect(reload).toHaveBeenCalledTimes(1);
+            expect(getNetworkState()).toBe('restored');
+            expect(isNetworkReloadPending()).toBe(true);
+
+            await jest.advanceTimersByTimeAsync(RELOAD_GAP_MS);
+            expect(reload).toHaveBeenCalledTimes(2);
+            expect(getNetworkState()).toBe('online');
+            expect(isNetworkReloadPending()).toBe(false);
+        });
+
+        it('forgets the planned refresh when the connection drops again (the next return plans it)', async () => {
+            start();
+            await dropAndReturn();
+            await dropAndReturn();
+            net.up = false;
+            fireBrowserEvent(false);
+            expect(isNetworkReloadPending()).toBe(false);
+            await jest.advanceTimersByTimeAsync(RELOAD_GAP_MS);
+            expect(reload).toHaveBeenCalledTimes(1);
+            expect(getNetworkState()).toBe('offline');
+
+            net.up = true;
+            fireBrowserEvent(true);
+            await jest.advanceTimersByTimeAsync(0);
+            expect(reload).toHaveBeenCalledTimes(2);
+        });
+
+        it('forgets the planned refresh when the banner is closed', async () => {
+            start();
+            await dropAndReturn();
+            await dropAndReturn();
+            dismissNetworkRestored();
+            expect(getNetworkState()).toBe('online');
+            await jest.advanceTimersByTimeAsync(RELOAD_GAP_MS);
+            expect(reload).toHaveBeenCalledTimes(1);
+        });
+
+        it('never plans one while a bot runs', async () => {
+            let busy = false;
+            start({ isBusy: () => busy });
+            await dropAndReturn();
+            busy = true;
+            await dropAndReturn();
+            expect(getNetworkState()).toBe('restored');
+            expect(isNetworkReloadPending()).toBe(false);
+            await jest.advanceTimersByTimeAsync(RELOAD_GAP_MS);
+            expect(reload).toHaveBeenCalledTimes(1);
+        });
     });
 
     it('refreshes after a failed code chunk once the connection is back, even after a short drop', async () => {
