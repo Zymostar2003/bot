@@ -710,6 +710,12 @@
     }
 }
 
+// The three ways to take a result make the risk check taller than the shared dialog's 338px cap.
+.scanner-apply .dc-dialog__dialog {
+    max-height: calc(100% - 2.4rem);
+    overflow-y: auto;
+}
+
 .scanner-apply-dialog {
     display: flex;
     flex-direction: column;

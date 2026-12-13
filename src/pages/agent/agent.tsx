@@ -2,14 +2,15 @@ import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import SelectNative from '@/components/shared_ui/select-native';
+import SignalActions from '@/components/signal-actions';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
 import useActiveSymbols from '@/hooks/useActiveSymbols';
 import { useStore } from '@/hooks/useStore';
-import { averagePcts, signalText, TDigitGroup } from '@/utils/agent/average-analysis';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
 import { TDigitContract } from '@/utils/agent/even-odd-bot';
 import { openRiskManagerBot } from '@/utils/agent/open-risk-manager';
+import { startSignalBot, TStartMode } from '@/utils/agent/start-signal-bot';
 import { DB_WINDOWS } from '@/utils/agent-db/record';
 import { TickRecorder } from '@/utils/agent-db/recorder';
 import { getAgentStore } from '@/utils/agent-db/store';
@@ -25,15 +26,8 @@ import {
     getMarketOptions,
     getSymbolOptions,
 } from '@/utils/market-options';
-import {
-    READY_TICKS,
-    SOURCE_IDS,
-    SOURCE_LABEL,
-    TBrainPick,
-    TBrainReport,
-    VOTE_DEADBAND,
-} from '@/utils/signal-brain/brain';
-import { brainMemory } from '@/utils/signal-brain/memory';
+import { SequentialAnalyst } from '@/utils/sequential-analysis/analyst';
+import { TBrainReport } from '@/utils/signal-brain/brain';
 import { scoreDigitContracts } from '@/utils/signal-brain/scanner-bridge';
 import { BrainSession } from '@/utils/signal-brain/session';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
@@ -48,6 +42,7 @@ import {
     LabelPairedTableLayoutMdRegularIcon,
 } from '@deriv/quill-icons/LabelPaired';
 import { Localize, localize } from '@deriv-com/translations';
+import { AnalystPanel, phaseLine, shortLabel, signalTone, useAnalyst } from './analyst-panel';
 import CopilotPanel from './copilot-panel';
 import DataPanel from './data-panel';
 import './agent.scss';
@@ -140,178 +135,8 @@ const AgentRail = ({ buttons }: { buttons: TRailButton[] }) => (
     </nav>
 );
 
-const GROUP_TITLE: Record<TDigitGroup, string> = {
-    evenodd: 'Even/Odd',
-    overunder: 'Over/Under',
-    matchesdiffers: 'Matches/Differs',
-};
-
-// Short pick for the rail badge: "ODD", "O3", "U6", "M4", "D7".
-const shortPick = (p: Pick<TBrainPick, 'contract' | 'barrier'>) =>
-    p.barrier === null ? (p.contract === 'DIGITEVEN' ? 'EVEN' : 'ODD') : `${p.contract.charAt(5)}${p.barrier}`;
-
-const toneOf = (p: Pick<TBrainPick, 'contract'> | null) =>
-    p?.contract === 'DIGITEVEN' ? 'even' : p?.contract === 'DIGITODD' ? 'odd' : p ? 'ai' : undefined;
-
-// Which side the past record counts: the side that led at the time, or the other side.
-const sideText = (p: TBrainPick) =>
-    p.forecast.mode === 'balance' ? localize('the other side') : localize('the leading side');
-
-const voteState = (value: number) => (value >= VOTE_DEADBAND ? 'yes' : value <= -VOTE_DEADBAND ? 'no' : 'none');
-
-type TBrainPanelProps = {
-    report: TBrainReport | null;
-    is_ready: boolean;
-    tick_count: number;
-    can_trade: boolean;
-    is_loading: boolean;
-    has_error: boolean;
-    onOpen: (pick: TBrainPick) => void;
-    onClose: () => void;
-};
-
-// The AI node's details: one row per digit contract with the node's pick, its calibrated chance,
-// and a chip per branch (green: for it, red: against it, grey: no view). "Open bot" opens the bot
-// set to the pick once the node calls it ready.
-const BrainPanel = ({
-    report,
-    is_ready,
-    tick_count,
-    can_trade,
-    is_loading,
-    has_error,
-    onOpen,
-    onClose,
-}: TBrainPanelProps) => (
-    <div className='agent-av' role='dialog' aria-label={localize('AI node')} data-testid='dt_agent_av'>
-        <div className='agent-av__head'>
-            <span className='agent-av__live' aria-hidden='true' />
-            <b className='agent-av__title'>
-                <Localize i18n_default_text='AI node' />
-            </b>
-            <span className='agent-av__sub'>{SOURCE_IDS.map(id => SOURCE_LABEL[id]).join(' · ')}</span>
-            <button type='button' className='agent-av__close' aria-label={localize('Close')} onClick={onClose}>
-                ✕
-            </button>
-        </div>
-        {!is_ready || !report ? (
-            <p className='agent-av__note'>
-                <Localize
-                    i18n_default_text='Analysing… {{count}} / {{total}} ticks'
-                    values={{ count: Math.min(tick_count, ROLLING_WINDOWS[0]), total: ROLLING_WINDOWS[0] }}
-                />
-            </p>
-        ) : (
-            <ul className='agent-av__list'>
-                {report.picks.map(p => {
-                    const ready = p.level === 'ready';
-                    return (
-                        <li
-                            key={p.group}
-                            className={classNames('agent-av__row', {
-                                'agent-av__row--signal': p.is_candidate,
-                                'agent-av__row--confirmed': ready,
-                            })}
-                            data-testid={`dt_agent_av_${p.group}`}
-                        >
-                            <span className='agent-av__name'>
-                                <span className='agent-av__group'>
-                                    {GROUP_TITLE[p.group]}{' '}
-                                    <em
-                                        className={`agent-av__mode agent-av__mode--${p.forecast.mode}`}
-                                        title={
-                                            p.forecast.mode === 'balance'
-                                                ? localize('This asset has balanced back after setups like this')
-                                                : localize('Following the side that leads')
-                                        }
-                                    >
-                                        {p.forecast.mode === 'balance' ? localize('Balance') : localize('Follow')}
-                                    </em>
-                                </span>
-                                <b className='agent-av__pick'>{signalText(p)}</b>
-                            </span>
-                            <span
-                                className='agent-av__chance'
-                                title={localize('Chance by the averages: {{raw}}% (fair {{fair}}%)', {
-                                    raw: p.raw_chance.toFixed(1),
-                                    fair: p.fair,
-                                })}
-                            >
-                                {p.chance.toFixed(1)}%{' '}
-                                <small title={localize('AI score: 50 is no view, 100 is every branch fully behind it')}>
-                                    AI {p.score}
-                                </small>
-                            </span>
-                            <button
-                                type='button'
-                                className='agent-av__open'
-                                disabled={!ready || !can_trade || is_loading}
-                                title={
-                                    ready
-                                        ? localize('Open the bot set to {{pick}}', { pick: signalText(p) })
-                                        : p.is_candidate
-                                          ? localize('Confirming: the call must hold for {{ticks}} ticks', {
-                                                ticks: READY_TICKS,
-                                            })
-                                          : localize('Needs the Av rule and at least 3 branches behind it')
-                                }
-                                onClick={() => onOpen(p)}
-                            >
-                                {ready && <Localize i18n_default_text='Open bot' />}
-                                {!ready && p.is_candidate && `${Math.min(p.held, READY_TICKS)}/${READY_TICKS}`}
-                                {!p.is_candidate && p.level === 'watch' && <Localize i18n_default_text='Watch' />}
-                                {p.level === 'wait' && <Localize i18n_default_text='Wait' />}
-                            </button>
-                            {/* The branches feeding the node, each coloured by its vote on this pick. */}
-                            <span className='agent-av__align' aria-label={localize('Branches')}>
-                                {p.votes.map(v => (
-                                    <i
-                                        key={v.id}
-                                        className={`agent-av__win agent-av__win--${voteState(v.value)}`}
-                                        title={v.note}
-                                    >
-                                        {SOURCE_LABEL[v.id]}
-                                    </i>
-                                ))}
-                            </span>
-                            {/* What came next after past setups like this one: the forecast the call rests on. */}
-                            {p.forecast.samples > 0 && (
-                                <span className='agent-av__forecast'>
-                                    <Localize
-                                        i18n_default_text='After {{n}} setups like this ({{phase}}), {{side}} came next {{rate}}% · fair {{fair}}%'
-                                        values={{
-                                            n: p.forecast.samples,
-                                            phase:
-                                                p.forecast.phase === 'rising'
-                                                    ? localize('leader rising')
-                                                    : localize('leader fading'),
-                                            side: sideText(p),
-                                            rate: p.forecast.rate.toFixed(1),
-                                            fair: p.forecast.fair.toFixed(1),
-                                        }}
-                                    />
-                                </span>
-                            )}
-                        </li>
-                    );
-                })}
-            </ul>
-        )}
-        {!can_trade && (
-            <p className='agent-av__note'>
-                <Localize i18n_default_text='Deriv offers no digit contracts on this market.' />
-            </p>
-        )}
-        {has_error && (
-            <p className='agent-av__note agent-av__note--error' role='alert'>
-                <Localize i18n_default_text='Could not open the bot. Please try again.' />
-            </p>
-        )}
-    </div>
-);
-
 const Agent = observer(() => {
-    const { dashboard, chart_store } = useStore();
+    const { dashboard, chart_store, run_panel } = useStore();
     const bot_builder_symbol = dashboard?.bot_builder_symbol;
     const all_symbols = useActiveSymbols();
     const digit_symbols = useDigitSymbols(all_symbols);
@@ -405,9 +230,6 @@ const Agent = observer(() => {
     const freq_hi = Math.max(...digit_freq);
     const freq_lo = Math.min(...digit_freq);
 
-    // "Av": each digit's share averaged over every rolling window, shown in the digit boxes while
-    // the AI node's panel is open.
-    const avg_pcts = React.useMemo(() => averagePcts(ROLLING_WINDOWS.map(w => window_pcts[w])), [window_pcts]);
     // Map a strength% to a viewBox y, scaled to the current spread (padded) so the line uses the
     // height well without ever touching the top/bottom walls.
     const strengthY = React.useMemo(() => {
@@ -498,6 +320,17 @@ const Agent = observer(() => {
     // The Copilot's Watch mode: checks each new row and posts alerts to the chat (utils/copilot/watch.ts).
     const watcher_ref = React.useRef(new CopilotWatcher());
     const [report, setReport] = React.useState<TBrainReport | null>(null);
+    // The sequential analyst: the signals the Agent gives (utils/sequential-analysis).
+    const analyst_ref = React.useRef<SequentialAnalyst>(new SequentialAnalyst(symbol));
+    React.useEffect(() => () => analyst_ref.current.destroy(), []);
+    const analyst = useAnalyst(analyst_ref.current);
+    React.useEffect(() => {
+        if (!tick_seq) return;
+        analyst_ref.current.onTick(
+            digits,
+            hist_ref.current.map(t => t.price)
+        );
+    }, [tick_seq]); // eslint-disable-line react-hooks/exhaustive-deps
     React.useEffect(() => {
         session_ref.current = new BrainSession(symbol);
         recorder_ref.current = new TickRecorder(symbol, getAgentStore());
@@ -505,17 +338,13 @@ const Agent = observer(() => {
         watcher_ref.current.reset();
         copilotChat.endSignal('asset');
         setReport(null);
+        analyst_ref.current.reset(symbol);
     }, [symbol]);
-    const brain_ready = digits.length >= ROLLING_WINDOWS[0];
     React.useEffect(() => {
         const session = session_ref.current;
         if (!tick_seq || !session || session.symbol !== symbol || digits.length < ROLLING_WINDOWS[0]) return;
         const next = session.update(digits, scoreDigitContracts(hist_ref.current));
         setReport(next);
-        // The Copilot's 15-second signal: count this tick against the running one, then offer the
-        // node's best pick as the next one.
-        copilotChat.tickSignal(symbol, digits[digits.length - 1]);
-        copilotChat.offerSignal(next.best, symbol, symbol_info?.display_name ?? symbol);
         const recorder = recorder_ref.current;
         const last = hist_ref.current[hist_ref.current.length - 1];
         if (recorder?.symbol === symbol && last) {
@@ -533,18 +362,12 @@ const Agent = observer(() => {
             if (tick_seq % 50 === 0 || !stored_ref.current) recorder.count().then(n => (stored_ref.current = n));
         }
     }, [tick_seq]); // eslint-disable-line react-hooks/exhaustive-deps
-    const best = report?.best ?? null;
-    const best_ready = best?.level === 'ready' ? best : null;
-    const record = report ? brainMemory.record(symbol) : { wins: 0, losses: 0 };
-    const forecast = best?.forecast;
-    const modeText = (p: TBrainPick) => (p.forecast.mode === 'balance' ? localize('balance') : localize('follow'));
-    const last_scan = brainMemory.lastScan(symbol);
+    const signal = analyst.signal;
+    const entry_ready = analyst.phase === 'ready' && signal ? signal : null;
 
-    // One overlay panel at a time: the AI node, the Copilot or the database. While the AI node's
-    // panel is open the digit boxes show the Av averages it reads.
-    const [panel, setPanel] = React.useState<'brain' | 'copilot' | 'data' | null>(null);
-    const show_avg = panel === 'brain';
-    const togglePanel = (id: 'brain' | 'copilot' | 'data') => setPanel(p => (p === id ? null : id));
+    // One overlay panel at a time: the analyst, the Copilot or the database.
+    const [panel, setPanel] = React.useState<'analyst' | 'copilot' | 'data' | null>(null);
+    const togglePanel = (id: 'analyst' | 'copilot' | 'data') => setPanel(p => (p === id ? null : id));
     const symbol_name = symbol_info?.display_name ?? symbol;
     // What the Copilot reads when asked: read fresh at the moment of the question.
     snapshot_ref.current = () => ({
@@ -555,8 +378,7 @@ const Agent = observer(() => {
         stored_rows: Math.max(stored_ref.current, recorder_ref.current?.recent.length ?? 0),
     });
     const getSnapshot = React.useCallback(() => snapshot_ref.current!(), []);
-    const { unread: copilot_unread, watch_on, signal: copilot_signal } = useCopilotChat();
-    const live_signal = copilot_signal && !copilot_signal.done ? copilot_signal : null;
+    const { unread: copilot_unread, watch_on } = useCopilotChat();
 
     // Opening a call loads the Universal Risk Manager in Bot Builder, set to the pick on this asset;
     // the user only changes the stake, or just presses Run. When Bot Builder already holds that bot,
@@ -584,23 +406,57 @@ const Agent = observer(() => {
         }
     };
 
-    const box_pcts = show_avg ? avg_pcts : digit_freq;
+    // The three ways to take the analyst's signal: Open bot, Auto run, AI mode.
+    const startSignal = async (mode: TStartMode) => {
+        if (!entry_ready || !can_signal || bot_status === 'loading') return;
+        setBotStatus('loading');
+        try {
+            await startSignalBot(
+                {
+                    contract: entry_ready.contract,
+                    barrier: entry_ready.barrier,
+                    label: entry_ready.label,
+                    symbol,
+                    market: symbol_info?.market ?? 'synthetic_index',
+                    submarket: symbol_info?.submarket ?? 'random_index',
+                },
+                mode,
+                { run_panel, dashboard }
+            );
+            setBotStatus('idle');
+            setPanel(null);
+        } catch (e) {
+            setBotStatus('error');
+            // eslint-disable-next-line no-console
+            console.error('Failed to start the signal bot:', e);
+        }
+    };
+    const signal_actions = (
+        <SignalActions
+            is_ready={!!entry_ready && can_signal}
+            is_busy={bot_status === 'loading'}
+            is_bot_running={run_panel.is_running}
+            onStart={startSignal}
+        />
+    );
+
+    const box_pcts = digit_freq;
     const box_hi = Math.max(...box_pcts);
     const box_lo = Math.min(...box_pcts);
 
     const rail_buttons: TRailButton[] = [
         {
-            id: 'brain',
-            label: best_ready
-                ? localize('AI node: {{pick}} is ready. Open the details', { pick: signalText(best_ready) })
-                : localize('AI node: every signal logic in one place'),
+            id: 'analyst',
+            label: entry_ready
+                ? localize('Analyst: {{label}} entry is ready. Open the details', { label: entry_ready.label })
+                : localize('Sequential analyst: every step of the analysis'),
             icon: null,
-            badge: best_ready ? shortPick(best_ready) : 'AI',
-            // The coloured call badge only while the panel is closed; open, the button shows as active.
-            tone: best_ready && !show_avg ? toneOf(best_ready) : undefined,
-            is_pulsing: !!best_ready && !show_avg,
-            onClick: () => togglePanel('brain'),
-            is_active: show_avg,
+            badge: signal ? shortLabel(signal) : 'AI',
+            // The coloured signal badge only while the panel is closed; open, the button shows as active.
+            tone: signal && panel !== 'analyst' ? signalTone(signal) : undefined,
+            is_pulsing: !!entry_ready && panel !== 'analyst',
+            onClick: () => togglePanel('analyst'),
+            is_active: panel === 'analyst',
         },
         {
             id: 'copilot',
@@ -610,18 +466,9 @@ const Agent = observer(() => {
                   ? localize('AI Copilot: watching the data')
                   : localize('AI Copilot: ask about the data'),
             icon: <LabelPairedMessagesQuestionMdRegularIcon />,
-            // While a signal runs, the button shows it (EVEN, ODD, O3…); otherwise the unread count.
-            badge:
-                panel === 'copilot'
-                    ? undefined
-                    : live_signal
-                      ? shortPick(live_signal)
-                      : copilot_unread
-                        ? String(Math.min(copilot_unread, 99))
-                        : undefined,
-            tone:
-                panel === 'copilot' ? undefined : live_signal ? toneOf(live_signal) : copilot_unread ? 'ai' : undefined,
-            is_pulsing: panel !== 'copilot' && (!!live_signal || !!copilot_unread),
+            badge: panel !== 'copilot' && copilot_unread ? String(Math.min(copilot_unread, 99)) : undefined,
+            tone: panel !== 'copilot' && copilot_unread ? 'ai' : undefined,
+            is_pulsing: panel !== 'copilot' && !!copilot_unread,
             onClick: () => togglePanel('copilot'),
             is_active: panel === 'copilot',
         },
@@ -718,10 +565,7 @@ const Agent = observer(() => {
                             </button>
                         ))}
                     </div>
-                    <div
-                        className={classNames('agent-window__digits', { 'agent-window__digits--avg': show_avg })}
-                        aria-label={show_avg ? localize('Average share of every window') : undefined}
-                    >
+                    <div className='agent-window__digits'>
                         {box_pcts.map((pct, d) => (
                             <div
                                 key={d}
@@ -738,80 +582,37 @@ const Agent = observer(() => {
                     </div>
                 </div>
 
-                {/* The AI node in one line: its best call, how its calls have done, and the Scanner's last
-                    word on this asset. Tap for the details. */}
-                {brain_ready && (
+                {/* The analyst in one line: what it is doing now, and the three ways to take a signal once the
+                    pullback is in. Tap the line for every step. */}
+                <div
+                    className={classNames('agent-signal agent-analyst-strip', {
+                        [`agent-signal--${signalTone(signal)}`]: signal,
+                        'agent-signal--ready': entry_ready,
+                    })}
+                    data-testid='dt_agent_signal'
+                >
                     <button
                         type='button'
-                        className={classNames('agent-signal', {
-                            [`agent-signal--${toneOf(best)}`]: best,
-                            'agent-signal--ready': best_ready,
-                        })}
-                        onClick={() => togglePanel('brain')}
-                        aria-expanded={show_avg}
-                        data-testid='dt_agent_signal'
+                        className='agent-analyst-strip__line'
+                        onClick={() => togglePanel('analyst')}
+                        aria-expanded={panel === 'analyst'}
                     >
-                        <b className='agent-signal__side'>AI</b>
-                        <span className='agent-signal__why'>
-                            {!report && <Localize i18n_default_text='Starting the AI node…' />}
-                            {report && best_ready && (
-                                <Localize
-                                    i18n_default_text='{{pick}} ready · {{mode}} · {{agree}}/{{total}} branches · {{chance}}%'
-                                    values={{
-                                        pick: signalText(best_ready),
-                                        mode: modeText(best_ready),
-                                        agree: best_ready.agree,
-                                        total: best_ready.votes.length,
-                                        chance: best_ready.chance.toFixed(1),
-                                    }}
-                                />
-                            )}
-                            {report && best && !best_ready && (
-                                <Localize
-                                    i18n_default_text='Watching {{pick}} · {{mode}} · {{agree}}/{{total}} branches'
-                                    values={{
-                                        pick: signalText(best),
-                                        mode: modeText(best),
-                                        agree: best.agree,
-                                        total: best.votes.length,
-                                    }}
-                                />
-                            )}
-                            {report && !best && <Localize i18n_default_text='No call: the branches disagree' />}
-                        </span>
+                        <b className='agent-signal__side'>{signal ? shortLabel(signal) : 'AI'}</b>
+                        <span className='agent-signal__why'>{phaseLine(analyst)}</span>
                         <span className='agent-signal__stats'>
-                            {best && forecast && forecast.samples > 0 ? (
-                                <Localize
-                                    i18n_default_text='Past: {{side}} came next {{rate}}% of {{n}} like this (fair {{fair}}%)'
-                                    values={{
-                                        side: sideText(best),
-                                        rate: forecast.rate.toFixed(0),
-                                        n: forecast.samples,
-                                        fair: forecast.fair.toFixed(0),
-                                    }}
-                                />
-                            ) : (
-                                <Localize i18n_default_text='Learning how this market balances…' />
-                            )}
-                            {' · '}
                             <Localize
-                                i18n_default_text='Live: {{wins}}–{{losses}}'
-                                values={{ wins: record.wins, losses: record.losses }}
+                                i18n_default_text='Entries: {{wins}}–{{losses}}'
+                                values={{ wins: analyst.record.wins, losses: analyst.record.losses }}
                             />
-                            {last_scan && (
-                                <>
-                                    {' · '}
-                                    <Localize i18n_default_text='Scanner: {{text}}' values={{ text: last_scan.text }} />
-                                </>
-                            )}
                         </span>
-                        {bot_status === 'error' && (
-                            <span className='agent-signal__error' role='alert'>
-                                <Localize i18n_default_text='Could not open the bot. Please try again.' />
-                            </span>
-                        )}
                     </button>
-                )}
+                    {can_signal && analyst.phase !== 'warming' && signal_actions}
+                    {bot_status === 'error' && (
+                        <span className='agent-signal__error' role='alert'>
+                            <Localize i18n_default_text='Could not open the bot. Please try again.' />
+                        </span>
+                    )}
+                </div>
 
                 <div className={classNames('agent__body', { 'agent__body--with-delta': show_delta_lines })}>
                     {!ready && (
@@ -942,16 +743,12 @@ const Agent = observer(() => {
                 </div>
             </div>
 
-            {show_avg && (
-                <BrainPanel
-                    report={report}
-                    is_ready={brain_ready}
-                    tick_count={digits.length}
+            {panel === 'analyst' && (
+                <AnalystPanel
+                    state={analyst}
                     can_trade={can_signal}
-                    is_loading={bot_status === 'loading'}
-                    has_error={bot_status === 'error'}
-                    onOpen={p => openDigitBot(p.contract, p.barrier)}
                     onClose={() => setPanel(null)}
+                    actions={signal_actions}
                 />
             )}
             {panel === 'copilot' && (

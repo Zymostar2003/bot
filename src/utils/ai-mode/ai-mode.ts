@@ -1,0 +1,151 @@
+// AI mode: a gate in front of the trade engine's purchases (Purchase.js). Armed from the Agent or the Scanner
+// with the signal the bot was set to, it lets RUNS purchases through, then holds the next purchase until
+// PULLBACK ticks in a row go against the signal (digits that lose it; for Rise, down moves; for Fall, up
+// moves), then lets RUNS more through, and so on until the bot stops. Unarmed, it lets everything through.
+
+import { TBotContract } from '@/utils/agent/even-odd-bot';
+import { winsSample } from '@/utils/sequential-analysis/engine';
+
+export const AI_MODE_RUNS = 4;
+export const AI_MODE_PULLBACK = 3;
+
+export type TAiModePlan = {
+    symbol: string;
+    contract: TBotContract;
+    barrier: number | null;
+    /** "EVEN", "OVER 3", "RISE"… for the journal. */
+    label: string;
+};
+
+export type TAiModeTick = { epoch: number; quote: number };
+
+export type TAiModeState = {
+    plan: TAiModePlan | null;
+    /** Purchases in the current batch. */
+    bought: number;
+    /** Waiting for the pullback before the next batch. */
+    waiting: boolean;
+    /** Ticks in a row against the signal while waiting. */
+    against: number;
+    /** Batches completed. */
+    batches: number;
+};
+
+type TNotify = (className: string, message: string) => void;
+
+const isMove = (contract: TBotContract) => contract === 'CALL' || contract === 'PUT';
+const lastDigit = (quote: number, pip: number) => Number(Number(quote).toFixed(pip).slice(-1));
+
+const idle = (plan: TAiModePlan | null = null): TAiModeState => ({
+    plan,
+    bought: 0,
+    waiting: false,
+    against: 0,
+    batches: 0,
+});
+
+export class AiMode {
+    private state: TAiModeState = idle();
+    private listeners = new Set<() => void>();
+    /** Last tick counted while waiting, so each tick counts once however often the engine asks. */
+    private seen_epoch = 0;
+    notify: TNotify = () => undefined;
+
+    subscribe = (fn: () => void) => {
+        this.listeners.add(fn);
+        return () => {
+            this.listeners.delete(fn);
+        };
+    };
+
+    get = () => this.state;
+
+    private set(patch: Partial<TAiModeState>) {
+        this.state = { ...this.state, ...patch };
+        this.listeners.forEach(fn => fn());
+    }
+
+    get is_armed() {
+        return !!this.state.plan;
+    }
+
+    arm(plan: TAiModePlan) {
+        this.seen_epoch = 0;
+        this.state = idle(plan);
+        this.listeners.forEach(fn => fn());
+    }
+
+    disarm() {
+        if (!this.state.plan) return;
+        this.seen_epoch = 0;
+        this.state = idle();
+        this.listeners.forEach(fn => fn());
+    }
+
+    /** Whether a tick goes against the signal. Flat ticks count for neither side of Rise/Fall. */
+    private isAgainst(prev: TAiModeTick | undefined, tick: TAiModeTick, pip: number) {
+        const plan = this.state.plan!;
+        if (isMove(plan.contract)) {
+            if (!prev) return null;
+            const move = Math.sign(tick.quote - prev.quote);
+            if (!move) return null;
+            return !winsSample(plan, move);
+        }
+        return !winsSample(plan, lastDigit(tick.quote, pip));
+    }
+
+    /**
+     * Asked by the trade engine before each purchase, with the asset's ticks (oldest first). Returns whether
+     * to buy now; when it says no, the engine asks again on the next tick.
+     */
+    allowPurchase(symbol: string, ticks: TAiModeTick[], pip: number): boolean {
+        const { plan } = this.state;
+        if (!plan || plan.symbol !== symbol) return true;
+        if (!this.state.waiting) return true;
+
+        const last = ticks[ticks.length - 1];
+        if (!last) return false;
+        // The wait starts at the tick the batch ended on.
+        if (!this.seen_epoch) {
+            this.seen_epoch = last.epoch;
+            return false;
+        }
+        let { against } = this.state;
+        ticks.forEach((tick, i) => {
+            if (tick.epoch <= this.seen_epoch) return;
+            const is_against = this.isAgainst(ticks[i - 1], tick, pip);
+            if (is_against === true) against++;
+            else if (is_against === false) against = 0;
+        });
+        this.seen_epoch = last.epoch;
+        if (against >= AI_MODE_PULLBACK) {
+            this.notify(
+                'success',
+                `AI mode: pullback of ${AI_MODE_PULLBACK} ticks against ${plan.label} is in. Buying ${AI_MODE_RUNS} more.`
+            );
+            this.set({ waiting: false, against: 0, bought: 0 });
+            return true;
+        }
+        if (against !== this.state.against) this.set({ against });
+        return false;
+    }
+
+    /** A purchase went through. */
+    onPurchased() {
+        const { plan } = this.state;
+        if (!plan) return;
+        const bought = this.state.bought + 1;
+        if (bought < AI_MODE_RUNS) {
+            this.set({ bought });
+            return;
+        }
+        this.seen_epoch = 0;
+        this.set({ bought, waiting: true, against: 0, batches: this.state.batches + 1 });
+        this.notify(
+            'info',
+            `AI mode: ${AI_MODE_RUNS} runs done. Waiting for ${AI_MODE_PULLBACK} ticks in a row against ${plan.label} before buying again.`
+        );
+    }
+}
+
+export const aiMode = new AiMode();

@@ -366,7 +366,8 @@ export class DerivStream {
 
             const last = this.tick_history[this.tick_history.length - 1];
             if (!last || last.epoch < tick.epoch) {
-                this.tick_history = [...this.tick_history.slice(-999), tick];
+                // Keeps as many ticks as were asked for (at least 1000), so a 1100-tick reader still has 1100 after the first live tick.
+                this.tick_history = [...this.tick_history.slice(-(Math.max(this.history_count, 1000) - 1)), tick];
             }
 
             this.callbacks.onTick?.(tick, pips, this.tick_history);

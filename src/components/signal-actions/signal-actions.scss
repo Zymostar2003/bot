@@ -1,0 +1,55 @@
+// Open bot · Auto run · AI mode, side by side.
+.signal-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 1 1 100%;
+    gap: 0.6rem;
+
+    &__btn {
+        --action-color: #2563eb;
+
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.1rem;
+        min-width: 0;
+        padding: 0.6rem 0.4rem;
+        border: 1px solid var(--action-color);
+        border-radius: 0.8rem;
+        background: color-mix(in srgb, var(--action-color) 12%, var(--general-main-1));
+        font: inherit;
+        color: var(--text-prominent);
+        cursor: pointer;
+
+        b {
+            font-size: var(--text-size-xxs);
+            white-space: nowrap;
+        }
+
+        small {
+            overflow: hidden;
+            max-width: 100%;
+            font-size: 1rem;
+            color: var(--text-less-prominent);
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        &:hover:not(:disabled) {
+            background: color-mix(in srgb, var(--action-color) 22%, var(--general-main-1));
+        }
+
+        &:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        &--auto {
+            --action-color: #16a34a;
+        }
+
+        &--ai {
+            --action-color: #7c3aed;
+        }
+    }
+}

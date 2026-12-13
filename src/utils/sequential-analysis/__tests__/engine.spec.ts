@@ -1,0 +1,112 @@
+import {
+    againstRun,
+    analyse,
+    DIGIT_CANDIDATES,
+    distribution,
+    momentum,
+    movesOf,
+    pullbackStep,
+    SEQ_WINDOWS,
+    winsDigit,
+} from '../engine';
+
+// Deterministic pseudo-random digits.
+// mulberry32
+const rng = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const randomDigits = (n: number, seed = 7) => {
+    const r = rng(seed);
+    return Array.from({ length: n }, () => Math.floor(r() * 10));
+};
+// Even digits get more frequent toward the most recent ticks.
+const evenBuilding = (n: number) => {
+    const r = rng(11);
+    return Array.from({ length: n }, (_, i) => {
+        const p_even = 0.52 + 0.14 * (i / n) ** 3;
+        const even = r() < p_even;
+        const d = Math.floor(r() * 5) * 2;
+        return even ? d : d + 1;
+    });
+};
+
+const EVEN = DIGIT_CANDIDATES.find(c => c.label === 'EVEN')!;
+const OVER3 = DIGIT_CANDIDATES.find(c => c.label === 'OVER 3')!;
+
+describe('sequential engine stages', () => {
+    it('stage 1 measures the share in each rolling window, longest first', () => {
+        const digits = [...Array(990).fill(1), ...Array(10).fill(2)];
+        const shares = distribution(EVEN, digits);
+        expect(shares).toHaveLength(SEQ_WINDOWS.length);
+        expect(shares[0]).toBeCloseTo(1); // 10 of 1000
+        expect(shares[5]).toBeCloseTo(40); // 10 of the last 25
+    });
+
+    it('stage 2 takes the shift from each window to the next shorter one', () => {
+        expect(momentum([50, 52, 51, 55])).toEqual([2, -1, 4]);
+    });
+
+    it('wins follow Deriv’s digit rules', () => {
+        expect(winsDigit(OVER3, 4)).toBe(true);
+        expect(winsDigit(OVER3, 3)).toBe(false);
+        expect(winsDigit({ contract: 'DIGITUNDER', barrier: 5 }, 4)).toBe(true);
+        expect(winsDigit({ contract: 'DIGITDIFF', barrier: 7 }, 7)).toBe(false);
+    });
+
+    it('finds a strong, building Even edge and passes it', () => {
+        const report = analyse({ digits: evenBuilding(1200) });
+        const even = report.ranked.find(r => r.label === 'EVEN')!;
+        expect(['accelerating', 'sustained']).toContain(even.pattern);
+        expect(even.recent_edge).toBeGreaterThan(even.long_edge);
+        expect(even.passes).toBe(true);
+        expect(report.best?.label).toBe('EVEN');
+    });
+
+    it('rarely passes anything on random digits', () => {
+        let passes = 0;
+        for (let seed = 1; seed <= 100; seed++)
+            if (analyse({ digits: randomDigits(1100, seed) }).best?.passes) passes++;
+        expect(passes).toBeLessThanOrEqual(8);
+    });
+
+    it('needs the full 1000-tick window before passing', () => {
+        const report = analyse({ digits: evenBuilding(1200).slice(-400) });
+        expect(report.ranked.every(r => !r.passes)).toBe(true);
+    });
+
+    it('analyses Rise/Fall from tick moves', () => {
+        const prices = [0];
+        for (let i = 1; i < 1200; i++) prices.push(prices[i - 1] + (i % 10 < 6 + (i > 1000 ? 2 : 0) ? 1 : -1));
+        const report = analyse({ digits: [], prices, families: ['risefall'] });
+        expect(report.best?.label).toBe('RISE');
+        expect(movesOf([1, 2, 2, 1])).toEqual([1, 0, -1]);
+    });
+});
+
+describe('pullback', () => {
+    it('confirms after three samples against the signal', () => {
+        let state = { against: 0, done: false };
+        [1, 3, 5].forEach(d => (state = pullbackStep(EVEN, state, d)));
+        expect(state).toEqual({ against: 3, done: true });
+    });
+
+    it('confirms after two against when the next turns back in favour', () => {
+        let state = { against: 0, done: false };
+        [1, 3, 4].forEach(d => (state = pullbackStep(EVEN, state, d)));
+        expect(state.done).toBe(true);
+    });
+
+    it('starts over when a single sample against is followed by one in favour', () => {
+        let state = { against: 0, done: false };
+        [1, 4].forEach(d => (state = pullbackStep(EVEN, state, d)));
+        expect(state).toEqual({ against: 0, done: false });
+    });
+
+    it('counts the run against the signal at the end', () => {
+        expect(againstRun(EVEN, [2, 4, 1, 3, 5])).toBe(3);
+        expect(againstRun({ contract: 'CALL', barrier: null }, [1, -1, 0, -1])).toBe(3);
+    });
+});

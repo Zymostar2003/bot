@@ -1,8 +1,7 @@
 import { action, computed, makeObservable, observable, reaction, runInAction } from 'mobx';
 import { toast } from 'react-toastify';
-import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
-import { openRiskManagerBot } from '@/utils/agent/open-risk-manager';
+import { startSignalBot, TStartMode } from '@/utils/agent/start-signal-bot';
 import { DerivStream, fetchHistoryBatch } from '@/utils/deriv-websocket';
 import { getCachedDigitSymbols } from '@/utils/digit-markets';
 import {
@@ -14,19 +13,8 @@ import {
     FILTER_TAB_CONTRACT_TYPES,
     SCAN_ASSETS,
 } from '@/utils/scanner/constants';
-import {
-    computeEntryDigit,
-    DIGIT_HUNT_REFRESH_TICKS,
-    entryWatchDescription,
-    isConfirmTick,
-    isEntryDigitMatch,
-    isPullbackTick,
-    MAX_WAIT_TICKS,
-    PULLBACK_MAX,
-    PULLBACK_MIN,
-} from '@/utils/scanner/entry-point';
+import { entryWatchDescription, MAX_WAIT_TICKS } from '@/utils/scanner/entry-point';
 import { dsRegime } from '@/utils/scanner/helpers';
-import { applyScannerFilters, scoreCombo } from '@/utils/scanner/scoring';
 import {
     TContractType,
     TDigitPct,
@@ -36,11 +24,9 @@ import {
     TScannerFilterTab,
     TScanResult,
     TScanTrend,
-    TScoreResult,
 } from '@/utils/scanner/types';
-import { analyseBrain, TBrainReport, TScannerScores } from '@/utils/signal-brain/brain';
-import { brainMemory } from '@/utils/signal-brain/memory';
-import { DIGIT_CTS, isDigitContract, mergeWithBrain, scoreDigitContracts } from '@/utils/signal-brain/scanner-bridge';
+import { pullbackStep } from '@/utils/sequential-analysis/engine';
+import { SCAN_STAGES, SCAN_TICKS, scanTicks } from '@/utils/sequential-analysis/scanner';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { dPcts } from '@/utils/signal-engine/pro-signal';
 import { beep } from '@/utils/signal-engine/sound';
@@ -48,6 +34,9 @@ import { TTick } from '@/utils/signal-engine/types';
 import RootStore from './root-store';
 
 export type TScanStatus = 'idle' | 'scanning' | 'done' | 'stopped';
+
+// Pace of the visible stages per asset, so the scan shows its working.
+const STAGE_MS = 100;
 
 // Extracts the barrier/prediction digit from a scan result — reuses the OU branch's
 // already-numeric `barrier` field where present, otherwise falls back to pulling the
@@ -312,7 +301,9 @@ export default class ScannerStore {
         this.startPulse();
 
         const activeCTs: TContractType[] = FILTER_TAB_CONTRACT_TYPES[this.active_tab] ?? CONTRACT_TYPES;
-        const minTicks = this.min_ticks || DEFAULT_MIN_TICKS;
+        // The sequential engine reads 1000-tick windows and re-checks a signal on the ticks as they stood a few
+        // ticks earlier, so it never asks for fewer than SCAN_TICKS.
+        const minTicks = Math.max(this.min_ticks || DEFAULT_MIN_TICKS, SCAN_TICKS);
 
         // Only the assets that can trade one of the picked contracts (no Jump Indices on a digits tab).
         const digit_symbols = getCachedDigitSymbols();
@@ -343,97 +334,62 @@ export default class ScannerStore {
         const regime_counts: TRegimeCounts = { quiet: 0, normal: 0, volatile: 0, spiking: 0 };
         const next_scores: Record<string, number> = {};
 
+        // One asset at a time, stage by stage (utils/sequential-analysis): distribution across every window,
+        // momentum between windows, their correlation, the pattern, then validation on earlier ticks. Each
+        // stage is shown as it runs.
+        let asset_index = 0;
         for (const asset of scan_assets) {
+            asset_index++;
             const asset_cts = contractsForAsset(asset, activeCTs, digit_symbols);
-            const scan_digits = asset_cts.some(isDigitContract);
-            // The AI node replays ~700 ticks per asset; let the page breathe between assets.
-            // eslint-disable-next-line no-await-in-loop
-            await new Promise(resolve => setTimeout(resolve, 0));
+            for (const stage of SCAN_STAGES) {
+                if (token !== this.scan_token) return;
+                runInAction(() => {
+                    this.progress = 90 + (asset_index / scan_assets.length) * 9;
+                    this.progress_text = `${asset_index}/${scan_assets.length} ${asset.l} · ${stage}…`;
+                });
+                // eslint-disable-next-line no-await-in-loop
+                await new Promise(resolve => setTimeout(resolve, STAGE_MS));
+            }
             if (token !== this.scan_token) return;
 
             const rawTicks = historyMap.get(asset.v);
-            if (!rawTicks || rawTicks.length < minTicks) continue;
+            if (!rawTicks || rawTicks.length < SCAN_TICKS) continue;
             const pip_size = (api_base.pip_sizes as Record<string, number>)?.[asset.v] ?? 2;
             const hist: TFullHistoryTick[] = toFullHistoryTicks(rawTicks, pip_size);
-            if (hist.length < minTicks) continue;
+            if (hist.length < SCAN_TICKS) continue;
 
             regime_counts[dsRegime(hist)]++;
 
-            const scores: TScannerScores = {};
-            for (const ct of asset_cts) {
-                scores[ct] = applyScannerFilters(scoreCombo(hist, ct), hist, ct);
+            const found = scanTicks(hist, asset_cts);
+            if (!found) continue;
+            const { best, quality, reasons } = found;
+            const prev_score = this._previous_scores[asset.v];
+            let trend: TScanTrend | undefined;
+            if (prev_score !== undefined) {
+                if (best.confidence > prev_score + 2) trend = 'up';
+                else if (best.confidence < prev_score - 2) trend = 'down';
+                else trend = 'flat';
             }
+            next_scores[asset.v] = best.confidence;
 
-            // The AI node (utils/signal-brain) checks every digit result: it runs Av, stats, Δ lines,
-            // this scorer and its own self-check on the same ticks, weighted by what it has learned
-            // on this asset (also on the Agent tab).
-            let brain_report: TBrainReport | null = null;
-            if (scan_digits) {
-                Object.assign(
-                    scores,
-                    scoreDigitContracts(
-                        hist,
-                        DIGIT_CTS.filter(ct => !scores[ct])
-                    )
-                );
-                brain_report = analyseBrain({
-                    digits: hist.map(t => t.digit),
-                    scanner: scores,
-                    learned: brainMemory.tallies(asset.v),
-                });
-            }
-
-            // Best-by-score regardless of quality (REJECT included) — `results` below still
-            // only keeps SIGNAL/WATCH, so the Apply flow's guarantees are unchanged; this
-            // wider `best` only feeds `all_scored`, the read-only Market Watch fallback.
-            let best: (TScoreResult & { ct: TContractType; brain?: TScanResult['brain'] }) | null = null;
-            for (const ct of asset_cts) {
-                const merged = isDigitContract(ct)
-                    ? mergeWithBrain(ct, scores[ct] as TScoreResult, brain_report)
-                    : { res: scores[ct] as TScoreResult };
-                if (best === null || merged.res.score > best.score) {
-                    best = { ...merged.res, ct, brain: merged.brain };
-                }
-            }
-
-            if (best !== null) {
-                const found = best;
-                const prev_score = this._previous_scores[asset.v];
-                let trend: TScanTrend | undefined;
-                if (prev_score !== undefined) {
-                    if (found.score > prev_score + 2) trend = 'up';
-                    else if (found.score < prev_score - 2) trend = 'down';
-                    else trend = 'flat';
-                }
-                next_scores[asset.v] = found.score;
-
-                const entry: TScanResult = {
-                    asset: asset.v,
-                    assetLabel: asset.l,
-                    ct: found.ct,
-                    ctLabel: CT_LABELS[found.ct],
-                    dir: found.dir,
-                    score: found.score,
-                    reasons: found.reasons,
-                    ticks: hist.length,
-                    barrier: found.barrier ?? null,
-                    quality: found.quality,
-                    trend,
-                    brain: found.brain,
-                };
-                // Tell the Agent what the Scanner last made of this asset.
-                brainMemory.noteScan(asset.v, {
-                    at: Date.now(),
-                    text: `${found.dir} ${found.quality === 'REJECT' ? 'no signal' : found.quality.toLowerCase()}`,
-                    level: found.quality === 'SIGNAL' ? 'ready' : found.quality === 'WATCH' ? 'watch' : 'wait',
-                    score: found.score,
-                });
-                // Same object reference in both arrays on purpose — dismissResult/
-                // confirmApply filter by identity, so acting on an entry removes it from
-                // both the qualifying list and the Market Watch fallback in one step.
-                all_scored.push(entry);
-                if (found.quality !== 'REJECT') results.push(entry);
-            }
+            const entry: TScanResult = {
+                asset: asset.v,
+                assetLabel: asset.l,
+                ct: best.contract,
+                ctLabel: CT_LABELS[best.contract],
+                dir: best.label,
+                score: best.confidence,
+                reasons,
+                ticks: hist.length,
+                barrier: best.barrier,
+                quality,
+                trend,
+            };
+            // Same object reference in both arrays on purpose — dismissResult/
+            // confirmApply filter by identity, so acting on an entry removes it from
+            // both the qualifying list and the Market Watch fallback in one step.
+            all_scored.push(entry);
+            if (quality !== 'REJECT') results.push(entry);
         }
 
         results.sort((a, b) => b.score - a.score);
@@ -560,52 +516,23 @@ export default class ScannerStore {
             return;
         }
 
-        const is_pullback = isPullbackTick(tick, result.ct, result.dir);
-
-        if (ew.phase === 'waiting' || ew.phase === 'pullback') {
-            if (is_pullback) {
-                ew.pullbacks++;
-                if (ew.pullbacks >= PULLBACK_MIN) ew.phase = 'pullback';
-                // Counter-move extended too far — this looks like a genuine reversal, not a
-                // dip, so reset and keep waiting rather than treating it as a pullback.
-                if (ew.pullbacks > PULLBACK_MAX) {
-                    ew.pullbacks = 0;
-                    ew.phase = 'waiting';
-                }
-            } else if (ew.phase === 'pullback') {
-                // Counter-move ended — pullback confirmed. Compute the entry digit to hunt.
-                ew.entry_digit = computeEntryDigit(hist, ew.recent_ticks, result.ct, result.dir, result.barrier);
-                ew.phase = 'digit_hunt';
-                ew.digit_hunt_ticks = 0;
-            } else {
-                ew.pullbacks = 0;
-            }
-        } else if (ew.phase === 'digit_hunt') {
-            ew.digit_hunt_ticks++;
-            const ed = ew.entry_digit;
-            const is_entry_digit = ed
-                ? ed.digit === null
-                    ? isConfirmTick(tick, result.ct, result.dir, ew.pullbacks)
-                    : isEntryDigitMatch(tick, ed, result.ct)
-                : false;
-
-            if (is_entry_digit) {
-                ew.phase = 'found';
-                // Route through applyResult (the risk-disclaimer confirm dialog) rather than
-                // confirmApply directly — Find Entry Point automates WHEN to enter, not
-                // WHETHER to; the final commit still needs the user's explicit confirmation,
-                // same as a normal Apply click (see confirmApply's own comment on this
-                // invariant).
-                this.applyResult(result);
-                this.stopEntryWatch();
-                return;
-            }
-            // Unique digit hasn't shown in a while — conditions may have drifted, refresh the
-            // target from the latest distribution rather than going stale.
-            if (ew.digit_hunt_ticks > DIGIT_HUNT_REFRESH_TICKS) {
-                ew.entry_digit = computeEntryDigit(hist, ew.recent_ticks, result.ct, result.dir, result.barrier);
-                ew.digit_hunt_ticks = 0;
-            }
+        // A pullback is 2-3 ticks against the signal (digits that lose it; moves the other way for Rise/Fall),
+        // then the options to take it open.
+        const is_move = result.ct === 'CALL' || result.ct === 'PUT';
+        const sample = is_move ? Math.sign(tick.diff) : tick.digit;
+        const step = pullbackStep(
+            { contract: result.ct, barrier: result.barrier },
+            { against: ew.pullbacks, done: false },
+            sample
+        );
+        ew.pullbacks = step.against;
+        ew.phase = step.against > 0 ? 'pullback' : 'waiting';
+        if (step.done) {
+            ew.phase = 'found';
+            // Route through applyResult (the risk check with the three ways to take it) rather than starting
+            // anything directly: the watch finds WHEN to enter, the user still decides WHETHER and how.
+            this.applyResult(result);
+            this.stopEntryWatch();
         }
     };
 
@@ -628,10 +555,10 @@ export default class ScannerStore {
         this.pending_result = null;
     };
 
-    // Scanner never places a trade itself: like the Agent, it loads the Universal Risk Manager in Bot Builder set
-    // to the scanned asset, contract and prediction (keeping the user's own stake, martingale, take profit and stop
-    // loss when that bot is already open), switches there, and leaves the Run press to the user.
-    confirmApply = () => {
+    // Takes the result the way the user picked in the risk check (see utils/agent/start-signal-bot.ts): load the
+    // Universal Risk Manager set to the scanned asset, contract and prediction and leave Run to the user (open), run
+    // it at once (auto), or run it paced by AI mode (ai).
+    confirmApply = (mode: TStartMode = 'open') => {
         const result = this.pending_result;
         this.is_confirm_open = false;
         this.pending_result = null;
@@ -640,15 +567,19 @@ export default class ScannerStore {
         const info = (api_base.active_symbols ?? []).find(
             (item: { symbol?: string }) => item.symbol === result.asset
         ) as { market?: string; submarket?: string } | undefined;
-        this.root_store.dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);
-        openRiskManagerBot({
-            contract: result.ct,
-            barrier: CT_NEEDS_PREDICTION[result.ct] ? (extractBarrierDigit(result) ?? 5) : null,
-            symbol: result.asset,
-            market: info?.market ?? 'synthetic_index',
-            submarket: info?.submarket ?? (result.asset.startsWith('JD') ? 'jump_index' : 'random_index'),
-        })
-            .then(() => toast.success(`${result.assetLabel} | ${result.ctLabel} — ready in Bot Builder`))
+        startSignalBot(
+            {
+                contract: result.ct,
+                barrier: CT_NEEDS_PREDICTION[result.ct] ? (extractBarrierDigit(result) ?? 5) : null,
+                label: result.dir,
+                symbol: result.asset,
+                market: info?.market ?? 'synthetic_index',
+                submarket: info?.submarket ?? (result.asset.startsWith('JD') ? 'jump_index' : 'random_index'),
+            },
+            mode,
+            this.root_store
+        )
+            .then(() => toast.success(`${result.assetLabel} | ${result.dir} — ready in Bot Builder`))
             .catch(() => toast.error('Could not open the bot in Bot Builder. Please try again.'));
 
         this.results = this.results.filter(r => r !== result);
