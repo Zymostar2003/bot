@@ -70,6 +70,7 @@ const AppWrapper = observer(() => {
         setActiveTour,
         setTourDialogVisibility,
     } = dashboard;
+    const is_dtrader_tab = active_tab === DBOT_TABS.DTRADER;
     const { dashboard_strategies } = load_modal;
     const {
         is_dialog_open,
@@ -590,13 +591,16 @@ const AppWrapper = observer(() => {
                 </div>
             </div>
             <DesktopWrapper>
-                <div className='main__run-strategy-wrapper'>
-                    <RunPanel />
-                </div>
+                {/* DTrader is a trading screen of its own: no bot Run panel there. */}
+                {!is_dtrader_tab && (
+                    <div className='main__run-strategy-wrapper'>
+                        <RunPanel />
+                    </div>
+                )}
                 <ChartModal />
                 <TradingViewModal />
             </DesktopWrapper>
-            <MobileWrapper>{!is_open && <RunPanel />}</MobileWrapper>
+            <MobileWrapper>{!is_open && !is_dtrader_tab && <RunPanel />}</MobileWrapper>
             <RiskGuardWatcher />
             <Dialog
                 cancel_button_text={cancel_button_text || localize('Cancel')}

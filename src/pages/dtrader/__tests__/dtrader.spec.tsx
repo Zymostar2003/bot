@@ -1,6 +1,8 @@
 import { runInAction } from 'mobx';
+import { mockStore, StoreProvider } from '@/hooks/useStore';
 import { manual_trader_store } from '@/pages/manual-trader/manual-trader-store';
 import { hasOptionsAccessToken, setOptionsAccessToken } from '@/pages/manual-trader/options-auth';
+import { mock_ws } from '@/utils/mock';
 import { render, screen } from '@testing-library/react';
 import DTrader, { getDTraderUrl, handleDTraderMessage } from '../dtrader';
 
@@ -8,6 +10,13 @@ const ORIGIN = 'https://dtrader.example.com';
 
 const message = (data: object, origin = ORIGIN, source: unknown = null) =>
     ({ data, origin, source }) as unknown as MessageEvent;
+
+const renderTab = () =>
+    render(
+        <StoreProvider mockStore={mockStore(mock_ws as never)}>
+            <DTrader />
+        </StoreProvider>
+    );
 
 describe('DTrader tab', () => {
     afterEach(() => setOptionsAccessToken(null));
@@ -20,9 +29,31 @@ describe('DTrader tab', () => {
     });
 
     it('says when no DTrader site is configured', () => {
-        render(<DTrader />);
+        renderTab();
         expect(screen.getByText('DTrader is not connected yet.')).toBeInTheDocument();
         expect(document.querySelector('iframe')).toBeNull();
+    });
+
+    it('keeps DTrader open while the header refreshes the balance after a trade', () => {
+        const saved = process.env.DTRADER_URL;
+        process.env.DTRADER_URL = ORIGIN;
+        setOptionsAccessToken('tok-123', 3600);
+        runInAction(() => {
+            manual_trader_store.accounts = [
+                { account_id: 'DOT1', currency: 'USD', account_type: 'demo', status: 'active', balance: 9500 },
+            ];
+            manual_trader_store.is_loading_accounts = true;
+        });
+        try {
+            renderTab();
+            expect(document.querySelector('iframe')).not.toBeNull();
+            expect(screen.queryByText('Loading your accounts…')).toBeNull();
+        } finally {
+            process.env.DTRADER_URL = saved;
+            runInAction(() => {
+                manual_trader_store.is_loading_accounts = false;
+            });
+        }
     });
 
     it("hands this site's login to DTrader, only at DTrader's origin", () => {
@@ -33,10 +64,11 @@ describe('DTrader tab', () => {
             origin: ORIGIN,
             frame,
             account_id: 'DOT1',
+            is_dark: true,
             login,
         });
         expect(frame.postMessage).toHaveBeenCalledWith(
-            expect.objectContaining({ type: 'dtrader:session', token: 'tok-123', account_id: 'DOT1' }),
+            expect.objectContaining({ type: 'dtrader:session', token: 'tok-123', account_id: 'DOT1', dark: true }),
             ORIGIN
         );
         const [{ expires_at }] = (frame.postMessage as jest.Mock).mock.calls[0];
@@ -52,7 +84,7 @@ describe('DTrader tab', () => {
             login: jest.fn(),
         });
         expect(frame.postMessage).toHaveBeenCalledWith(
-            { type: 'dtrader:session', token: null, expires_at: null, account_id: null },
+            { type: 'dtrader:session', token: null, expires_at: null, account_id: null, dark: false },
             ORIGIN
         );
     });
