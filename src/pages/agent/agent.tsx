@@ -17,6 +17,7 @@ import type { TCopilotSnapshot } from '@/utils/copilot/analyst';
 import { copilotChat, useCopilotChat } from '@/utils/copilot/chat-store';
 import { CopilotWatcher } from '@/utils/copilot/watch';
 import { DerivStream } from '@/utils/deriv-websocket';
+import { getCachedDigitSymbols, useDigitSymbols } from '@/utils/digit-markets';
 import {
     DERIVED_MARKET,
     getFirstSymbolOfMarket,
@@ -89,6 +90,12 @@ const SIGNAL_SUBMARKETS = ['random_index'];
 // Continuous Indices by name (R_10…R_100, 1HZ10V…), so a signal is not locked while the market list is still loading.
 const CONTINUOUS_INDEX = /^(R_\d+|1HZ\d+V)$/;
 const isJumpIndex = (symbol: string, submarket?: string) => submarket === 'jump_index' || /^JD\d+$/.test(symbol);
+// The Agent trades digit contracts only, so it lists the markets Deriv offers them on (useDigitSymbols asks Deriv);
+// until that answer is in, Continuous Indices, which always offer them. Never Jump Indices.
+const isDigitSymbol = (symbol: string, digit_symbols: Set<string> | null, submarket?: string) => {
+    if (!symbol || isJumpIndex(symbol, submarket)) return false;
+    return digit_symbols ? digit_symbols.has(symbol) : CONTINUOUS_INDEX.test(symbol);
+};
 
 const lastDigitOf = (price: number, pip: number): number => parseInt(Number(price).toFixed(pip).slice(-1), 10);
 
@@ -292,7 +299,7 @@ const BrainPanel = ({
         )}
         {!can_trade && (
             <p className='agent-av__note'>
-                <Localize i18n_default_text='Digit bots open for Continuous Indices only.' />
+                <Localize i18n_default_text='Deriv offers no digit contracts on this market.' />
             </p>
         )}
         {has_error && (
@@ -306,24 +313,35 @@ const BrainPanel = ({
 const Agent = observer(() => {
     const { dashboard, chart_store } = useStore();
     const bot_builder_symbol = dashboard?.bot_builder_symbol;
-    // Deriv offers no digit contracts on Jump Indices, so the Agent (digits only) leaves them out.
     const all_symbols = useActiveSymbols();
+    const digit_symbols = useDigitSymbols(all_symbols);
     const active_symbols = React.useMemo(
-        () => all_symbols.filter(s => !isJumpIndex(s.symbol, s.submarket)),
-        [all_symbols]
+        () => all_symbols.filter(s => isDigitSymbol(s.symbol, digit_symbols, s.submarket)),
+        [all_symbols, digit_symbols]
     );
 
     // Starts on the Bot Builder's / Charts' asset and follows the Bot Builder's market from then
     // on, as Charts does. The market dropdown follows the asset unless the user picks a market.
     const [symbol, setSymbol] = React.useState<string>(
-        () => [bot_builder_symbol, chart_store?.symbol].find(s => s && !isJumpIndex(s)) || DEFAULT_SYMBOL
+        () =>
+            [bot_builder_symbol, chart_store?.symbol].find(s => s && isDigitSymbol(s, getCachedDigitSymbols())) ||
+            DEFAULT_SYMBOL
     );
     const [picked_market, setPickedMarket] = React.useState('');
     React.useEffect(() => {
-        if (!bot_builder_symbol || isJumpIndex(bot_builder_symbol)) return;
+        if (!bot_builder_symbol || !isDigitSymbol(bot_builder_symbol, digit_symbols)) return;
         setSymbol(bot_builder_symbol);
         setPickedMarket('');
-    }, [bot_builder_symbol]);
+    }, [bot_builder_symbol]); // eslint-disable-line react-hooks/exhaustive-deps
+    // An asset Deriv turns out to offer no digits on is swapped for the first one in the list.
+    React.useEffect(() => {
+        if (active_symbols.length && !active_symbols.some(s => s.symbol === symbol)) {
+            setSymbol(
+                active_symbols.some(s => s.symbol === DEFAULT_SYMBOL) ? DEFAULT_SYMBOL : active_symbols[0].symbol
+            );
+            setPickedMarket('');
+        }
+    }, [active_symbols, symbol]);
 
     const market = picked_market || getMarketOfSymbol(active_symbols, symbol) || DERIVED_MARKET;
     const market_options = React.useMemo(() => getMarketOptions(active_symbols), [active_symbols]);
@@ -465,7 +483,11 @@ const Agent = observer(() => {
     // self-check) on each new tick and combines them; see utils/signal-brain/brain.ts. What it learns
     // here is shared with the Scanner through brainMemory.
     const symbol_info = active_symbols.find(s => s.symbol === symbol);
-    const can_signal = symbol_info ? SIGNAL_SUBMARKETS.includes(symbol_info.submarket) : CONTINUOUS_INDEX.test(symbol);
+    const can_signal = digit_symbols
+        ? isDigitSymbol(symbol, digit_symbols)
+        : symbol_info
+          ? SIGNAL_SUBMARKETS.includes(symbol_info.submarket)
+          : CONTINUOUS_INDEX.test(symbol);
     const session_ref = React.useRef<BrainSession | null>(null);
     // The tick database: one row per tick with every window's shares and shifts, the balance and
     // the AI node's future probabilities (resolved won / lost on the next tick). See utils/agent-db.
