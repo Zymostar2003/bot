@@ -26,9 +26,10 @@ export const getDTraderUrl = (value = process.env.DTRADER_URL) => {
 
 // One login for the whole site. Framed here, DTrader asks for the session ('dtrader:ready') and gets this site's
 // login with the account picked in the header; its Log in and Log out buttons come back here ('dtrader:login',
-// 'dtrader:logout') instead of leaving the site. Messages are taken only from that frame at DTrader's origin, and
+// 'dtrader:logout') instead of leaving the site, and its balance updates ('dtrader:balance') reach the header,
+// which is the one wallet shown (DTrader hides its own account header when framed). Messages are taken only from that frame at DTrader's origin, and
 // the login is sent only to that origin.
-export type TDTraderMessage = { type?: string };
+export type TDTraderMessage = { type?: string; account_id?: unknown; balance?: unknown };
 
 export const handleDTraderMessage = (
     event: MessageEvent<TDTraderMessage>,
@@ -44,6 +45,11 @@ export const handleDTraderMessage = (
     if (type === 'dtrader:ready') shareSessionWith(frame, origin, account_id);
     else if (type === 'dtrader:login') login();
     else if (type === 'dtrader:logout') setOptionsAccessToken(null);
+    else if (type === 'dtrader:balance') {
+        const { account_id, balance } = event.data ?? {};
+        if (typeof account_id === 'string' && typeof balance === 'number' && Number.isFinite(balance))
+            manual_trader_store.setAccountBalance(account_id, balance);
+    }
 };
 
 const DTrader = observer(() => {
