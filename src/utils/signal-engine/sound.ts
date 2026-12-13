@@ -41,3 +41,41 @@ export function beepSignal(
     }
     return lastSignalPlay;
 }
+
+// One tone, scheduled at `at` seconds on the context clock, with a soft attack and release so fast tones do
+// not click.
+const tone = (ctx: AudioContext, at: number, freq: number, dur: number, peak = 0.18, type: OscillatorType = 'sine') => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(peak, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(at);
+    o.stop(at + dur + 0.02);
+};
+
+export const SCAN_BURST_PIPS = 5;
+export const SCAN_BURST_GAP_S = 0.065;
+
+/** The scanning sound: a quick burst of rising pips. Played every SCAN_BURST_MS while a scan runs. */
+export function scanBurst(getAudioCtx: () => AudioContext, soundOn: boolean) {
+    if (!soundOn) return;
+    const ctx = getAudioCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    const start = ctx.currentTime + 0.01;
+    for (let i = 0; i < SCAN_BURST_PIPS; i++) tone(ctx, start + i * SCAN_BURST_GAP_S, 1500 + i * 180, 0.045);
+}
+
+/** The scan-complete sound: a short two-note chime. */
+export function scanDone(getAudioCtx: () => AudioContext, soundOn: boolean) {
+    if (!soundOn) return;
+    const ctx = getAudioCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    const start = ctx.currentTime + 0.01;
+    tone(ctx, start, 988, 0.18, 0.22);
+    tone(ctx, start + 0.14, 1319, 0.35, 0.22);
+}

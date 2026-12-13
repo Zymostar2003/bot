@@ -1,4 +1,4 @@
-import { when } from 'mobx';
+import { IReactionDisposer, when } from 'mobx';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { aiMode } from '@/utils/ai-mode/ai-mode';
 import { openRiskManagerBot, TRiskManagerPick } from './open-risk-manager';
@@ -19,11 +19,17 @@ type TStores = {
 // Time Bot Builder gets to show the loaded bot before it is run.
 const SETTLE_MS = 400;
 
+// The watcher that stands the last AI mode run down. Only one at a time: a watcher left over from an earlier AI
+// mode run would otherwise see this run start and switch the new AI mode off straight away.
+let stop_watch: IReactionDisposer | null = null;
+
 export const startSignalBot = async (
     pick: TRiskManagerPick & { label: string },
     mode: TStartMode,
     { run_panel, dashboard }: TStores
 ) => {
+    stop_watch?.();
+    stop_watch = null;
     aiMode.disarm();
     const { label, ...bot_pick } = pick;
     await openRiskManagerBot(bot_pick);
@@ -33,17 +39,18 @@ export const startSignalBot = async (
     await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
     // AI mode lasts for this run only. Armed before Run so the first purchase is already counted; it stands down
     // if the run does not start (a login prompt, a self-exclusion limit) and once any later run starts.
-    if (mode === 'ai') aiMode.arm({ symbol: pick.symbol, contract: pick.contract, barrier: pick.barrier, label });
+    const plan = { symbol: pick.symbol, contract: pick.contract, barrier: pick.barrier, label };
+    if (mode === 'ai') aiMode.arm(plan);
     const previous_run = run_panel.run_id;
     await run_panel.onRunButtonClick();
     if (mode !== 'ai') return;
     const this_run = run_panel.run_id;
     if (this_run === previous_run) {
-        aiMode.disarm();
+        aiMode.disarm(plan);
         return;
     }
-    when(
+    stop_watch = when(
         () => run_panel.run_id !== this_run,
-        () => aiMode.disarm()
+        () => aiMode.disarm(plan)
     );
 };
