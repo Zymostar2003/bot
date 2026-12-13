@@ -7,6 +7,7 @@ import {
     getApiErrorMessage,
     isLoginId,
     isReadOnlyToken,
+    isUnsupportedCallError,
     TCopyTradingStatus,
 } from '@/utils/copy-trading';
 import {
@@ -45,6 +46,8 @@ function saveSinceMap(map: Record<string, number>) {
 
 const send = <T>(request: Record<string, unknown>): Promise<T> => api_base.api.send(request);
 
+export const NOT_OFFERED_MESSAGE = "Deriv doesn't offer this on your login's connection yet.";
+
 // Copy Trading on Deriv's copy trading API (see src/utils/copy-trading.ts for how it works).
 // Nothing is requested until the page reports an authorized account connection (status 'ready'), so a logged-out
 // visitor or a connection without account access sees an explanation instead of failed requests.
@@ -53,6 +56,8 @@ export default class CopyTradingStore {
 
     status: TCopyTradingStatus = 'logged_out';
     load_error: string | null = null;
+    /** Calls the account's connection answered as unknown: Deriv doesn't offer them there. */
+    unsupported_calls: string[] = [];
 
     // ── Leader ──
     allow_copiers: boolean | null = null; // null = not loaded yet
@@ -89,6 +94,7 @@ export default class CopyTradingStore {
         makeObservable(this, {
             status: observable,
             load_error: observable,
+            unsupported_calls: observable,
             allow_copiers: observable,
             is_loading_settings: observable,
             is_saving_allow_copiers: observable,
@@ -112,6 +118,7 @@ export default class CopyTradingStore {
             pending_request: observable,
             since_map: observable,
             is_ready: computed,
+            is_not_offered: computed,
             is_real_account: computed,
             is_refreshing: computed,
             share_token: computed,
@@ -140,6 +147,26 @@ export default class CopyTradingStore {
         return this.status === 'ready';
     }
 
+    // copytrading_list backs both sides (who copies you, who you copy): without it there is no copy trading here.
+    get is_not_offered(): boolean {
+        return this.unsupported_calls.includes('copytrading_list');
+    }
+
+    isOffered = (call: string) => !this.unsupported_calls.includes(call);
+
+    // Notes a call the connection doesn't offer, so the page can say so instead of showing a raw error.
+    private noteUnsupported(call: string, error: unknown): boolean {
+        if (!isUnsupportedCallError(error)) return false;
+        runInAction(() => {
+            if (!this.unsupported_calls.includes(call)) this.unsupported_calls = [...this.unsupported_calls, call];
+        });
+        return true;
+    }
+
+    private actionError(call: string, error: unknown, fallback: string) {
+        toast.error(this.noteUnsupported(call, error) ? NOT_OFFERED_MESSAGE : getApiErrorMessage(error, fallback));
+    }
+
     // allow_copiers only applies to real-money accounts.
     get is_real_account(): boolean {
         return !this.root_store.client.is_virtual;
@@ -163,6 +190,7 @@ export default class CopyTradingStore {
 
     reset = () => {
         this.load_error = null;
+        this.unsupported_calls = [];
         this.allow_copiers = null;
         this.read_tokens = [];
         this.copiers = [];
@@ -177,6 +205,8 @@ export default class CopyTradingStore {
     init = () => {
         if (!this.is_ready) return;
         this.load_error = null;
+        // Asked again on every refresh: Deriv may have turned a call on since.
+        this.unsupported_calls = [];
         this.fetchSettings();
         this.fetchTokens();
         this.fetchList();
@@ -196,7 +226,8 @@ export default class CopyTradingStore {
                 this.allow_copiers = !!response?.get_settings?.allow_copiers;
             });
         } catch (error) {
-            this.setLoadError(getApiErrorMessage(error, 'Could not load your copy trading settings.'));
+            if (!this.noteUnsupported('get_settings', error))
+                this.setLoadError(getApiErrorMessage(error, 'Could not load your copy trading settings.'));
         } finally {
             runInAction(() => {
                 this.is_loading_settings = false;
@@ -214,7 +245,7 @@ export default class CopyTradingStore {
             });
             toast.success(value ? 'Others can now copy your trades.' : 'Others can no longer copy your trades.');
         } catch (error) {
-            toast.error(getApiErrorMessage(error, 'Could not update your copy trading settings.'));
+            this.actionError('set_settings', error, 'Could not update your copy trading settings.');
         } finally {
             runInAction(() => {
                 this.is_saving_allow_copiers = false;
@@ -230,7 +261,8 @@ export default class CopyTradingStore {
                 this.read_tokens = (response?.api_token?.tokens ?? []).filter(isReadOnlyToken);
             });
         } catch (error) {
-            this.setLoadError(getApiErrorMessage(error, 'Could not load your API tokens.'));
+            if (!this.noteUnsupported('api_token', error))
+                this.setLoadError(getApiErrorMessage(error, 'Could not load your API tokens.'));
         } finally {
             runInAction(() => {
                 this.is_loading_tokens = false;
@@ -252,7 +284,7 @@ export default class CopyTradingStore {
             });
             toast.success('Read-only token created. Share it only with people you trust.');
         } catch (error) {
-            toast.error(getApiErrorMessage(error, 'Could not create a read-only token.'));
+            this.actionError('api_token', error, 'Could not create a read-only token.');
         } finally {
             runInAction(() => {
                 this.is_creating_token = false;
@@ -269,7 +301,8 @@ export default class CopyTradingStore {
                 this.traders = response?.copytrading_list?.traders ?? [];
             });
         } catch (error) {
-            this.setLoadError(getApiErrorMessage(error, 'Could not load who you copy and who copies you.'));
+            if (!this.noteUnsupported('copytrading_list', error))
+                this.setLoadError(getApiErrorMessage(error, 'Could not load who you copy and who copies you.'));
         } finally {
             runInAction(() => {
                 this.is_loading_list = false;
@@ -315,7 +348,9 @@ export default class CopyTradingStore {
                 this.stats = response?.copytrading_statistics ?? null;
             });
         } catch (error) {
-            const message = getApiErrorMessage(error, 'Could not load stats for this trader.');
+            const message = this.noteUnsupported('copytrading_statistics', error)
+                ? NOT_OFFERED_MESSAGE
+                : getApiErrorMessage(error, 'Could not load stats for this trader.');
             runInAction(() => {
                 this.stats_error = message;
             });
@@ -367,7 +402,7 @@ export default class CopyTradingStore {
                 await this.fetchList();
             }
         } catch (error) {
-            toast.error(getApiErrorMessage(error, 'Could not start copying this trader.'));
+            this.actionError('copy_start', error, 'Could not start copying this trader.');
         } finally {
             runInAction(() => {
                 this.is_starting = false;
@@ -391,7 +426,7 @@ export default class CopyTradingStore {
                 await this.fetchList();
             }
         } catch (error) {
-            toast.error(getApiErrorMessage(error, 'Could not stop copying this trader.'));
+            this.actionError('copy_stop', error, 'Could not stop copying this trader.');
         } finally {
             runInAction(() => {
                 this.is_stopping_token = null;

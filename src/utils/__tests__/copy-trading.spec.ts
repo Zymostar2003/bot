@@ -4,11 +4,12 @@ import {
     getCopyTradingStatus,
     isLoginId,
     isReadOnlyToken,
+    isUnsupportedCallError,
     maskToken,
 } from '../copy-trading';
 
 describe('getCopyTradingStatus', () => {
-    it('is unavailable on a connection without account access, logged in or not', () => {
+    it('is unavailable to a logged-in user whose login has no account connection', () => {
         expect(
             getCopyTradingStatus({
                 has_account_connection: false,
@@ -19,15 +20,17 @@ describe('getCopyTradingStatus', () => {
         ).toBe('unavailable');
     });
 
-    it('asks a logged-out visitor to log in', () => {
-        expect(
-            getCopyTradingStatus({
-                has_account_connection: true,
-                is_logged_in: false,
-                is_authorizing: false,
-                is_authorized: false,
-            })
-        ).toBe('logged_out');
+    it('asks a logged-out visitor to log in, whatever the connection', () => {
+        [true, false].forEach(has_account_connection =>
+            expect(
+                getCopyTradingStatus({
+                    has_account_connection,
+                    is_logged_in: false,
+                    is_authorizing: false,
+                    is_authorized: false,
+                })
+            ).toBe('logged_out')
+        );
     });
 
     it('is ready only with an authorized connection', () => {
@@ -55,6 +58,22 @@ describe('getCopyTradingStatus', () => {
                 is_authorized: false,
             })
         ).toBe('unavailable');
+    });
+});
+
+describe('isUnsupportedCallError', () => {
+    it('recognises the answers for a call the connection does not offer', () => {
+        expect(isUnsupportedCallError({ error: { code: 'UnknownMethod', message: 'Unknown method' } })).toBe(true);
+        expect(
+            isUnsupportedCallError({ error: { code: 'UnrecognisedRequest', message: 'Unrecognised request' } })
+        ).toBe(true);
+    });
+
+    it('treats every other answer as a real one', () => {
+        expect(isUnsupportedCallError({ error: { code: 'InvalidToken', message: 'Token is invalid.' } })).toBe(false);
+        expect(isUnsupportedCallError({ error: { message: 'no code' } })).toBe(false);
+        expect(isUnsupportedCallError(new Error('boom'))).toBe(false);
+        expect(isUnsupportedCallError(undefined)).toBe(false);
     });
 });
 

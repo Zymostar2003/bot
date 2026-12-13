@@ -25,3 +25,33 @@ describe('chunk reload', () => {
         expect(reload).toHaveBeenCalledTimes(2);
     });
 });
+
+describe('chunk failure without a connection', () => {
+    const original_fetch = global.fetch;
+    afterEach(() => {
+        global.fetch = original_fetch;
+        jest.resetModules();
+    });
+
+    it('waits for the connection instead of reloading into another failure', async () => {
+        jest.resetModules();
+        const recovery = await import('../network-recovery');
+        const report = jest.spyOn(recovery, 'reportConnectionProblem').mockReturnValue(true);
+        const { handleChunkFailure } = await import('../chunk-reload');
+        const reload = jest.fn();
+        Object.defineProperty(window, 'location', { value: { ...window.location, reload }, writable: true });
+        window.sessionStorage.clear();
+
+        global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) as unknown as typeof fetch;
+        await expect(handleChunkFailure()).resolves.toBe('offline');
+        expect(report).toHaveBeenCalledWith(true);
+        expect(reload).not.toHaveBeenCalled();
+        // The one reload a minute is still unused for when the connection is back.
+        expect(window.sessionStorage.getItem('chunk_reload_at')).toBeNull();
+
+        global.fetch = jest.fn(() => Promise.resolve({ ok: true } as Response)) as unknown as typeof fetch;
+        await expect(handleChunkFailure()).resolves.toBe('reloading');
+        expect(reload).toHaveBeenCalledTimes(1);
+        await expect(handleChunkFailure()).resolves.toBe('failed');
+    });
+});

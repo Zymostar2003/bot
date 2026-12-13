@@ -1,5 +1,6 @@
 import { isFirefox, isSafari } from '@/components/shared/utils/browser/browser_detect';
 import { localize } from '@deriv-com/translations';
+import { isNetworkRefreshBlocked } from './network-recovery';
 
 // PWA Utilities for Deriv Bot
 export interface BeforeInstallPromptEvent extends Event {
@@ -85,11 +86,11 @@ class PWAManager {
             // Handle controller change (new service worker activated). Reload only when a worker replaced
             // an earlier one (an update), not when the first one takes control of this page, and never on
             // a login return page: its one-time code and login record would be spent, so the reloaded
-            // page would say the login link is invalid.
+            // page would say the login link is invalid. Nor while a bot runs: the reload would stop it.
             const had_controller = !!navigator.serviceWorker.controller;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
                 const is_login_return = ['/callback', '/oauth/callback'].includes(window.location.pathname);
-                if (had_controller && !is_login_return) window.location.reload();
+                if (had_controller && !is_login_return && !isNetworkRefreshBlocked()) window.location.reload();
             });
 
             return registration;

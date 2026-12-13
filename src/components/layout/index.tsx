@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import Cookies from 'js-cookie';
 import { observer } from 'mobx-react-lite';
 import { Outlet } from 'react-router-dom';
+import NetworkStatus from '@/components/network-status';
 import PWAUpdateNotification from '@/components/pwa-update-notification';
 import { api_base } from '@/external/bot-skeleton';
 import { useKeepPageInPlace } from '@/hooks/useKeepPageInPlace';
@@ -10,7 +11,7 @@ import { useOfflineDetection } from '@/hooks/useOfflineDetection';
 import { useStore } from '@/hooks/useStore';
 import useTMB from '@/hooks/useTMB';
 import { handleOidcAuthFailure, isDemoAccount } from '@/utils/auth-utils';
-import { startNetworkRecovery } from '@/utils/network-recovery';
+import { setNetworkBusyCheck } from '@/utils/network-recovery';
 import { requestOidcAuthentication } from '@deriv-com/auth-client';
 import { useDevice } from '@deriv-com/ui';
 import { crypto_currencies_display_order, fiat_currencies_display_order } from '../shared';
@@ -26,9 +27,9 @@ const Layout = observer(() => {
     const is_quick_strategy_active = store?.quick_strategy?.is_open;
     useKeepPageInPlace(!isDesktop);
 
-    // Back online after a drop: refresh the page so every tab reconnects (not while a bot runs).
+    // Back online after a drop the page refreshes so every tab reconnects (see main.tsx), but not while a bot runs.
     const run_panel = store?.run_panel;
-    useEffect(() => startNetworkRecovery({ isBusy: () => !!run_panel?.is_stop_button_visible }), [run_panel]);
+    useEffect(() => setNetworkBusyCheck(() => !!run_panel?.is_stop_button_visible), [run_panel]);
 
     // The new Deriv API login's /oauth/callback must not trigger the legacy auto-login either.
     const isCallbackPage = ['/callback', '/oauth/callback'].includes(window.location.pathname);
@@ -261,6 +262,7 @@ const Layout = observer(() => {
             </Body>
             {!isCallbackPage && isDesktop && <Footer />}
             <PWAUpdateNotification />
+            <NetworkStatus />
         </div>
     );
 });

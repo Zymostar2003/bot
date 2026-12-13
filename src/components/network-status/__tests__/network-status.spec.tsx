@@ -1,0 +1,85 @@
+import { BLIP_MS, POLL_MS, startNetworkRecovery } from '@/utils/network-recovery';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import NetworkStatus from '..';
+
+let is_running = false;
+jest.mock('@/hooks/useStore', () => ({
+    useStore: () => ({ run_panel: { is_stop_button_visible: is_running } }),
+}));
+
+describe('NetworkStatus', () => {
+    const reload = jest.fn();
+    let stop: () => void = () => undefined;
+    let net = { up: true };
+
+    beforeAll(() => {
+        Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, reload } });
+    });
+    beforeEach(() => {
+        jest.useFakeTimers();
+        window.sessionStorage.clear();
+        reload.mockClear();
+        is_running = false;
+        net = { up: true };
+    });
+    afterEach(() => {
+        act(() => stop());
+        jest.useRealTimers();
+    });
+
+    const startWatchdog = () => {
+        stop = startNetworkRecovery({
+            isBusy: () => is_running,
+            heartbeat: () => Promise.resolve(net.up),
+            reload: jest.fn(),
+        });
+    };
+
+    const dropConnection = async () => {
+        net.up = false;
+        await act(async () => {
+            window.dispatchEvent(new Event('offline'));
+        });
+    };
+
+    it('shows nothing while online', () => {
+        startWatchdog();
+        const { container } = render(<NetworkStatus />);
+        expect(container).toBeEmptyDOMElement();
+    });
+
+    it('says the page refreshes by itself once the connection is back', async () => {
+        startWatchdog();
+        render(<NetworkStatus />);
+        await dropConnection();
+        expect(screen.getByRole('status')).toHaveTextContent('The page refreshes by itself once it is back.');
+    });
+
+    it('offers the held-back refresh when the connection came back during a bot run', async () => {
+        is_running = true;
+        startWatchdog();
+        render(<NetworkStatus />);
+        await dropConnection();
+        expect(screen.getByRole('status')).toHaveTextContent('Waiting for it to come back');
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(BLIP_MS);
+        });
+
+        net.up = true;
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(POLL_MS * 2);
+        });
+        expect(screen.getByRole('status')).toHaveTextContent("You're back online.");
+
+        const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        await user.click(screen.getByRole('button', { name: 'Refresh' }));
+        expect(confirm).toHaveBeenCalled();
+        expect(reload).toHaveBeenCalledTimes(1);
+        confirm.mockRestore();
+
+        await user.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+});

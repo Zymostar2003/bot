@@ -8,6 +8,23 @@
         <!-- PWA Manifest -->
         <link rel="manifest" href="/manifest.json" />
 
+        <!-- Fonts load without holding up the page (media="print" until loaded); if they can't, it shows in the
+             fallback fonts. The app's stylesheets don't import them (tools/postcss-strip-remote-imports.js). -->
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            rel="stylesheet"
+            media="print"
+            onload="this.media = 'all'"
+            href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,400,500,700&amp;display=swap&amp;subset=cyrillic,cyrillic-ext,latin-ext,vietnamese"
+        />
+        <link
+            rel="stylesheet"
+            media="print"
+            onload="this.media = 'all'"
+            href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,700;1,400;1,700&amp;family=IBM+Plex+Sans:ital,wght@0,400;0,700;1,400;1,700&amp;family=Inter:wght@400;700&amp;family=Red+Hat+Mono:wght@400;700&amp;family=Roboto:wght@400;500&amp;family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&amp;display=swap"
+        />
+
         <!-- PWA Meta Tags -->
         <meta name="theme-color" content="#ff444f" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -37,9 +54,1034 @@
                 font-size: 62.5%;
             }
         </style>
+        <!-- Welcome screen: plain HTML and CSS so it shows at once, before the app's code has loaded -->
+        <style>
+            @property --p {
+                syntax: '<number>';
+                inherits: true;
+                initial-value: 0;
+            }
+
+            @property --sf {
+                syntax: '<number>';
+                inherits: true;
+                initial-value: 0;
+            }
+
+            .bs {
+                --ink: #05080f;
+                --text: #e9eef7;
+                --muted: #8b95a8;
+                --emerald: #10b981;
+                --mint: #6ee7b7;
+                --lime: #a3e635;
+                --amber: #f5b93a;
+                --track: rgba(255, 255, 255, 0.07);
+                --p: 3;
+                --sf: 0;
+
+                position: fixed;
+                inset: 0;
+                z-index: 2147483647;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                overflow: hidden;
+                background: var(--ink);
+                color: var(--text);
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+                text-align: center;
+                -webkit-font-smoothing: antialiased;
+                -webkit-tap-highlight-color: transparent;
+                transition:
+                    --p 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+                    --sf 0.5s ease;
+            }
+
+            .bs:after {
+                position: absolute;
+                inset: 0;
+                background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+                content: '';
+                pointer-events: none;
+            }
+
+            .bs.is-out {
+                visibility: hidden;
+                opacity: 0;
+                transition:
+                    opacity 0.6s ease,
+                    visibility 0s linear 0.6s;
+            }
+
+            .bs-bg,
+            .bs-grid,
+            .bs-rise {
+                position: absolute;
+                inset: 0;
+                pointer-events: none;
+            }
+
+            .bs-glow {
+                position: absolute;
+                border-radius: 50%;
+                animation: bs-drift 9s ease-in-out infinite alternate;
+            }
+
+            .bs-glow--a {
+                top: 62%;
+                left: 50%;
+                width: 640px;
+                height: 640px;
+                margin: -320px 0 0 -320px;
+                background: radial-gradient(circle, rgba(16, 185, 129, 0.2), rgba(16, 185, 129, 0) 65%);
+            }
+
+            .bs-glow--b {
+                top: -140px;
+                right: -160px;
+                width: 460px;
+                height: 460px;
+                background: radial-gradient(circle, rgba(245, 185, 58, 0.13), rgba(245, 185, 58, 0) 65%);
+                animation-delay: -4s;
+            }
+
+            .bs-grid {
+                background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.4px);
+                background-size: 22px 22px;
+                -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 25%, transparent 80%);
+                mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 25%, transparent 80%);
+            }
+
+            .bs-rise {
+                -webkit-mask-image: radial-gradient(ellipse 230px 330px at 50% 50%, transparent 68%, #000 100%);
+                mask-image: radial-gradient(ellipse 230px 330px at 50% 50%, transparent 68%, #000 100%);
+            }
+
+            .bs-rise span {
+                position: absolute;
+                bottom: -40px;
+                left: var(--x);
+                color: rgba(52, 211, 153, 0.55);
+                font:
+                    700 var(--s, 14px) ui-monospace,
+                    SFMono-Regular,
+                    Menlo,
+                    Consolas,
+                    monospace;
+                opacity: 0;
+                animation: bs-rise var(--t, 12s) linear var(--d, 0s) infinite;
+            }
+
+            .bs-rise .a {
+                color: rgba(245, 185, 58, 0.55);
+            }
+
+            .bs-center {
+                position: relative;
+                z-index: 1;
+                padding: 24px;
+                transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+            }
+
+            .bs.is-out .bs-center {
+                transform: scale(1.05) translateY(-8px);
+            }
+
+            .bs-dial {
+                position: relative;
+                width: 176px;
+                height: 176px;
+                margin: 0 auto;
+            }
+
+            .bs-ringwrap {
+                position: absolute;
+                inset: 0;
+                filter: drop-shadow(0 0 7px rgba(16, 185, 129, 0.45));
+            }
+
+            .bs-ring {
+                position: absolute;
+                inset: 0;
+                border-radius: 50%;
+                background: conic-gradient(
+                    var(--emerald) 0%,
+                    var(--lime) calc(var(--p) * 0.65%),
+                    var(--amber) calc(var(--p) * 1%),
+                    var(--track) 0
+                );
+                -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+                mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+            }
+
+            .bs-head {
+                position: absolute;
+                inset: 0;
+                transform: rotate(calc(var(--p) * 3.6deg));
+            }
+
+            .bs-head:before {
+                position: absolute;
+                top: -2.5px;
+                left: 50%;
+                width: 10px;
+                height: 10px;
+                margin-left: -5px;
+                border-radius: 50%;
+                background: #fde68a;
+                box-shadow: 0 0 12px 3px rgba(245, 185, 58, 0.75);
+                content: '';
+            }
+
+            .bs-face {
+                position: absolute;
+                inset: 12px;
+                border-radius: 50%;
+                background: radial-gradient(circle at 50% 32%, #0f1a2c 0%, #070c16 72%);
+                box-shadow:
+                    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+                    inset 0 -18px 40px rgba(16, 185, 129, 0.09),
+                    0 22px 60px rgba(0, 0, 0, 0.5);
+            }
+
+            .bs-sweep {
+                position: absolute;
+                inset: 12px;
+                border-radius: 50%;
+                background: conic-gradient(
+                    from 0deg,
+                    rgba(52, 211, 153, 0) 0deg,
+                    rgba(52, 211, 153, 0) 280deg,
+                    rgba(52, 211, 153, 0.14) 350deg,
+                    rgba(167, 243, 208, 0.42) 360deg
+                );
+                -webkit-mask: radial-gradient(farthest-side, transparent 54%, #000 56%);
+                mask: radial-gradient(farthest-side, transparent 54%, #000 56%);
+                animation: bs-spin 2.4s linear infinite;
+            }
+
+            .bs-digits i {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                width: 20px;
+                height: 20px;
+                margin: -10px 0 0 -10px;
+                color: rgba(233, 238, 247, 0.32);
+                font:
+                    600 12px/20px ui-monospace,
+                    SFMono-Regular,
+                    Menlo,
+                    Consolas,
+                    monospace;
+                font-style: normal;
+                transform: rotate(calc(var(--i) * 36deg)) translateY(-61px) rotate(calc(var(--i) * -36deg));
+                animation: bs-lit 2.4s linear calc(var(--i) * 0.24s) infinite;
+            }
+
+            .bs-mark {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                width: 58px;
+                height: 58px;
+                margin: -29px 0 0 -29px;
+                overflow: visible;
+                fill: none;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                animation: bs-float 3.2s ease-in-out 1.6s infinite;
+            }
+
+            .bs-mark__base {
+                stroke: rgba(255, 255, 255, 0.1);
+                stroke-width: 2;
+            }
+
+            .bs-mark__line,
+            .bs-mark__tip {
+                stroke: url('#bs-grad');
+                stroke-width: 4.5;
+                stroke-dasharray: 100;
+                stroke-dashoffset: 100;
+            }
+
+            .bs-mark__line {
+                animation: bs-draw 1s cubic-bezier(0.6, 0, 0.2, 1) 0.25s forwards;
+            }
+
+            .bs-mark__tip {
+                animation: bs-draw 0.35s ease-out 1.15s forwards;
+            }
+
+            .bs-mark__dot {
+                fill: var(--amber);
+                opacity: 0;
+                transform-box: fill-box;
+                transform-origin: center;
+                animation: bs-ping 1.8s ease-out 1.45s infinite;
+            }
+
+            .bs-brand {
+                display: inline-flex;
+                align-items: flex-start;
+                margin-top: 26px;
+                line-height: 1;
+            }
+
+            .bs-word {
+                padding-bottom: 4px;
+                background: linear-gradient(
+                    100deg,
+                    var(--text) 0%,
+                    var(--text) 42%,
+                    var(--mint) 50%,
+                    var(--text) 58%,
+                    var(--text) 100%
+                );
+                background-size: 260% 100%;
+                background-position: 100% 0;
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent;
+                font-family: 'Avenir Next', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+                font-size: 40px;
+                font-weight: 800;
+                letter-spacing: -0.035em;
+                animation: bs-shine 3.4s ease-in-out 1.3s infinite;
+            }
+
+            .bs-tld {
+                margin: 4px 0 0 3px;
+                color: var(--amber);
+                font-size: 15px;
+                font-weight: 700;
+                letter-spacing: 0.02em;
+            }
+
+            .bs-tag {
+                margin: 10px 0 0;
+                color: var(--muted);
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 0.34em;
+                text-transform: uppercase;
+            }
+
+            .bs-steps {
+                position: relative;
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                width: 288px;
+                margin: 30px auto 0;
+                padding: 0;
+                list-style: none;
+            }
+
+            .bs.is-intro .bs-brand {
+                animation: bs-reveal 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both;
+            }
+
+            .bs.is-intro .bs-tag {
+                animation: bs-fade 0.8s ease 0.6s both;
+            }
+
+            .bs.is-intro .bs-steps {
+                animation: bs-fade 0.8s ease 0.8s both;
+            }
+
+            .bs-steps:before,
+            .bs-steps:after {
+                position: absolute;
+                top: 7px;
+                right: 16.66%;
+                left: 16.66%;
+                height: 2px;
+                border-radius: 2px;
+                background: var(--track);
+                content: '';
+            }
+
+            .bs-steps:after {
+                background: linear-gradient(90deg, var(--emerald), var(--lime));
+                transform: scaleX(var(--sf));
+                transform-origin: left center;
+            }
+
+            .bs-steps li {
+                position: relative;
+                z-index: 1;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 9px;
+                color: var(--muted);
+                font-size: 10.5px;
+                font-weight: 700;
+                letter-spacing: 0.14em;
+                text-transform: uppercase;
+                transition: color 0.3s ease;
+            }
+
+            .bs-steps i {
+                position: relative;
+                box-sizing: border-box;
+                width: 16px;
+                height: 16px;
+                border: 2px solid rgba(255, 255, 255, 0.18);
+                border-radius: 50%;
+                background: var(--ink);
+                transition:
+                    background-color 0.3s ease,
+                    border-color 0.3s ease;
+            }
+
+            .bs-steps .is-active,
+            .bs-steps .is-done {
+                color: var(--text);
+            }
+
+            .bs-steps .is-active i {
+                border-color: var(--mint);
+                border-top-color: transparent;
+                animation: bs-spin 0.8s linear infinite;
+            }
+
+            .bs-steps .is-done i {
+                border-color: var(--emerald);
+                background: var(--emerald);
+            }
+
+            .bs-steps .is-done i:after {
+                position: absolute;
+                top: 1px;
+                left: 4px;
+                width: 3px;
+                height: 7px;
+                border: solid var(--ink);
+                border-width: 0 2px 2px 0;
+                content: '';
+                transform: rotate(45deg);
+            }
+
+            .bs-title {
+                margin: 26px 0 0;
+                color: #fff;
+                font-size: 19px;
+                font-weight: 800;
+            }
+
+            .bs-status {
+                min-height: 20px;
+                max-width: 320px;
+                margin: 18px auto 0;
+                color: #c8d0de;
+                font-size: 14px;
+                line-height: 20px;
+            }
+
+            .bs-title + .bs-status {
+                margin-top: 8px;
+            }
+
+            .bs-btn {
+                margin-top: 18px;
+                padding: 11px 24px;
+                border: 1px solid rgba(52, 211, 153, 0.45);
+                border-radius: 12px;
+                background: rgba(16, 185, 129, 0.08);
+                color: var(--mint);
+                font: inherit;
+                font-size: 14px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+
+            .bs [hidden] {
+                display: none;
+            }
+
+            .bs.is-offline .bs-ring {
+                background: var(--amber);
+                animation: bs-breathe 1.6s ease-in-out infinite;
+            }
+
+            .bs.is-error .bs-ring {
+                background: #f87171;
+                opacity: 0.7;
+            }
+
+            .bs.is-offline .bs-ringwrap {
+                filter: drop-shadow(0 0 7px rgba(245, 185, 58, 0.45));
+            }
+
+            .bs.is-error .bs-ringwrap {
+                filter: none;
+            }
+
+            .bs.is-offline .bs-head,
+            .bs.is-error .bs-head,
+            .bs.is-offline .bs-steps,
+            .bs.is-error .bs-steps {
+                display: none;
+            }
+
+            .bs.is-offline .bs-sweep,
+            .bs.is-error .bs-sweep {
+                display: none;
+            }
+
+            .bs.is-offline .bs-digits i,
+            .bs.is-error .bs-digits i {
+                color: rgba(233, 238, 247, 0.16);
+                animation: none;
+            }
+
+            @keyframes bs-spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            @keyframes bs-lit {
+                0% {
+                    color: #a7f3d0;
+                    text-shadow: 0 0 10px rgba(52, 211, 153, 0.95);
+                }
+
+                28%,
+                100% {
+                    color: rgba(233, 238, 247, 0.32);
+                    text-shadow: none;
+                }
+            }
+
+            @keyframes bs-draw {
+                to {
+                    stroke-dashoffset: 0;
+                }
+            }
+
+            @keyframes bs-ping {
+                0% {
+                    opacity: 0.95;
+                    transform: scale(0.6);
+                }
+
+                100% {
+                    opacity: 0;
+                    transform: scale(2.6);
+                }
+            }
+
+            @keyframes bs-float {
+                50% {
+                    transform: translateY(-3px);
+                }
+            }
+
+            @keyframes bs-reveal {
+                from {
+                    opacity: 0;
+                    clip-path: inset(0 100% 0 0);
+                    transform: translateY(6px);
+                }
+
+                to {
+                    opacity: 1;
+                    clip-path: inset(0 0 0 0);
+                    transform: none;
+                }
+            }
+
+            @keyframes bs-shine {
+                0% {
+                    background-position: 100% 0;
+                }
+
+                55%,
+                100% {
+                    background-position: 0 0;
+                }
+            }
+
+            @keyframes bs-fade {
+                from {
+                    opacity: 0;
+                    transform: translateY(6px);
+                }
+            }
+
+            @keyframes bs-drift {
+                to {
+                    transform: translate(28px, -22px) scale(1.08);
+                }
+            }
+
+            @keyframes bs-rise {
+                0% {
+                    opacity: 0;
+                    transform: translateY(0);
+                }
+
+                15%,
+                75% {
+                    opacity: 0.9;
+                }
+
+                100% {
+                    opacity: 0;
+                    transform: translateY(calc(-100vh - 80px));
+                }
+            }
+
+            @keyframes bs-breathe {
+                50% {
+                    opacity: 0.45;
+                }
+            }
+
+            @media (max-height: 600px) {
+                .bs-stack {
+                    transform: scale(0.82);
+                }
+            }
+
+            @media (min-width: 900px) and (min-height: 720px) {
+                .bs-stack {
+                    transform: scale(1.12);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .bs *,
+                .bs *:before,
+                .bs *:after {
+                    animation: none !important;
+                }
+
+                .bs-rise {
+                    display: none;
+                }
+
+                .bs-mark__line,
+                .bs-mark__tip {
+                    stroke-dashoffset: 0;
+                }
+            }
+        </style>
     </head>
 
     <body class="body theme theme--light">
+        <div id="bs" class="bs is-intro" aria-busy="true">
+            <div class="bs-bg" aria-hidden="true">
+                <div class="bs-glow bs-glow--a"></div>
+                <div class="bs-glow bs-glow--b"></div>
+                <div class="bs-grid"></div>
+                <div class="bs-rise">
+                    <span style="--x: 6%; --d: -2s; --t: 13s; --s: 13px">7</span>
+                    <span class="a" style="--x: 14%; --d: -7s; --t: 16s; --s: 18px">3</span>
+                    <span style="--x: 22%; --d: -11s; --t: 11s; --s: 12px">9</span>
+                    <span style="--x: 31%; --d: -4s; --t: 15s; --s: 15px">2</span>
+                    <span class="a" style="--x: 39%; --d: -9s; --t: 12s; --s: 11px">5</span>
+                    <span style="--x: 47%; --d: -1s; --t: 17s; --s: 16px">8</span>
+                    <span style="--x: 55%; --d: -12s; --t: 14s; --s: 13px">1</span>
+                    <span class="a" style="--x: 63%; --d: -5s; --t: 11s; --s: 19px">4</span>
+                    <span style="--x: 71%; --d: -8s; --t: 16s; --s: 12px">0</span>
+                    <span style="--x: 79%; --d: -3s; --t: 13s; --s: 15px">6</span>
+                    <span class="a" style="--x: 86%; --d: -10s; --t: 15s; --s: 13px">3</span>
+                    <span style="--x: 93%; --d: -6s; --t: 12s; --s: 17px">1</span>
+                    <span style="--x: 10%; --d: -14s; --t: 18s; --s: 22px">5</span>
+                    <span style="--x: 84%; --d: -15s; --t: 19s; --s: 21px">7</span>
+                </div>
+            </div>
+            <div class="bs-center">
+                <div class="bs-stack">
+                    <div class="bs-dial" aria-hidden="true">
+                        <div class="bs-ringwrap"><div class="bs-ring"></div></div>
+                        <div class="bs-head"></div>
+                        <div class="bs-face"></div>
+                        <div class="bs-sweep"></div>
+                        <div class="bs-digits">
+                            <i style="--i: 0">0</i>
+                            <i style="--i: 1">1</i>
+                            <i style="--i: 2">2</i>
+                            <i style="--i: 3">3</i>
+                            <i style="--i: 4">4</i>
+                            <i style="--i: 5">5</i>
+                            <i style="--i: 6">6</i>
+                            <i style="--i: 7">7</i>
+                            <i style="--i: 8">8</i>
+                            <i style="--i: 9">9</i>
+                        </div>
+                        <svg class="bs-mark" viewBox="0 0 64 64">
+                            <defs>
+                                <linearGradient
+                                    id="bs-grad"
+                                    x1="10"
+                                    y1="50"
+                                    x2="54"
+                                    y2="12"
+                                    gradientUnits="userSpaceOnUse"
+                                >
+                                    <stop offset="0" stop-color="#10b981" />
+                                    <stop offset="0.55" stop-color="#a3e635" />
+                                    <stop offset="1" stop-color="#f5b93a" />
+                                </linearGradient>
+                            </defs>
+                            <path class="bs-mark__base" d="M10 52H54" />
+                            <path class="bs-mark__line" pathLength="100" d="M10 44L21 33L29 38.5L41 23L53 14" />
+                            <path class="bs-mark__tip" pathLength="100" d="M44.5 13.5H53.5V22.5" />
+                            <circle class="bs-mark__dot" cx="53" cy="14" r="3" />
+                        </svg>
+                    </div>
+                    <div class="bs-brand"><span class="bs-word">profits</span><span class="bs-tld">.co.ke</span></div>
+                    <p class="bs-tag">Every tick counts</p>
+                    <ol class="bs-steps" aria-hidden="true">
+                        <li data-step="engine"><i></i><span>Engine</span></li>
+                        <li data-step="markets"><i></i><span>Markets</span></li>
+                        <li data-step="workspace"><i></i><span>Workspace</span></li>
+                    </ol>
+                    <p class="bs-title" id="bs-title" hidden></p>
+                    <p class="bs-status" id="bs-status" role="status" aria-live="polite">Starting the engine…</p>
+                    <button class="bs-btn" id="bs-action" type="button" hidden></button>
+                </div>
+            </div>
+        </div>
+        <script>
+            // Runs the welcome screen and guards the start. Until the app's code runs, nothing else watches the
+            // connection: a failed or stalled load is checked against the site's own server, and the page reloads
+            // by itself once the connection is back. The app then reports its progress through window.__appBoot
+            // (see src/utils/boot-progress.ts) and watches the connection itself (src/utils/network-recovery.ts).
+            (function () {
+                var root = document.getElementById('bs');
+                var noop = function () {};
+                var api = (window.__appBoot = {
+                    step: noop,
+                    ready: noop,
+                    dismiss: noop,
+                    network: noop,
+                    isOffline: function () {
+                        return false;
+                    },
+                });
+                if (!root) return;
+                // The login return pages and the endpoint page have screens of their own; so do embedded copies.
+                var in_frame = true;
+                try {
+                    in_frame = window.self !== window.top;
+                } catch (e) {}
+                if (in_frame || /^\/(callback|oauth\/callback|endpoint)\/?$/.test(window.location.pathname)) {
+                    root.parentNode.removeChild(root);
+                    return;
+                }
+
+                var ORDER = ['engine', 'markets', 'workspace'];
+                var AT = { engine: 34, markets: 68, workspace: 100 };
+                var TEXT = {
+                    engine: 'Starting the engine…',
+                    markets: 'Connecting to the markets…',
+                    workspace: 'Preparing your workspace…',
+                };
+                var status = document.getElementById('bs-status');
+                var title = document.getElementById('bs-title');
+                var action = document.getElementById('bs-action');
+                var items = root.querySelectorAll('.bs-steps li');
+                var meta = document.querySelector('meta[name="theme-color"]');
+                var meta_color = meta && meta.getAttribute('content');
+                var started = Date.now();
+                var seen = false;
+                try {
+                    seen = window.sessionStorage.getItem('bs_seen') === '1';
+                    window.sessionStorage.setItem('bs_seen', '1');
+                } catch (e) {}
+                // The full welcome on the first visit of a session, a short one on later reloads.
+                var MIN_MS = seen ? 900 : 2400;
+                var MAX_MS = 12000;
+                var done = {};
+                var progress = 3;
+                var mode = 'loading'; // loading | offline | error | slow
+                var is_hidden = false;
+                var is_finishing = false;
+                var is_failing = false;
+                var wants_hide = false;
+                var timed_out = false;
+                var guarding = true;
+                var poll_timer = null;
+                var on_action = null;
+                var intro = true;
+
+                if (meta) meta.setAttribute('content', '#05080f');
+
+                function claim(key, gap_ms) {
+                    try {
+                        var last = Number(window.sessionStorage.getItem(key) || 0);
+                        if (Date.now() - last < gap_ms) return false;
+                        window.sessionStorage.setItem(key, String(Date.now()));
+                        return true;
+                    } catch (e) {
+                        return false;
+                    }
+                }
+
+                // Asks the site's own server for a tiny file. The no-cache header makes the service worker let it
+                // through, so a cached copy can't pass for a working connection.
+                function ping(callback) {
+                    var finished = false;
+                    var controller = window.AbortController ? new AbortController() : null;
+                    var limit = setTimeout(function () {
+                        if (controller) controller.abort();
+                        finish(false);
+                    }, 6000);
+                    function finish(ok) {
+                        if (finished) return;
+                        finished = true;
+                        clearTimeout(limit);
+                        callback(ok);
+                    }
+                    try {
+                        window
+                            .fetch('/ping.txt?t=' + Date.now(), {
+                                cache: 'no-store',
+                                headers: { 'Cache-Control': 'no-cache' },
+                                signal: controller ? controller.signal : undefined,
+                            })
+                            .then(
+                                function (response) {
+                                    finish(response.ok);
+                                },
+                                function () {
+                                    finish(false);
+                                }
+                            );
+                    } catch (e) {
+                        finish(navigator.onLine !== false);
+                    }
+                }
+
+                function reload() {
+                    window.location.reload();
+                }
+
+                function setProgress(value) {
+                    progress = Math.max(progress, Math.min(100, value));
+                    root.style.setProperty('--p', progress.toFixed(1));
+                }
+
+                function activeStep() {
+                    for (var i = 0; i < ORDER.length; i++) if (!done[ORDER[i]]) return ORDER[i];
+                    return null;
+                }
+
+                function setAction(label, handler) {
+                    on_action = handler;
+                    action.hidden = !label;
+                    action.textContent = label || '';
+                }
+
+                function render() {
+                    if (is_hidden) return;
+                    var active = activeStep();
+                    root.className =
+                        'bs' +
+                        (intro ? ' is-intro' : '') +
+                        (mode === 'offline' || mode === 'error' ? ' is-' + mode : '');
+                    for (var i = 0; i < items.length; i++) {
+                        var id = items[i].getAttribute('data-step');
+                        items[i].className = done[id] ? 'is-done' : id === active ? 'is-active' : '';
+                    }
+                    root.style.setProperty('--sf', done.markets || done.workspace ? '1' : done.engine ? '0.5' : '0');
+                    title.hidden = mode === 'loading';
+                    if (mode === 'offline') {
+                        title.textContent = 'You’re offline';
+                        status.textContent = 'We’ll carry on by ourselves the moment your connection is back.';
+                        setAction(done.engine && timed_out ? 'Continue offline' : null, function () {
+                            hide(true);
+                        });
+                    } else if (mode === 'error') {
+                        title.textContent = 'We couldn’t start the app';
+                        status.textContent = 'Please check your connection and try again.';
+                        setAction('Try again', reload);
+                    } else if (mode === 'slow') {
+                        title.textContent = 'Still loading…';
+                        status.textContent = 'Your connection seems slow. You can keep waiting or reload.';
+                        setAction('Reload', reload);
+                    } else {
+                        status.textContent = active ? TEXT[active] : 'All set. Welcome!';
+                        setAction(null, null);
+                    }
+                }
+
+                function stopGuard() {
+                    guarding = false;
+                    clearTimeout(stall_timer);
+                    clearTimeout(poll_timer);
+                    window.removeEventListener('error', onResourceError, true);
+                    window.removeEventListener('online', onOnline);
+                }
+
+                function hide(force) {
+                    if (is_hidden) return;
+                    // While offline the welcome screen stays: it says so, and the page reloads once it is back.
+                    if (mode === 'offline' && !force) {
+                        wants_hide = true;
+                        render();
+                        return;
+                    }
+                    is_hidden = true;
+                    stopGuard();
+                    clearInterval(creep);
+                    clearTimeout(max_timer);
+                    if (meta && meta_color) meta.setAttribute('content', meta_color);
+                    root.setAttribute('aria-busy', 'false');
+                    root.className = 'bs is-out';
+                    setTimeout(function () {
+                        if (root.parentNode) root.parentNode.removeChild(root);
+                    }, 700);
+                }
+
+                function complete() {
+                    if (is_finishing) return;
+                    is_finishing = true;
+                    for (var i = 0; i < ORDER.length; i++) done[ORDER[i]] = true;
+                    setProgress(100);
+                    render();
+                    // Let the ring fill up, and the welcome show for a moment, before fading out.
+                    setTimeout(hide, Math.max(0, MIN_MS - (Date.now() - started)) + 500);
+                }
+
+                function goOffline() {
+                    mode = 'offline';
+                    render();
+                    clearTimeout(poll_timer);
+                    poll_timer = setTimeout(poll, 3000);
+                }
+
+                function poll() {
+                    if (!guarding) return;
+                    ping(function (ok) {
+                        if (!guarding) return;
+                        if (ok && claim('bs_reload_at', 8000)) return reload();
+                        poll_timer = setTimeout(poll, 3000);
+                    });
+                }
+
+                function bootFailed() {
+                    if (is_failing || !guarding) return;
+                    is_failing = true;
+                    ping(function (ok) {
+                        is_failing = false;
+                        if (!guarding) return;
+                        if (!ok) return goOffline();
+                        // The server answers but the app's files failed: this copy of the page is out of date (a
+                        // new version replaced them). A fresh copy fixes that: reload once, then offer a retry.
+                        if (claim('bs_reload_at', 30000)) return reload();
+                        mode = 'error';
+                        render();
+                    });
+                }
+
+                function onResourceError(event) {
+                    var el = event.target;
+                    if (!el || !el.tagName) return;
+                    var is_code = el.tagName === 'SCRIPT' || (el.tagName === 'LINK' && el.rel === 'stylesheet');
+                    if (!is_code || String(el.src || el.href || '').indexOf(window.location.origin) !== 0) return;
+                    bootFailed();
+                }
+
+                function onOnline() {
+                    if (mode !== 'offline') return;
+                    clearTimeout(poll_timer);
+                    poll();
+                }
+
+                function onMaxTime() {
+                    timed_out = true;
+                    if (mode === 'offline' || mode === 'error') return render();
+                    // Without the app's code there is nothing to show underneath yet.
+                    if (!done.engine) {
+                        mode = 'slow';
+                        return render();
+                    }
+                    hide();
+                }
+
+                window.addEventListener('error', onResourceError, true);
+                window.addEventListener('online', onOnline);
+                action.addEventListener('click', function () {
+                    if (on_action) on_action();
+                });
+
+                // The app's code should run within a few seconds: if it doesn't, find out whether the connection
+                // is the reason.
+                var stall_timer = setTimeout(function () {
+                    ping(function (ok) {
+                        if (!ok && guarding) goOffline();
+                    });
+                }, 8000);
+
+                // Creeps towards the next step while waiting for it, so the ring never stands still.
+                var creep = setInterval(function () {
+                    var active = activeStep();
+                    if (!active || mode !== 'loading') return;
+                    var cap = AT[active] - 6;
+                    if (progress < cap) setProgress(progress + (cap - progress) * 0.06);
+                }, 200);
+
+                var max_timer = setTimeout(onMaxTime, MAX_MS);
+
+                // The entrance animations run once; afterwards parts can hide and show without replaying them.
+                setTimeout(function () {
+                    intro = false;
+                    render();
+                }, 1800);
+
+                api.step = function (id) {
+                    if (!AT[id] || done[id] || is_hidden) return;
+                    done[id] = true;
+                    if (id === 'engine') {
+                        stopGuard();
+                        if (mode === 'slow' || mode === 'error') mode = 'loading';
+                        if (timed_out) {
+                            // The code came late: give the rest a few more seconds before getting out of the way.
+                            timed_out = false;
+                            clearTimeout(max_timer);
+                            max_timer = setTimeout(onMaxTime, 6000);
+                        }
+                    }
+                    setProgress(AT[id]);
+                    if (done.workspace) return complete();
+                    render();
+                };
+                api.ready = function () {
+                    if (!is_hidden) complete();
+                };
+                api.dismiss = function () {
+                    hide(true);
+                };
+                api.isOffline = function () {
+                    return !is_hidden && mode === 'offline';
+                };
+                // The connection state from the app (online / checking / offline / restored).
+                api.network = function (state) {
+                    if (is_hidden || state === 'checking') return;
+                    if (state === 'offline') {
+                        if (mode !== 'error') {
+                            mode = 'offline';
+                            render();
+                        }
+                        return;
+                    }
+                    if (mode !== 'offline') return;
+                    mode = 'loading';
+                    render();
+                    if (wants_hide || timed_out) hide();
+                };
+
+                render();
+            })();
+        </script>
         <div id="modal_root" class="modal-root"></div>
         <div id="popup_root" class="popup-root"></div>
         <div id="root"></div>

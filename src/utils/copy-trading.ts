@@ -1,6 +1,6 @@
 // Helpers for the Copy Trading tab, kept free of MobX and the socket so they can be unit tested.
 //
-// How Deriv copy trading works (legacy WebSocket API):
+// How Deriv copy trading works (Deriv's WebSocket API; the calls go over the logged-in account's own connection):
 // - A trader (leader) turns on `allow_copiers` with `set_settings` (real-money accounts only) and creates an API token
 //   with the `read` scope only, which they share with the people who want to copy them.
 // - A copier calls `copy_start` with that read-only token, optionally limiting the stakes, trade types and assets
@@ -10,8 +10,9 @@
 
 export type TCopyTradingStatus = 'logged_out' | 'connecting' | 'unavailable' | 'ready';
 
-// `has_account_connection` is false while the app is on Deriv's public market-data socket, which has no account
-// methods at all: then nothing here can work, logged in or not.
+// `has_account_connection` says whether this login can open a connection to the account itself: the new Deriv login
+// (the account's own trading socket) or a legacy login on a legacy server. Deriv's public market-data socket has no
+// account methods at all, so a login that only reaches that one can't use copy trading.
 export const getCopyTradingStatus = ({
     has_account_connection,
     is_logged_in,
@@ -23,11 +24,20 @@ export const getCopyTradingStatus = ({
     is_authorizing: boolean;
     is_authorized: boolean;
 }): TCopyTradingStatus => {
-    if (!has_account_connection) return 'unavailable';
     if (!is_logged_in) return 'logged_out';
+    if (!has_account_connection) return 'unavailable';
     if (is_authorized) return 'ready';
     if (is_authorizing) return 'connecting';
     return 'unavailable';
+};
+
+// Error codes Deriv's servers answer with for a call the connection doesn't offer at all (the legacy API says
+// UnrecognisedRequest; the new options API says UnknownMethod). Anything else is a real answer to the call.
+const UNSUPPORTED_CALL_CODES = ['UnknownMethod', 'UnrecognisedRequest', 'UnsupportedMethod', 'MethodNotFound'];
+
+export const isUnsupportedCallError = (error: unknown): boolean => {
+    const code = (error as { error?: { code?: string } } | undefined)?.error?.code;
+    return !!code && UNSUPPORTED_CALL_CODES.includes(code);
 };
 
 // DerivAPIBasic rejects with the whole response ({ error: { code, message } }); plain Errors carry `message`.

@@ -1,6 +1,7 @@
 // Comprehensive Service Worker for Deriv Bot Offline Functionality
-const CACHE_NAME = 'deriv-bot-v1';
+const CACHE_NAME = 'deriv-bot-v2';
 const OFFLINE_URL = '/offline.html';
+const HEARTBEAT_PATH = '/ping.txt';
 
 // Files to cache immediately on install
 const PRECACHE_URLS = ['/', '/index.html', '/offline.html', '/manifest.json', '/deriv-logo.svg'];
@@ -85,6 +86,11 @@ self.addEventListener('fetch', event => {
         return;
     }
 
+    // The app's connection check must reach the server: a cached answer would say "online" while offline
+    if (url.pathname === HEARTBEAT_PATH || request.cache === 'no-store') {
+        return;
+    }
+
     // Skip JavaScript chunks and CSS to prevent chunk loading errors
     if (
         url.pathname.includes('.js') ||
@@ -147,36 +153,33 @@ async function handleRequest(request) {
 }
 
 // Handle navigation requests (HTML pages)
+// Every app route is the same index.html (the server rewrites them all to it), so one cached copy, kept under '/',
+// serves any of them while the network is down. Its welcome screen then waits for the connection and reloads by
+// itself once it is back. Other HTML files (e.g. the login front channel) never get the app instead.
+function isAppRoute(url) {
+    return url.pathname === '/' || url.pathname === '/index.html' || !/\.[a-z0-9]+$/i.test(url.pathname);
+}
+
 async function handleNavigation(request) {
+    const url = new URL(request.url);
     try {
-        console.log('[SW] Handling navigation request');
+        const networkResponse = await fetch(request);
 
-        // Try network first for navigation
-        const networkResponse = await fetch(request, { timeout: 3000 });
-
-        if (networkResponse.ok) {
-            // Cache successful navigation responses
+        if (networkResponse.ok && !networkResponse.redirected && isAppRoute(url)) {
             const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, networkResponse.clone());
-            console.log('[SW] Cached navigation response');
+            await cache.put('/', networkResponse.clone());
         }
 
         return networkResponse;
     } catch (error) {
         console.log('[SW] Network failed for navigation, trying cache');
 
-        // Try cache first
-        const cachedResponse = await caches.match(request);
-        if (cachedResponse) {
-            console.log('[SW] Serving navigation from cache');
-            return cachedResponse;
-        }
-
-        // Try to serve index.html for SPA routing
-        const indexResponse = (await caches.match('/')) || (await caches.match('/index.html'));
-        if (indexResponse) {
-            console.log('[SW] Serving index.html for SPA routing');
-            return indexResponse;
+        if (isAppRoute(url)) {
+            const appResponse = (await caches.match('/')) || (await caches.match('/index.html'));
+            if (appResponse) {
+                console.log('[SW] Serving the cached app');
+                return appResponse;
+            }
         }
 
         // Last resort: offline page

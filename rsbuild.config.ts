@@ -4,6 +4,7 @@ import { pluginSass } from '@rsbuild/plugin-sass';
 import { pluginBasicSsl } from '@rsbuild/plugin-basic-ssl';
 
 const path = require('path');
+const stripRemoteImports = require('./tools/postcss-strip-remote-imports');
 
 export default defineConfig({
     plugins: [
@@ -101,6 +102,10 @@ export default defineConfig({
         hmr: true,
     },
     tools: {
+        // Stylesheets from other sites are loaded by index.html, never imported into ours (see the plugin).
+        postcss: (_, { addPlugins }) => {
+            addPlugins(stripRemoteImports());
+        },
         rspack: {
             plugins: [],
             resolve: {},

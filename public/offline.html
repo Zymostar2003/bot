@@ -2,339 +2,237 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Deriv Bot - Offline</title>
-        <link rel="icon" type="image/svg+xml" href="/deriv-logo.svg" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <meta name="theme-color" content="#05080f" />
+        <title>You're offline · profits.co.ke</title>
         <style>
             * {
+                box-sizing: border-box;
                 margin: 0;
                 padding: 0;
-                box-sizing: border-box;
+            }
+
+            html,
+            body {
+                height: 100%;
             }
 
             body {
-                font-family:
-                    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-                background: linear-gradient(135deg, #0e0e0e 0%, #1a1a1a 100%);
-                color: #ffffff;
-                min-height: 100vh;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                padding: 20px;
-            }
-
-            .offline-container {
+                padding: 24px;
+                background:
+                    radial-gradient(60% 45% at 50% 105%, rgba(16, 185, 129, 0.16), transparent 70%),
+                    radial-gradient(40% 30% at 85% 0%, rgba(245, 185, 58, 0.1), transparent 70%), #05080f;
+                color: #e9eef7;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
                 text-align: center;
-                max-width: 600px;
+            }
+
+            .card {
                 width: 100%;
+                max-width: 380px;
             }
 
-            .offline-icon {
-                width: 80px;
-                height: 80px;
-                margin: 0 auto 30px;
-                background: #ff444f;
-                border-radius: 50%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                font-size: 40px;
-            }
-
-            .offline-title {
-                font-size: 2.5rem;
-                font-weight: 600;
-                margin-bottom: 15px;
-                color: #ffffff;
-            }
-
-            .offline-subtitle {
-                font-size: 1.2rem;
-                color: #b3b3b3;
-                margin-bottom: 30px;
-                line-height: 1.5;
-            }
-
-            .offline-features {
-                background: rgba(255, 255, 255, 0.05);
-                border-radius: 12px;
-                padding: 30px;
-                margin: 30px 0;
-                text-align: left;
-            }
-
-            .offline-features h3 {
-                color: #ff444f;
-                margin-bottom: 20px;
-                font-size: 1.3rem;
-            }
-
-            .offline-features ul {
-                list-style: none;
-                padding: 0;
-            }
-
-            .offline-features li {
-                padding: 8px 0;
-                padding-left: 25px;
+            .signal {
                 position: relative;
-                color: #e0e0e0;
+                width: 96px;
+                height: 96px;
+                margin: 0 auto 28px;
+                border-radius: 50%;
+                background: radial-gradient(circle, rgba(245, 185, 58, 0.18), rgba(245, 185, 58, 0) 70%);
             }
 
-            .offline-features li:before {
-                content: '✓';
+            .signal:before,
+            .signal:after {
                 position: absolute;
-                left: 0;
-                color: #ff444f;
-                font-weight: bold;
+                inset: 0;
+                border: 2px solid rgba(245, 185, 58, 0.5);
+                border-radius: 50%;
+                content: '';
+                animation: ripple 2.4s ease-out infinite;
             }
 
-            .retry-button {
-                background: #ff444f;
-                color: white;
-                border: none;
-                padding: 15px 30px;
-                border-radius: 8px;
-                font-size: 1.1rem;
-                font-weight: 500;
-                cursor: pointer;
-                transition: all 0.3s ease;
-                margin: 20px 10px;
+            .signal:after {
+                animation-delay: 1.2s;
             }
 
-            .retry-button:hover {
-                background: #e63946;
-                transform: translateY(-2px);
+            .signal svg {
+                position: absolute;
+                inset: 26px;
             }
 
-            .secondary-button {
-                background: transparent;
-                color: #ff444f;
-                border: 2px solid #ff444f;
+            .brand {
+                margin-bottom: 18px;
+                color: #8b95a8;
+                font-size: 13px;
+                font-weight: 700;
+                letter-spacing: 0.24em;
+                text-transform: uppercase;
             }
 
-            .secondary-button:hover {
-                background: #ff444f;
-                color: white;
+            .brand b {
+                color: #34d399;
             }
 
-            .connection-status {
-                margin-top: 30px;
-                padding: 15px;
-                border-radius: 8px;
-                background: rgba(255, 68, 79, 0.1);
-                border: 1px solid #ff444f;
+            h1 {
+                margin-bottom: 10px;
+                font-size: 26px;
+                font-weight: 800;
+                letter-spacing: -0.01em;
             }
 
-            .status-indicator {
+            p {
+                color: #a7b0c2;
+                font-size: 15px;
+                line-height: 1.55;
+            }
+
+            .status {
                 display: inline-flex;
                 align-items: center;
                 gap: 8px;
-                font-weight: 500;
-            }
-
-            .status-dot {
-                width: 10px;
-                height: 10px;
-                border-radius: 50%;
-                background: #ff444f;
-                animation: pulse 2s infinite;
-            }
-
-            .status-dot.online {
-                background: #4caf50;
-            }
-
-            @keyframes pulse {
-                0% {
-                    opacity: 1;
-                }
-                50% {
-                    opacity: 0.5;
-                }
-                100% {
-                    opacity: 1;
-                }
-            }
-
-            .xml-section {
-                margin-top: 30px;
-                padding: 20px;
-                background: rgba(255, 255, 255, 0.03);
-                border-radius: 8px;
-                border: 1px solid rgba(255, 255, 255, 0.1);
-            }
-
-            .xml-list {
-                display: grid;
-                gap: 10px;
-                margin-top: 15px;
-            }
-
-            .xml-item {
-                padding: 12px;
+                margin-top: 22px;
+                padding: 8px 14px;
+                border-radius: 999px;
                 background: rgba(255, 255, 255, 0.05);
-                border-radius: 6px;
+                color: #c8d0de;
+                font-size: 13px;
+            }
+
+            .status i {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #f5b93a;
+                animation: blink 1.4s ease-in-out infinite;
+            }
+
+            .status.is-back i {
+                background: #34d399;
+                animation: none;
+            }
+
+            button {
+                display: block;
+                margin: 26px auto 0;
+                padding: 12px 28px;
+                border: 1px solid rgba(52, 211, 153, 0.5);
+                border-radius: 12px;
+                background: transparent;
+                color: #6ee7b7;
+                font: inherit;
+                font-size: 15px;
+                font-weight: 700;
                 cursor: pointer;
-                transition: all 0.2s ease;
-                text-align: left;
             }
 
-            .xml-item:hover {
-                background: rgba(255, 68, 79, 0.1);
-                border-color: #ff444f;
-            }
-
-            .xml-name {
-                font-weight: 500;
-                color: #ffffff;
-            }
-
-            .xml-desc {
-                font-size: 0.9rem;
-                color: #b3b3b3;
-                margin-top: 4px;
-            }
-
-            @media (max-width: 768px) {
-                .offline-title {
-                    font-size: 2rem;
+            @keyframes ripple {
+                from {
+                    opacity: 0.9;
+                    transform: scale(0.6);
                 }
 
-                .offline-features {
-                    padding: 20px;
+                to {
+                    opacity: 0;
+                    transform: scale(1.5);
                 }
+            }
 
-                .retry-button {
-                    display: block;
-                    width: 100%;
-                    margin: 10px 0;
+            @keyframes blink {
+                50% {
+                    opacity: 0.3;
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .signal:before,
+                .signal:after,
+                .status i {
+                    animation: none;
                 }
             }
         </style>
     </head>
     <body>
-        <div class="offline-container">
-            <div class="offline-icon">📱</div>
-
-            <h1 class="offline-title">You're Offline</h1>
-            <p class="offline-subtitle">
-                No internet connection detected, but you can still use Deriv Bot with cached content.
-            </p>
-
-            <div class="offline-features">
-                <h3>Available Offline Features:</h3>
-                <ul>
-                    <li>Access saved bot configurations</li>
-                    <li>Load cached XML templates</li>
-                    <li>Build and edit bots using offline tools</li>
-                    <li>Save new configurations locally</li>
-                </ul>
+        <main class="card">
+            <div class="signal" aria-hidden="true">
+                <svg viewBox="0 0 44 44" fill="none" stroke="#f5b93a" stroke-width="3" stroke-linecap="round">
+                    <path d="M6 16c9-8 23-8 32 0M12 23c6-5 14-5 20 0M18 30c2-2 6-2 8 0" opacity="0.45" />
+                    <circle cx="22" cy="36" r="1.5" fill="#f5b93a" />
+                    <path d="M8 8l28 28" />
+                </svg>
             </div>
-
-            <div class="xml-section">
-                <h3>Cached XML Templates</h3>
-                <div class="xml-list" id="xmlList">
-                    <div class="xml-item">
-                        <div class="xml-name">Moving Average Example</div>
-                        <div class="xml-desc">Basic moving average trading strategy</div>
-                    </div>
-                    <div class="xml-item">
-                        <div class="xml-name">Martingale Strategy</div>
-                        <div class="xml-desc">Risk management with martingale approach</div>
-                    </div>
-                    <div class="xml-item">
-                        <div class="xml-name">RSI Call/Put</div>
-                        <div class="xml-desc">RSI-based trading decisions</div>
-                    </div>
-                </div>
+            <div class="brand"><b>profits</b>.co.ke</div>
+            <h1>You're offline</h1>
+            <p>No internet connection right now. This page reloads by itself as soon as it's back.</p>
+            <div class="status" id="status" role="status" aria-live="polite">
+                <i></i><span>Waiting for a connection…</span>
             </div>
-
-            <button class="retry-button" onclick="checkConnection()">Check Connection</button>
-
-            <button class="retry-button secondary-button" onclick="goToApp()">Try to Load App</button>
-
-            <div class="connection-status">
-                <div class="status-indicator">
-                    <div class="status-dot" id="statusDot"></div>
-                    <span id="statusText">Checking connection...</span>
-                </div>
-            </div>
-        </div>
+            <button type="button" id="retry">Try now</button>
+        </main>
 
         <script>
-            let isOnline = navigator.onLine;
+            (function () {
+                var status = document.getElementById('status');
+                var text = status.querySelector('span');
+                var timer = null;
+                var busy = false;
 
-            function updateConnectionStatus() {
-                const statusDot = document.getElementById('statusDot');
-                const statusText = document.getElementById('statusText');
-
-                if (navigator.onLine) {
-                    statusDot.classList.add('online');
-                    statusText.textContent = 'Connection restored!';
-                } else {
-                    statusDot.classList.remove('online');
-                    statusText.textContent = 'No internet connection';
-                }
-            }
-
-            function checkConnection() {
-                updateConnectionStatus();
-
-                if (navigator.onLine) {
-                    // Try to fetch a small resource to verify connection
-                    fetch('/manifest.json', { cache: 'no-cache' })
-                        .then(() => {
-                            window.location.href = '/';
-                        })
-                        .catch(() => {
-                            alert('Connection test failed. Please check your internet connection.');
-                        });
-                } else {
-                    alert('No internet connection detected. Please check your network settings.');
-                }
-            }
-
-            function goToApp() {
-                window.location.href = '/';
-            }
-
-            function loadXMLTemplate(filename) {
-                // This would integrate with the main app to load XML templates
-                console.log('Loading XML template:', filename);
-                // For now, just show an alert
-                alert('XML template loading will be available in the main app.');
-            }
-
-            // Listen for online/offline events
-            window.addEventListener('online', () => {
-                updateConnectionStatus();
-                setTimeout(() => {
-                    if (confirm('Connection restored! Would you like to reload the app?')) {
-                        window.location.href = '/';
+                // A tiny file from the site's own server; the service worker lets no-cache requests through.
+                function ping(done) {
+                    var finished = false;
+                    var controller = window.AbortController ? new AbortController() : null;
+                    var limit = setTimeout(function () {
+                        if (controller) controller.abort();
+                        finish(false);
+                    }, 6000);
+                    function finish(ok) {
+                        if (finished) return;
+                        finished = true;
+                        clearTimeout(limit);
+                        done(ok);
                     }
-                }, 1000);
-            });
+                    fetch('/ping.txt?t=' + Date.now(), {
+                        cache: 'no-store',
+                        headers: { 'Cache-Control': 'no-cache' },
+                        signal: controller ? controller.signal : undefined,
+                    }).then(
+                        function (response) {
+                            finish(response.ok);
+                        },
+                        function () {
+                            finish(false);
+                        }
+                    );
+                }
 
-            window.addEventListener('offline', updateConnectionStatus);
-
-            // Initial status check
-            updateConnectionStatus();
-
-            // Add click handlers to XML items
-            document.addEventListener('DOMContentLoaded', () => {
-                const xmlItems = document.querySelectorAll('.xml-item');
-                xmlItems.forEach(item => {
-                    item.addEventListener('click', () => {
-                        const filename = item.querySelector('.xml-name').textContent;
-                        loadXMLTemplate(filename);
+                function check() {
+                    if (busy) return;
+                    busy = true;
+                    clearTimeout(timer);
+                    ping(function (ok) {
+                        busy = false;
+                        if (ok) {
+                            status.className = 'status is-back';
+                            text.textContent = 'Back online. Loading…';
+                            // This page stands in for the one that failed to load: load that one again.
+                            if (window.location.pathname === '/offline.html') window.location.replace('/');
+                            else window.location.reload();
+                            return;
+                        }
+                        timer = setTimeout(check, 3000);
                     });
-                });
-            });
+                }
 
-            // Periodic connection check
-            setInterval(updateConnectionStatus, 5000);
+                document.getElementById('retry').addEventListener('click', check);
+                window.addEventListener('online', check);
+                document.addEventListener('visibilitychange', function () {
+                    if (document.visibilityState === 'visible') check();
+                });
+                timer = setTimeout(check, 1500);
+            })();
         </script>
     </body>
 </html>

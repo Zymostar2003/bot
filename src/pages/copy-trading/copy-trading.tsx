@@ -1,7 +1,10 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
+import { api_base } from '@/external/bot-skeleton';
 import { isLegacyServerConfigured, V2GetActiveToken } from '@/external/bot-skeleton/services/api/appId';
+import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { getOptionsSession } from '@/external/bot-skeleton/services/api/options-session';
 import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
 import { getCopyTradingStatus, maskToken, TCopyTradingStatus } from '@/utils/copy-trading';
@@ -11,7 +14,15 @@ import './copy-trading.scss';
 
 const formatSince = (ms: number): string => new Date(ms).toLocaleDateString();
 
-const StatusBanner = ({ status, load_error }: { status: TCopyTradingStatus; load_error: string | null }) => {
+const StatusBanner = ({
+    status,
+    load_error,
+    is_not_offered,
+}: {
+    status: TCopyTradingStatus;
+    load_error: string | null;
+    is_not_offered: boolean;
+}) => {
     if (status === 'logged_out') {
         return (
             <div className='copy-trading-banner' data-testid='dt_copy_trading_banner'>
@@ -35,10 +46,22 @@ const StatusBanner = ({ status, load_error }: { status: TCopyTradingStatus; load
         return (
             <div className='copy-trading-banner copy-trading-banner--warn' data-testid='dt_copy_trading_banner'>
                 <strong>
-                    <Localize i18n_default_text="Copy trading isn't available in this app yet" />
+                    <Localize i18n_default_text='Copy trading needs your account connection' />
                 </strong>
                 <span>
-                    <Localize i18n_default_text="It needs a connection to your Deriv account. This app currently connects only to Deriv's market data service, which can't copy trades or share yours. Nothing on your account has been changed." />
+                    <Localize i18n_default_text="Your login didn't open a connection to your Deriv account. Log out, then use Log in at the top of the page again. Nothing on your account has been changed." />
+                </span>
+            </div>
+        );
+    }
+    if (status === 'ready' && is_not_offered) {
+        return (
+            <div className='copy-trading-banner copy-trading-banner--warn' data-testid='dt_copy_trading_banner'>
+                <strong>
+                    <Localize i18n_default_text="Deriv doesn't offer copy trading on your login yet" />
+                </strong>
+                <span>
+                    <Localize i18n_default_text="You're logged in, and this page asked Deriv over your account's own connection. Deriv answered that this connection doesn't offer copy trading, so trades can't be copied or shared from here for now. Nothing on your account has been changed. Use Refresh to ask again." />
                 </span>
             </div>
         );
@@ -77,10 +100,12 @@ const HowItWorks = () => (
 
 const CopyTrading = observer(() => {
     const { copy_trading, client } = useStore();
-    const { isAuthorized, isAuthorizing } = useApiBase();
+    const { isAuthorized, isAuthorizing, connectionStatus } = useApiBase();
     const {
         status,
         is_ready,
+        is_not_offered,
+        isOffered,
         load_error,
         allow_copiers,
         is_loading_settings,
@@ -116,13 +141,24 @@ const CopyTrading = observer(() => {
         stopCopy,
     } = copy_trading;
 
+    const has_legacy_token = !!V2GetActiveToken();
+    // The new Deriv login (Log in at the top): the calls go over the account's own trading socket, which api_base
+    // opens for the account picked in the header. Ready once that socket, not the public one, is open.
+    const options_session = has_legacy_token ? null : getOptionsSession();
+    const is_on_account_socket =
+        !!options_session &&
+        options_session.account_id === client?.loginid &&
+        connectionStatus === CONNECTION_STATUS.OPENED &&
+        api_base.options_account_id === options_session.account_id;
     const current_status = getCopyTradingStatus({
-        has_account_connection: isLegacyServerConfigured(),
+        has_account_connection: !!options_session || isLegacyServerConfigured(),
         // A stored login token counts too: in this app `is_logged_in` only turns on after a successful authorize.
-        is_logged_in: !!client?.is_logged_in || !!V2GetActiveToken(),
-        is_authorizing: isAuthorizing,
-        is_authorized: isAuthorized,
+        is_logged_in: !!client?.is_logged_in || has_legacy_token,
+        is_authorizing: options_session ? !is_on_account_socket : isAuthorizing,
+        is_authorized: options_session ? is_on_account_socket : isAuthorized,
     });
+    // Controls stay off until the account is connected and Deriv has said it offers copy trading there.
+    const can_copy = is_ready && !is_not_offered;
 
     React.useEffect(() => {
         setStatus(current_status);
@@ -156,7 +192,7 @@ const CopyTrading = observer(() => {
             </div>
 
             <div className='copy-trading__body'>
-                <StatusBanner status={status} load_error={load_error} />
+                <StatusBanner status={status} load_error={load_error} is_not_offered={is_not_offered} />
                 <HowItWorks />
 
                 <div className='copy-trading-card'>
@@ -173,15 +209,26 @@ const CopyTrading = observer(() => {
                             role='switch'
                             aria-checked={!!allow_copiers}
                             className={`copy-trading-card__toggle ${allow_copiers ? 'copy-trading-card__toggle--on' : ''}`}
-                            disabled={!is_ready || !is_real_account || is_saving_allow_copiers || is_loading_settings}
+                            disabled={
+                                !can_copy ||
+                                !is_real_account ||
+                                !isOffered('get_settings') ||
+                                is_saving_allow_copiers ||
+                                is_loading_settings
+                            }
                             onClick={() => setAllowCopiers(!allow_copiers)}
                         >
                             {allow_copiers ? <Localize i18n_default_text='On' /> : <Localize i18n_default_text='Off' />}
                         </button>
                     </div>
-                    {is_ready && !is_real_account && (
+                    {can_copy && !is_real_account && (
                         <span className='copy-trading-card__hint'>
                             <Localize i18n_default_text='Only real-money accounts can be copied. Switch to a real account to allow copiers.' />
+                        </span>
+                    )}
+                    {can_copy && is_real_account && !isOffered('get_settings') && (
+                        <span className='copy-trading-card__hint copy-trading-card__hint--warn'>
+                            <Localize i18n_default_text="Deriv doesn't offer this setting on your login's connection yet." />
                         </span>
                     )}
 
@@ -221,7 +268,9 @@ const CopyTrading = observer(() => {
                             <button
                                 type='button'
                                 className='copy-trading-card__btn copy-trading-card__btn--wide'
-                                disabled={!is_ready || is_loading_tokens || is_creating_token}
+                                disabled={
+                                    !can_copy || !isOffered('api_token') || is_loading_tokens || is_creating_token
+                                }
                                 onClick={createReadToken}
                             >
                                 {is_creating_token ? (
@@ -231,9 +280,15 @@ const CopyTrading = observer(() => {
                                 )}
                             </button>
                         )}
-                        <span className='copy-trading-card__hint'>
-                            <Localize i18n_default_text='Copiers need this token. It can only read your trades. Never share your login or a token that can trade.' />
-                        </span>
+                        {can_copy && !isOffered('api_token') ? (
+                            <span className='copy-trading-card__hint copy-trading-card__hint--warn'>
+                                <Localize i18n_default_text="Deriv doesn't offer read-only tokens on your login's connection yet." />
+                            </span>
+                        ) : (
+                            <span className='copy-trading-card__hint'>
+                                <Localize i18n_default_text='Copiers need this token. It can only read your trades. Never share your login or a token that can trade.' />
+                            </span>
+                        )}
                     </div>
 
                     <div className='copy-trading-card__row'>
@@ -273,7 +328,7 @@ const CopyTrading = observer(() => {
                             spellCheck={false}
                             value={trader_token}
                             placeholder={localize('Paste the token the trader shared')}
-                            disabled={!is_ready}
+                            disabled={!can_copy}
                             onChange={e => setTraderToken(e.target.value)}
                         />
                     </div>
@@ -291,7 +346,7 @@ const CopyTrading = observer(() => {
                                 min='0'
                                 step='any'
                                 value={min_stake}
-                                disabled={!is_ready}
+                                disabled={!can_copy}
                                 onChange={e => setMinStake(e.target.value)}
                             />
                         </div>
@@ -307,7 +362,7 @@ const CopyTrading = observer(() => {
                                 min='0'
                                 step='any'
                                 value={max_stake}
-                                disabled={!is_ready}
+                                disabled={!can_copy}
                                 onChange={e => setMaxStake(e.target.value)}
                             />
                         </div>
@@ -321,7 +376,7 @@ const CopyTrading = observer(() => {
                     <button
                         type='button'
                         className='copy-trading-card__start-btn'
-                        disabled={!is_ready || !trader_token.trim() || is_starting}
+                        disabled={!can_copy || !trader_token.trim() || is_starting}
                         onClick={requestStartCopy}
                     >
                         {is_starting ? (
@@ -344,13 +399,13 @@ const CopyTrading = observer(() => {
                                 spellCheck={false}
                                 value={trader_id}
                                 placeholder={localize('Login ID, e.g. CR1234567')}
-                                disabled={!is_ready}
+                                disabled={!can_copy}
                                 onChange={e => setTraderId(e.target.value)}
                             />
                             <button
                                 type='button'
                                 className='copy-trading-card__btn'
-                                disabled={!is_ready || !trader_id.trim() || is_loading_stats}
+                                disabled={!can_copy || !trader_id.trim() || is_loading_stats}
                                 onClick={previewStats}
                             >
                                 {is_loading_stats ? (
