@@ -8,6 +8,9 @@ import { doUntilDone, getUUID } from '../tradeEngine/utils/helpers';
 import { CONNECTION_STATUS, connectionStatus$ } from './observables/connection-status-stream';
 import { api_base } from './api-base';
 
+/** Waits before trying again when re-subscribing after a reconnect fails. */
+const RESUBSCRIBE_RETRY_MS = [2000, 5000, 10000];
+
 const parseTick = tick => ({
     epoch: +tick.epoch,
     quote: +tick.quote,
@@ -265,14 +268,29 @@ export default class TicksService {
         );
         this.stream_promises = new Map();
         this.subscriptions = new Map();
+        const api = api_base.api;
+        // The server can refuse the first request on a fresh connection (e.g. InternalServerError): try a few more
+        // times, as long as this connection is still the current one and something still listens to the stream.
+        const resubscribe = (symbol, options, is_listened, attempt = 0) =>
+            this.requestTicks(options).catch(e => {
+                const reason = e?.error?.message ?? e?.message ?? e;
+                if (attempt >= RESUBSCRIBE_RETRY_MS.length) {
+                    connectionLog('bot', `could not subscribe again to ${symbol}: ${reason}`);
+                    return;
+                }
+                connectionLog('bot', `could not subscribe again to ${symbol} (${reason}): trying again`);
+                setTimeout(() => {
+                    if (api_base.api === api && is_listened()) resubscribe(symbol, options, is_listened, attempt + 1);
+                }, RESUBSCRIBE_RETRY_MS[attempt]);
+            });
         tick_symbols.forEach(symbol =>
-            this.requestTicks({ symbol, style: 'ticks' }).catch(e =>
-                connectionLog('bot', `could not subscribe again to ${symbol}: ${e?.error?.message ?? e?.message ?? e}`)
-            )
+            resubscribe(symbol, { symbol, style: 'ticks' }, () => !!this.tickListeners.get(symbol)?.size)
         );
         candle_streams.forEach(({ symbol, granularity }) =>
-            this.requestTicks({ symbol, granularity, style: 'candles' }).catch(e =>
-                connectionLog('bot', `could not subscribe again to ${symbol}: ${e?.error?.message ?? e?.message ?? e}`)
+            resubscribe(
+                symbol,
+                { symbol, granularity, style: 'candles' },
+                () => !!this.ohlcListeners.get(symbol)?.get(granularity)?.size
             )
         );
     }
