@@ -227,6 +227,21 @@
                 }
 
                 document.getElementById('retry').addEventListener('click', check);
+                // Slide a finger down to try again at once, as on the app's tabs.
+                var pull_from = null;
+                document.addEventListener(
+                    'touchstart',
+                    function (event) {
+                        pull_from = event.touches.length === 1 ? event.touches[0].clientY : null;
+                    },
+                    { passive: true }
+                );
+                document.addEventListener('touchend', function (event) {
+                    var touch = event.changedTouches && event.changedTouches[0];
+                    var from = pull_from;
+                    pull_from = null;
+                    if (from !== null && touch && touch.clientY - from >= 150) check();
+                });
                 window.addEventListener('online', check);
                 document.addEventListener('visibilitychange', function () {
                     if (document.visibilityState === 'visible') check();

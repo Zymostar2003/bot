@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { isNetworkRefreshBlocked } from '@/utils/network-recovery';
+import { checkConnection, isNetworkRefreshBlocked } from '@/utils/network-recovery';
 import { localize } from '@deriv-com/translations';
 import './pull-to-refresh.scss';
 
@@ -26,17 +26,33 @@ export const canStartPull = (target: EventTarget | null) => {
     return !isScrolledDown(element);
 };
 
-type TPhase = 'idle' | 'pulling' | 'ready' | 'refreshing' | 'blocked';
+type TPhase = 'idle' | 'pulling' | 'ready' | 'checking' | 'refreshing' | 'blocked' | 'offline';
 
 /** Slide a finger down from the top of any tab to refresh the page, as in a phone browser. */
-const PullToRefresh = ({ reload = () => window.location.reload() }: { reload?: () => void }) => {
+const PullToRefresh = ({
+    reload = () => window.location.reload(),
+    isOnline = () => checkConnection(),
+}: {
+    reload?: () => void;
+    /** Asks the site's server whether the connection works. */
+    isOnline?: () => Promise<boolean>;
+}) => {
     const [pull, setPull] = useState(0);
     const [phase, setPhase] = useState<TPhase>('idle');
     const start = useRef<{ x: number; y: number } | null>(null);
     const distance = useRef(0);
+    // The latest props, read when a pull ends (the listeners are added once).
+    const actions = useRef({ reload, isOnline });
+    actions.current = { reload, isOnline };
 
     useEffect(() => {
         let blocked_timer: ReturnType<typeof setTimeout> | undefined;
+        let is_alive = true;
+        const say = (phase: TPhase) => {
+            setPhase(phase);
+            clearTimeout(blocked_timer);
+            blocked_timer = setTimeout(() => is_alive && setPhase('idle'), 3000);
+        };
         const reset = () => {
             start.current = null;
             distance.current = 0;
@@ -73,36 +89,47 @@ const PullToRefresh = ({ reload = () => window.location.reload() }: { reload?: (
             }
             // Refreshing would stop a running bot: say so instead.
             if (isNetworkRefreshBlocked()) {
-                setPhase('blocked');
-                clearTimeout(blocked_timer);
-                blocked_timer = setTimeout(() => setPhase('idle'), 2500);
+                say('blocked');
                 return;
             }
-            setPhase('refreshing');
-            reload();
+            // Without a connection a refresh would only swap this page for the offline screen: keep the page (it
+            // reconnects by itself) and say so.
+            setPhase('checking');
+            actions.current.isOnline().then(online => {
+                if (!is_alive) return;
+                if (!online) {
+                    say('offline');
+                    return;
+                }
+                setPhase('refreshing');
+                actions.current.reload();
+            });
         };
         document.addEventListener('touchstart', onStart, { passive: true });
         document.addEventListener('touchmove', onMove, { passive: true });
         document.addEventListener('touchend', onEnd);
         document.addEventListener('touchcancel', reset);
         return () => {
+            is_alive = false;
             clearTimeout(blocked_timer);
             document.removeEventListener('touchstart', onStart);
             document.removeEventListener('touchmove', onMove);
             document.removeEventListener('touchend', onEnd);
             document.removeEventListener('touchcancel', reset);
         };
-    }, [reload]);
+    }, []);
 
     if (phase === 'idle' && !pull) return null;
     const label = {
         idle: '',
         pulling: localize('Pull down to refresh'),
         ready: localize('Release to refresh'),
+        checking: localize('Checking the connection…'),
         refreshing: localize('Refreshing…'),
+        offline: localize('No internet yet. The page reconnects by itself when it is back'),
         blocked: localize('Stop the bot first to refresh the page'),
     }[phase];
-    const offset = phase === 'refreshing' || phase === 'blocked' ? PULL_THRESHOLD : pull;
+    const offset = ['checking', 'refreshing', 'blocked', 'offline'].includes(phase) ? PULL_THRESHOLD : pull;
     return (
         <div
             className={`pull-to-refresh pull-to-refresh--${phase}`}

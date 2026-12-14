@@ -242,13 +242,33 @@ export const PATTERN_NAME: Record<TSeqPattern, string> = {
 };
 
 // ── Pullback ──
+//
+// A double pullback before every entry: the first pullback (pullbackLength samples in a row against the signal),
+// then CONFIRM_SAMPLES in a row on the signal's side, then a second pullback of SECOND_PULLBACK samples in a row
+// against it, and the trade fires. Matches and Differs bet on one digit and skip it.
 
-export type TPullback = { against: number; done: boolean };
+/** Samples in a row on the signal's side that confirm it after the first pullback. */
+export const CONFIRM_SAMPLES = 2;
+/** Samples in a row against the signal that make the second pullback, after which the trade fires. */
+export const SECOND_PULLBACK = 2;
+
+export type TPullbackStage = 'first' | 'confirm' | 'second';
+export type TPullback = {
+    /** Samples in a row against the signal in the current pullback. */
+    against: number;
+    done: boolean;
+    /** Where the wait is; absent means the first pullback. */
+    stage?: TPullbackStage;
+    /** Samples in a row on the signal's side while confirming. */
+    confirm?: number;
+};
+
+export const PULLBACK_START: TPullback = { against: 0, done: false, stage: 'first', confirm: 0 };
 
 /**
- * How many samples in a row against the signal make its pullback. Matches and Differs bet on one digit and
- * need none. Over 0/1/2 and Under 9/8/7 lose on only a few digits (the barrier digit included: Under 7 loses
- * on 7, 8 and 9), so 2 in a row is already a pullback. Every other Over/Under, Even/Odd and Rise/Fall needs 3.
+ * How many samples in a row against the signal make its first pullback. Matches and Differs bet on one digit and
+ * need none. Over 0/1/2 and Under 9/8/7 lose on only a few digits (the barrier digit included: Under 7 loses on
+ * 7, 8 and 9), so 2 in a row is already a pullback. Every other Over/Under, Even/Odd and Rise/Fall needs 3.
  */
 export const pullbackLength = (candidate: Pick<TSeqCandidate, 'contract' | 'barrier'>) => {
     const { contract, barrier } = candidate;
@@ -259,9 +279,8 @@ export const pullbackLength = (candidate: Pick<TSeqCandidate, 'contract' | 'barr
 };
 
 /**
- * One new sample during the pullback watch. The pullback is in once pullbackLength(candidate) samples in a
- * row went against the signal (digits that lose it; moves the other way for Rise/Fall); a sample in the
- * signal's favour starts the count again.
+ * One new sample during the pullback watch (see the double pullback above). A sample that breaks a run starts that
+ * run again: a winning sample during a pullback, a losing one while confirming.
  */
 export const pullbackStep = (
     candidate: Pick<TSeqCandidate, 'contract' | 'barrier'>,
@@ -269,13 +288,36 @@ export const pullbackStep = (
     sample: number,
     length = pullbackLength(candidate)
 ): TPullback => {
-    if (state.done || length <= 0) return { against: state.against, done: true };
-    if (!winsSample(candidate, sample)) {
-        const against = state.against + 1;
-        return { against, done: against >= length };
+    if (state.done || length <= 0) return { ...state, done: true };
+    const stage = state.stage ?? 'first';
+    const wins = winsSample(candidate, sample);
+    if (stage === 'confirm') {
+        if (!wins) return { against: 0, done: false, stage, confirm: 0 };
+        const confirm = (state.confirm ?? 0) + 1;
+        if (confirm >= CONFIRM_SAMPLES) return { against: 0, done: false, stage: 'second', confirm };
+        return { against: 0, done: false, stage, confirm };
     }
-    return { against: 0, done: false };
+    if (wins) return { against: 0, done: false, stage, confirm: 0 };
+    const against = state.against + 1;
+    if (stage === 'second') return { against, done: against >= SECOND_PULLBACK, stage, confirm: 0 };
+    if (against >= length) return { against: 0, done: false, stage: 'confirm', confirm: 0 };
+    return { against, done: false, stage, confirm: 0 };
 };
+
+/** What the wait is on now, e.g. "Pullback 1: 2/3", "Confirming on EVEN: 1/2", "Pullback 2: 1/2". */
+export const pullbackProgress = (
+    candidate: Pick<TSeqCandidate, 'contract' | 'barrier' | 'label'>,
+    state: TPullback
+): string => {
+    const stage = state.stage ?? 'first';
+    if (stage === 'confirm') return `Confirming on ${candidate.label}: ${state.confirm ?? 0}/${CONFIRM_SAMPLES}`;
+    if (stage === 'second') return `Pullback 2: ${state.against}/${SECOND_PULLBACK}`;
+    return `Pullback 1: ${state.against}/${pullbackLength(candidate)}`;
+};
+
+/** The whole wait in words, e.g. "3 against, 2 on EVEN, 2 against, then fire". */
+export const pullbackPlan = (candidate: Pick<TSeqCandidate, 'contract' | 'barrier' | 'label'>): string =>
+    `${pullbackLength(candidate)} against, ${CONFIRM_SAMPLES} on ${candidate.label}, ${SECOND_PULLBACK} against, then fire`;
 
 /** Consecutive samples against the candidate at the end of the list. */
 export const againstRun = (candidate: Pick<TSeqCandidate, 'contract' | 'barrier'>, samples: number[]) => {

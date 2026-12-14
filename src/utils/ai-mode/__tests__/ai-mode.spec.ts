@@ -17,17 +17,19 @@ describe('AI mode gate', () => {
         expect(aiModePullback(plan('CALL', null))).toBe(3);
     });
 
-    it('counts the barrier digit against Under 7 and opens after 2 in a row', () => {
+    it('counts the barrier digit against Under 7: 2 against, 2 for, 2 against, then it buys', () => {
         const ai = new AiMode();
         ai.arm({ symbol: 'R_10', contract: 'DIGITUNDER', barrier: 7, label: 'UNDER 7' });
         const ticks = [tick(1, 100.02)];
         expect(ai.allowPurchase('R_10', ticks, 2)).toBe(false);
-        // 7 is against (Under 7 loses on it), 3 is not and resets, then 7 and 9 make the pullback.
-        [100.07, 100.03, 100.07].forEach((q, i) => {
+        // 7 is against (Under 7 loses on it), 3 is not and resets, then 7 and 9 make pullback 1; 2 and 4 confirm;
+        // 8 and 7 make pullback 2.
+        [100.07, 100.03, 100.07, 100.09, 100.02, 100.04, 100.08].forEach((q, i) => {
             ticks.push(tick(2 + i, q));
             expect(ai.allowPurchase('R_10', ticks, 2)).toBe(false);
         });
-        ticks.push(tick(5, 100.09));
+        expect(ai.get().pullback.stage).toBe('second');
+        ticks.push(tick(9, 100.07));
         expect(ai.allowPurchase('R_10', ticks, 2)).toBe(true);
     });
 
@@ -39,7 +41,7 @@ describe('AI mode gate', () => {
         expect(ai.allowPurchase('R_25', [tick(1, 100.01)], 2)).toBe(true);
     });
 
-    it('waits for 3 digits in a row against Even before the first runs', () => {
+    it('waits for the double pullback on Even before the first runs', () => {
         const ai = new AiMode();
         const notes: string[] = [];
         ai.notify = (_c, m) => notes.push(m);
@@ -50,11 +52,12 @@ describe('AI mode gate', () => {
         // The first ask sets the starting point.
         expect(ai.allowPurchase('R_10', ticks, 2)).toBe(false);
         expect(notes[0]).toMatch(/before the first/);
-        [100.01, 100.03].forEach((q, i) => {
+        // 3 odd, 2 even, 2 odd.
+        [100.01, 100.03, 100.05, 100.04, 100.06, 100.07].forEach((q, i) => {
             ticks.push(tick(2 + i, q));
             expect(ai.allowPurchase('R_10', ticks, 2)).toBe(false);
         });
-        ticks.push(tick(4, 100.05));
+        ticks.push(tick(8, 100.09));
         expect(ai.allowPurchase('R_10', ticks, 2)).toBe(true);
         expect(ai.get()).toMatchObject({ waiting: false, bought: 0, batches: 0 });
     });
@@ -66,24 +69,30 @@ describe('AI mode gate', () => {
         ai.arm({ symbol: 'R_10', contract: 'DIGITEVEN', barrier: null, label: 'EVEN' });
         const ticks = [tick(1, 100.02)];
         ai.allowPurchase('R_10', ticks, 2);
-        ticks.push(tick(2, 100.01), tick(3, 100.03), tick(4, 100.05));
+        ticks.push(tick(2, 100.01), tick(3, 100.03), tick(4, 100.05), tick(5, 100.04), tick(6, 100.06));
+        ticks.push(tick(7, 100.07), tick(8, 100.09));
         expect(ai.allowPurchase('R_10', ticks, 2)).toBe(true);
 
         for (let i = 0; i < AI_MODE_RUNS; i++) {
-            expect(ai.allowPurchase('R_10', [...ticks, tick(5 + i, 100.02)], 2)).toBe(true);
+            expect(ai.allowPurchase('R_10', [...ticks, tick(9 + i, 100.02)], 2)).toBe(true);
             ai.onPurchased();
         }
         expect(ai.get()).toMatchObject({ waiting: true, batches: 1 });
 
-        const wait = [tick(10, 100.02)];
+        const wait = [tick(20, 100.02)];
         expect(ai.allowPurchase('R_10', wait, 2)).toBe(false);
         // odd, odd, even (resets), odd, odd, odd
+        // odd, odd, even (resets), odd, odd, odd (pullback 1), even, even, odd, odd (pullback 2)
         [100.01, 100.03, 100.04, 100.05, 100.07].forEach((q, i) => {
-            wait.push(tick(11 + i, q));
+            wait.push(tick(21 + i, q));
             expect(ai.allowPurchase('R_10', wait, 2)).toBe(false);
         });
         expect(ai.get().against).toBe(2);
-        wait.push(tick(16, 100.09));
+        [100.09, 100.02, 100.04, 100.01].forEach((q, i) => {
+            wait.push(tick(26 + i, q));
+            expect(ai.allowPurchase('R_10', wait, 2)).toBe(false);
+        });
+        wait.push(tick(30, 100.03));
         expect(ai.allowPurchase('R_10', wait, 2)).toBe(true);
         expect(ai.get()).toMatchObject({ waiting: false, bought: 0, batches: 1 });
         // First wait, its pullback, the batch done, its pullback: the "before the first" note only once.
@@ -96,7 +105,10 @@ describe('AI mode gate', () => {
         ai.arm({ symbol: 'R_50', contract: 'CALL', barrier: null, label: 'RISE' });
         const ticks = [tick(1, 10)];
         expect(ai.allowPurchase('R_50', ticks, 2)).toBe(false);
-        ticks.push(tick(2, 9), tick(3, 9), tick(4, 8), tick(5, 7));
+        // down, flat (ignored), down, down: pullback 1; up, up; down, down: pullback 2.
+        ticks.push(tick(2, 9), tick(3, 9), tick(4, 8), tick(5, 7), tick(6, 8), tick(7, 9), tick(8, 8));
+        expect(ai.allowPurchase('R_50', ticks, 2)).toBe(false);
+        ticks.push(tick(9, 7));
         expect(ai.allowPurchase('R_50', ticks, 2)).toBe(true);
     });
 

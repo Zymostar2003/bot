@@ -1,3 +1,4 @@
+import type { TPullback } from '@/utils/sequential-analysis/engine';
 import { TDigitPct, TFullHistoryTick } from '@/utils/signal-engine/types';
 
 // Faithful port of SCAN_ASSETS entries (reference/index-335-black-bars.html, lines
@@ -104,6 +105,8 @@ export type TEntryWatchState = {
     result: TScanResult;
     phase: TEntryWatchPhase;
     pullbacks: number;
+    /** Where the double pullback is (first pullback, confirming, second pullback). */
+    pullback: TPullback;
     digit_hunt_ticks: number;
     entry_digit: TEntryDigit | null;
     recent_ticks: TFullHistoryTick[];

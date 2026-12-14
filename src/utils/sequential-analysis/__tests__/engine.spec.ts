@@ -5,9 +5,13 @@ import {
     distribution,
     momentum,
     movesOf,
+    PULLBACK_START,
     pullbackLength,
+    pullbackPlan,
+    pullbackProgress,
     pullbackStep,
     SEQ_WINDOWS,
+    TPullback,
     winsDigit,
 } from '../engine';
 
@@ -88,29 +92,39 @@ describe('sequential engine stages', () => {
 });
 
 describe('pullback', () => {
-    it('confirms after three samples against the signal', () => {
-        let state = { against: 0, done: false };
-        [1, 3, 5].forEach(d => (state = pullbackStep(EVEN, state, d)));
-        expect(state).toEqual({ against: 3, done: true });
+    const run = (c: Parameters<typeof pullbackStep>[0], digits: number[]) => {
+        let state: TPullback = PULLBACK_START;
+        const stages: string[] = [];
+        digits.forEach(d => {
+            state = pullbackStep(c, state, d);
+            stages.push(state.done ? 'fire' : state.stage!);
+        });
+        return { state, stages };
+    };
+
+    it('fires after pullback 1, two ticks on the target side, then pullback 2', () => {
+        // Even: 3 odd, 2 even, 2 odd, fire.
+        const { state, stages } = run(EVEN, [1, 3, 5, 2, 4, 7, 9]);
+        expect(stages).toEqual(['first', 'first', 'confirm', 'confirm', 'second', 'second', 'fire']);
+        expect(state.done).toBe(true);
+        expect(pullbackPlan({ ...EVEN, label: 'EVEN' })).toBe('3 against, 2 on EVEN, 2 against, then fire');
     });
 
-    it('does not confirm on two against followed by one in favour', () => {
-        let state = { against: 0, done: false };
-        [1, 3, 4].forEach(d => (state = pullbackStep(EVEN, state, d)));
-        expect(state).toEqual({ against: 0, done: false });
+    it('starts a run again when it is broken', () => {
+        // Pullback 1 broken by an even; confirmation broken by an odd; pullback 2 broken by an even.
+        const { state, stages } = run(EVEN, [1, 3, 4, 1, 3, 5, 2, 1, 2, 4, 1, 2, 1, 3]);
+        expect(stages.join(' ')).toBe(
+            'first first first first first confirm confirm confirm confirm second second second second fire'
+        );
+        expect(state.done).toBe(true);
     });
 
-    it('needs 2 in a row for Over 0/1/2 and Under 9/8/7, counting the barrier digit', () => {
+    it('needs 2 in a row for the first pullback of Over 0/1/2 and Under 9/8/7, counting the barrier digit', () => {
         const UNDER_7 = { contract: 'DIGITUNDER' as const, barrier: 7 };
         expect(pullbackLength(UNDER_7)).toBe(2);
-        let state = { against: 0, done: false };
-        [7, 8].forEach(d => (state = pullbackStep(UNDER_7, state, d)));
-        expect(state).toEqual({ against: 2, done: true });
-
+        expect(run(UNDER_7, [7, 8, 1, 2, 9, 7]).state.done).toBe(true);
         const OVER_1 = { contract: 'DIGITOVER' as const, barrier: 1 };
-        state = { against: 0, done: false };
-        [1, 0].forEach(d => (state = pullbackStep(OVER_1, state, d)));
-        expect(state.done).toBe(true);
+        expect(run(OVER_1, [1, 0, 5, 6, 0, 1]).state.done).toBe(true);
         expect(pullbackLength({ contract: 'DIGITOVER', barrier: 3 })).toBe(3);
         expect(pullbackLength({ contract: 'DIGITUNDER', barrier: 6 })).toBe(3);
     });
@@ -118,13 +132,16 @@ describe('pullback', () => {
     it('needs no pullback for Matches/Differs', () => {
         expect(pullbackLength({ contract: 'DIGITMATCH', barrier: 4 })).toBe(0);
         expect(pullbackLength({ contract: 'DIGITDIFF', barrier: 4 })).toBe(0);
-        expect(pullbackStep({ contract: 'DIGITDIFF', barrier: 4 }, { against: 0, done: false }, 4).done).toBe(true);
+        expect(pullbackStep({ contract: 'DIGITDIFF', barrier: 4 }, PULLBACK_START, 4).done).toBe(true);
     });
 
-    it('starts over when a single sample against is followed by one in favour', () => {
-        let state = { against: 0, done: false };
-        [1, 4].forEach(d => (state = pullbackStep(EVEN, state, d)));
-        expect(state).toEqual({ against: 0, done: false });
+    it('describes where the wait is', () => {
+        const even = { ...EVEN, label: 'EVEN' };
+        expect(pullbackProgress(even, { against: 2, done: false })).toBe('Pullback 1: 2/3');
+        expect(pullbackProgress(even, { against: 0, done: false, stage: 'confirm', confirm: 1 })).toBe(
+            'Confirming on EVEN: 1/2'
+        );
+        expect(pullbackProgress(even, { against: 1, done: false, stage: 'second' })).toBe('Pullback 2: 1/2');
     });
 
     it('counts the run against the signal at the end', () => {

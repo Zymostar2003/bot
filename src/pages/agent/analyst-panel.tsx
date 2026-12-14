@@ -10,6 +10,8 @@ import {
 } from '@/utils/sequential-analysis/analyst';
 import {
     PATTERN_NAME,
+    pullbackPlan,
+    pullbackProgress,
     SEQ_WINDOWS,
     SIGNAL_CONFIDENCE,
     TSeqCandidate,
@@ -45,7 +47,6 @@ const STEP_TITLE: Record<TAnalystStep | 'pullback' | 'entry', () => string> = {
 };
 
 const pp = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}`;
-const unitOf = (c: Pick<TSeqCandidate, 'family'>) => (c.family === 'risefall' ? localize('ticks') : localize('digits'));
 
 /** What a finished step found, for the outcome the pass ranks first. */
 const stepDetail = (step: TAnalystStep, state: TAnalystState, lead: TSeqResult, count: number): string => {
@@ -125,22 +126,13 @@ const buildSteps = (state: TAnalystState): TStepRow[] => {
             title: STEP_TITLE.pullback(),
             detail:
                 phase === 'pullback'
-                    ? localize(
-                          'Waiting for {{max}} {{unit}} in a row against {{label}}: {{n}} so far ({{waited}} ticks watched)',
-                          {
-                              max: pullbackTarget(signal),
-                              unit: unitOf(signal),
-                              label: signal.label,
-                              n: pullback.against,
-                              waited: pullback.waited,
-                          }
-                      )
+                    ? localize('{{plan}}. Now: {{now}} ({{waited}} ticks watched)', {
+                          plan: pullbackPlan(signal),
+                          now: pullbackProgress(signal, pullback),
+                          waited: pullback.waited,
+                      })
                     : pullbackTarget(signal)
-                      ? localize('{{n}} {{unit}} in a row against {{label}}', {
-                            n: pullback.against,
-                            unit: unitOf(signal),
-                            label: signal.label,
-                        })
+                      ? localize('Done: {{plan}}', { plan: pullbackPlan(signal) })
                       : localize('Not needed for Matches/Differs'),
             status: phase === 'pullback' ? 'running' : 'done',
         });
@@ -173,10 +165,9 @@ export const phaseLine = (state: TAnalystState) => {
             n: state.ready_left,
         });
     if (phase === 'pullback' && signal)
-        return localize('{{label}} signal confirmed. Waiting for a pullback: {{n}}/{{max}} against', {
+        return localize('{{label}} signal confirmed. Double pullback · {{now}}', {
             label: signal.label,
-            n: state.pullback.against,
-            max: pullbackTarget(signal),
+            now: pullbackProgress(signal, state.pullback),
         });
     const running = ANALYST_STEPS[Math.min(step, ANALYST_STEPS.length - 1)];
     return step < ANALYST_STEPS.length

@@ -27,11 +27,13 @@
         color: var(--status-success);
     }
 
+    &--checking &__icon,
     &--refreshing &__icon {
         animation: pull-to-refresh-spin 0.8s linear infinite;
     }
 
-    &--blocked {
+    &--blocked,
+    &--offline {
         color: var(--status-danger);
     }
 }
