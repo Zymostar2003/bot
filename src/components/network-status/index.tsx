@@ -39,11 +39,43 @@ const useTopBelowTabBar = (is_shown: boolean) => {
 
 // Says when the connection is down (the page then refreshes by itself once it is back), and, when it came back
 // while a bot ran, offers the refresh that was held back so the bot would not stop.
+/** How long "Back online" stays up after the connection was renewed in place. */
+export const BACK_ONLINE_MS = 3000;
+
+// A short "Back online" after an outage or a reconnect that ended without a page refresh.
+const useBackOnline = (state: TNetworkState) => {
+    const [is_back, setIsBack] = React.useState(false);
+    const previous = React.useRef(state);
+    React.useEffect(() => {
+        const was_down = previous.current === 'offline' || previous.current === 'checking';
+        previous.current = state;
+        if (state !== 'online') {
+            setIsBack(false);
+            return undefined;
+        }
+        if (!was_down) return undefined;
+        setIsBack(true);
+        const timer = setTimeout(() => setIsBack(false), BACK_ONLINE_MS);
+        return () => clearTimeout(timer);
+    }, [state]);
+    return is_back;
+};
+
 const NetworkStatus = observer(() => {
     const state = useNetworkState();
+    const is_back = useBackOnline(state);
     const is_bot_running = !!useStore()?.run_panel?.is_stop_button_visible;
-    const top = useTopBelowTabBar(state === 'offline' || state === 'restored');
+    const top = useTopBelowTabBar(state === 'offline' || state === 'restored' || state === 'checking' || is_back);
     const style = top === null ? undefined : { top };
+
+    if (state === 'checking') {
+        return (
+            <div className='network-status network-status--checking' role='status' aria-live='polite' style={style}>
+                <span className='network-status__dot' aria-hidden='true' />
+                <span className='network-status__text'>{localize('Connection interrupted. Reconnecting…')}</span>
+            </div>
+        );
+    }
 
     if (state === 'offline') {
         return (
@@ -85,6 +117,15 @@ const NetworkStatus = observer(() => {
                 >
                     ×
                 </button>
+            </div>
+        );
+    }
+
+    if (is_back) {
+        return (
+            <div className='network-status network-status--back' role='status' aria-live='polite' style={style}>
+                <span className='network-status__dot' aria-hidden='true' />
+                <span className='network-status__text'>{localize('Back online. Live data reconnected.')}</span>
             </div>
         );
     }

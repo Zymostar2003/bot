@@ -1,7 +1,7 @@
 import { createPublicSocket, PUBLIC_WS_URL } from '@/external/bot-skeleton/services/api/public-socket';
 import { TCandle, TTick } from './signal-engine/types';
+import { connectionLog } from './connection-log';
 import { LivenessMonitor, RECONNECT_DELAYS_MS, sendPing } from './connection-recovery';
-import { debugLog } from './debug-console';
 import { NETWORK_RESTORED_EVENT, requestNetworkRefresh } from './network-recovery';
 
 // Live ticks must keep coming, not just pings: a socket can reconnect and answer pings while its tick subscription
@@ -196,12 +196,18 @@ export class DerivStream {
     private reconnect_timer: any = null;
     private reconnect_attempt = 0;
     // Replaces a socket that stays open but stopped answering (Wi-Fi <-> data switches).
+    // Also gives up on a socket stuck connecting (opened while the Wi-Fi was down), which used to block every
+    // reconnect: connect() leaves a connecting socket alone.
     private liveness = new LivenessMonitor({
         ping: sendPing,
-        onDead: socket => {
-            if (socket === this.ws) this.replaceSocket();
+        onDead: (socket, reason) => {
+            if (socket !== this.ws) return;
+            connectionLog(this.tag, `tick socket dead (${reason}): replacing it`);
+            this.replaceSocket();
         },
     });
+    // When live ticks stopped (socket closed, replaced or stale), for the "resumed" log line.
+    private interrupted_at = 0;
     private ping_sent_time = 0;
     private history_count = 1000;
     // Candle-history watchdog: a candles request that errors or never answers (rate limit,
@@ -275,12 +281,12 @@ export class DerivStream {
         // Give the fresh socket a full period before judging it.
         this.last_tick_at = Date.now();
         if (this.stale_rounds === 1) {
-            debugLog('ticks', `no ticks for ${this.active_symbol}: replacing the socket`);
+            this.markInterrupted(`no ticks for ${this.active_symbol}: replacing the socket`);
             this.replaceSocket();
             return;
         }
         this.stale_rounds = 0;
-        debugLog('ticks', `still no ticks for ${this.active_symbol}: asking for a page refresh`);
+        connectionLog(this.tag, `still no ticks for ${this.active_symbol}: asking for a page refresh`);
         requestNetworkRefresh();
     };
 
@@ -311,6 +317,13 @@ export class DerivStream {
         this.ws.onmessage = this.handleMessage;
         this.ws.onerror = this.handleError;
         this.ws.onclose = this.handleClose;
+        this.liveness.watch(this.ws);
+    };
+
+    private markInterrupted = (message: string) => {
+        if (this.interrupted_at) return;
+        this.interrupted_at = Date.now();
+        connectionLog(this.tag, message);
     };
 
     private handleOpen = () => {
@@ -408,6 +421,11 @@ export class DerivStream {
             this.last_tick_at = Date.now();
             this.live_symbol = sym;
             this.stale_rounds = 0;
+            if (this.interrupted_at) {
+                const seconds = ((Date.now() - this.interrupted_at) / 1000).toFixed(1);
+                connectionLog(this.tag, `live ticks for ${sym} resumed after ${seconds}s`);
+                this.interrupted_at = 0;
+            }
 
             const last = this.tick_history[this.tick_history.length - 1];
             if (!last || last.epoch < tick.epoch) {
@@ -474,7 +492,7 @@ export class DerivStream {
     };
 
     private handleClose = () => {
-        debugLog('ticks', 'tick socket closed');
+        this.markInterrupted('tick socket closed: reconnecting');
         this.is_connected = false;
         this.liveness.stop();
         this.callbacks.onStatusChange?.(false);
@@ -520,7 +538,7 @@ export class DerivStream {
     private handleOnline = () => {
         if (this.is_destroyed) return;
         if (this.ticksAreStale(RESUME_STALE_MS)) {
-            debugLog('ticks', 'connection back but ticks are old: replacing the socket');
+            this.markInterrupted('connection back but ticks are old: replacing the socket');
             this.replaceSocket();
             return;
         }
@@ -548,6 +566,7 @@ export class DerivStream {
     private handleVisibilityChange = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
             if (this.ticksAreStale(RESUME_STALE_MS)) {
+                this.markInterrupted('page shown with old ticks: replacing the socket');
                 this.replaceSocket();
                 return;
             }
@@ -567,6 +586,10 @@ export class DerivStream {
         if (this.reconnect_timer) {
             clearTimeout(this.reconnect_timer);
             this.reconnect_timer = null;
+        }
+        if (this.sync_timer) {
+            clearTimeout(this.sync_timer);
+            this.sync_timer = null;
         }
         this.clearCandlesWatchdog();
     };
@@ -612,6 +635,53 @@ export class DerivStream {
         }, delay);
     };
 
+    // Every (re)subscription goes through one sync: forget this socket's tick (and candle) streams, then, a moment
+    // later, subscribe to the current symbol once. Reconnecting used to subscribe from several places at once (the
+    // socket's own open handler, and the stores reacting to the account socket reopening), each sending its own
+    // forget_all and then its own subscribe, so the forgets all went first and the subscriptions piled up (three
+    // copies of every stream after one Wi-Fi drop). Calls that come close together now share one subscribe.
+    private sync_timer: ReturnType<typeof setTimeout> | null = null;
+
+    private syncSubscriptions = (with_candles: boolean) => {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.active_symbol) return;
+        try {
+            this.ws.send(JSON.stringify({ forget_all: 'ticks' }));
+            if (with_candles && this.active_granularity) this.ws.send(JSON.stringify({ forget_all: 'candles' }));
+        } catch {
+            /* the close handler reconnects */
+        }
+        this.sync_with_candles = this.sync_with_candles || with_candles;
+        if (this.sync_timer) clearTimeout(this.sync_timer);
+        const socket = this.ws;
+        this.sync_timer = setTimeout(() => {
+            this.sync_timer = null;
+            const candles = this.sync_with_candles;
+            this.sync_with_candles = false;
+            const sym = this.active_symbol;
+            const gran = this.active_granularity;
+            if (this.is_destroyed || this.ws !== socket || socket.readyState !== WebSocket.OPEN || !sym) return;
+            try {
+                socket.send(
+                    JSON.stringify({
+                        ticks_history: sym,
+                        count: this.history_count || 1000,
+                        end: 'latest',
+                        style: 'ticks',
+                    })
+                );
+                socket.send(JSON.stringify({ ticks: sym, subscribe: 1 }));
+                if (candles && gran) {
+                    this.candles_retries = 0;
+                    this.sendCandlesRequest(sym, gran);
+                }
+            } catch {
+                /* the close handler reconnects */
+            }
+        }, 100);
+    };
+
+    private sync_with_candles = false;
+
     public subscribeTicks = (
         symbol: string,
         onTick?: (tick: TTick, pip_size: number) => void,
@@ -623,28 +693,11 @@ export class DerivStream {
         if (onHistory) this.callbacks.onTickHistory = onHistory;
 
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+            // Subscribed from handleOpen once the socket opens.
             this.connect();
             return;
         }
-
-        try {
-            this.ws.send(JSON.stringify({ forget_all: 'ticks' }));
-            setTimeout(() => {
-                if (this.ws && this.ws.readyState === WebSocket.OPEN && this.active_symbol === symbol) {
-                    this.ws.send(
-                        JSON.stringify({
-                            ticks_history: symbol,
-                            count: this.history_count || 1000,
-                            end: 'latest',
-                            style: 'ticks',
-                        })
-                    );
-                    this.ws.send(JSON.stringify({ ticks: symbol, subscribe: 1 }));
-                }
-            }, 50);
-        } catch {
-            /* ignore */
-        }
+        this.syncSubscriptions(false);
     };
 
     public subscribeCandles = (
@@ -664,50 +717,12 @@ export class DerivStream {
             return;
         }
 
-        this.candles_retries = 0;
         this.clearCandlesWatchdog();
-        try {
-            this.ws.send(JSON.stringify({ forget_all: 'candles' }));
-            setTimeout(() => {
-                if (this.active_symbol === symbol && this.active_granularity === granularity) {
-                    this.sendCandlesRequest(symbol, granularity);
-                }
-            }, 80);
-        } catch {
-            /* ignore */
-        }
+        this.syncSubscriptions(true);
     };
 
     public resubscribe = () => {
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.active_symbol) return;
-        const sym = this.active_symbol;
-        const gran = this.active_granularity;
-
-        try {
-            this.ws.send(JSON.stringify({ forget_all: 'ticks' }));
-            if (gran) this.ws.send(JSON.stringify({ forget_all: 'candles' }));
-
-            setTimeout(() => {
-                if (this.ws && this.ws.readyState === WebSocket.OPEN && this.active_symbol === sym) {
-                    this.ws.send(
-                        JSON.stringify({
-                            ticks_history: sym,
-                            count: this.history_count || 1000,
-                            end: 'latest',
-                            style: 'ticks',
-                        })
-                    );
-                    this.ws.send(JSON.stringify({ ticks: sym, subscribe: 1 }));
-
-                    if (gran && this.active_granularity === gran) {
-                        this.candles_retries = 0;
-                        this.sendCandlesRequest(sym, gran);
-                    }
-                }
-            }, 100);
-        } catch {
-            /* ignore */
-        }
+        this.syncSubscriptions(true);
     };
 
     public requestActiveSymbols = (callback: (symbols: any[]) => void) => {

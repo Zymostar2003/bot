@@ -4,6 +4,7 @@ import { observer } from 'mobx-react-lite';
 import chart_api from '@/external/bot-skeleton/services/api/chart-api';
 import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
+import { connectionLog } from '@/utils/connection-log';
 import { requestNetworkRefresh } from '@/utils/network-recovery';
 import { createTickWatch } from '@/utils/tick-watch';
 import {
@@ -18,12 +19,6 @@ import { useDevice } from '@deriv-com/ui';
 import ToolbarWidgets from './toolbar-widgets';
 import '@deriv/deriv-charts/dist/smartcharts.css';
 
-type TSubscription = {
-    [key: string]: null | {
-        unsubscribe?: () => void;
-    };
-};
-
 type TError = null | {
     error?: {
         code?: string;
@@ -31,7 +26,25 @@ type TError = null | {
     };
 };
 
-const subscriptions: TSubscription = {};
+// The chart's one live stream listener. Each new subscription (new symbol, timeframe, or the chart asking again
+// after a reconnect) replaces it: they used to pile up, every old one still passing every message to the chart.
+let live_listener: { unsubscribe?: () => void } | null = null;
+const dropLiveListener = () => {
+    live_listener?.unsubscribe?.();
+    live_listener = null;
+};
+
+// Whether the chart's socket is open, for SmartCharts' `isConnectionOpened` (see chart_api.is_open).
+const useChartConnection = () => {
+    const [is_open, setIsOpen] = useState<boolean>(() => !!chart_api.is_open);
+    useEffect(() => {
+        const unsubscribe = chart_api.onStatusChange(setIsOpen);
+        return () => {
+            unsubscribe();
+        };
+    }, []);
+    return is_open;
+};
 
 const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) => {
     const barriers: [] = [];
@@ -57,18 +70,34 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
     } = chart_store;
     const chartSubscriptionIdRef = useRef(chart_subscription_id);
     const tickWatchRef = useRef(createTickWatch());
+    const is_chart_connected = useChartConnection();
+    const was_stalled = useRef(false);
+    const resumed_from = useRef(0);
 
-    // A chart whose ticks stopped while its socket stayed open (Wi-Fi off and on) gets the page refreshed, as
-    // the market streams of the other tabs do.
+    // A chart whose ticks stopped while its socket stayed open (Wi-Fi off and on): first replace the chart's
+    // socket (SmartCharts then subscribes again on the new one), and refresh the page only if that did not help.
     useEffect(() => {
         const timer = setInterval(() => {
             if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
             if (!tickWatchRef.current.isStalled()) return;
             tickWatchRef.current.reset();
+            if (!was_stalled.current) {
+                was_stalled.current = true;
+                resumed_from.current = Date.now();
+                connectionLog('chart', 'chart ticks stopped: reconnecting the chart');
+                chart_api.init(true);
+                return;
+            }
+            was_stalled.current = false;
+            connectionLog('chart', 'chart ticks still stopped after reconnecting: asking for a page refresh');
             requestNetworkRefresh();
         }, 5000);
         return () => clearInterval(timer);
     }, []);
+
+    useEffect(() => {
+        if (!is_chart_connected) resumed_from.current = resumed_from.current || Date.now();
+    }, [is_chart_connected]);
     const { isDesktop, isMobile } = useDevice();
     const { is_drawer_open } = run_panel;
     const { is_chart_modal_visible } = dashboard;
@@ -91,7 +120,8 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
         setIsSafari(isSafariBrowser());
 
         return () => {
-            chart_api.api.forgetAll('ticks');
+            dropLiveListener();
+            chart_api.api?.forgetAll('ticks').catch(() => undefined);
         };
     }, []);
 
@@ -128,7 +158,8 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
         return chart_api.api.send(req);
     };
     const requestForgetStream = (subscription_id: string) => {
-        subscription_id && chart_api.api.forget(subscription_id);
+        // The id belongs to the socket it was made on: after a reconnect the server no longer knows it.
+        subscription_id && chart_api.api.forget(subscription_id).catch(() => undefined);
     };
 
     const requestSubscribe = async (req: TicksStreamRequest, callback: (data: any) => void) => {
@@ -136,20 +167,30 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
             requestForgetStream(chartSubscriptionIdRef.current);
             tickWatchRef.current.reset();
             const history = await chart_api.api.send(req);
-            setChartSubscriptionId(history?.subscription.id);
+            setChartSubscriptionId(history?.subscription?.id);
             if (history) callback(history);
-            if (req.subscribe === 1) {
-                subscriptions[history?.subscription.id] = chart_api.api
-                    .onMessage()
-                    ?.subscribe(({ data }: { data: TicksHistoryResponse }) => {
-                        const live = data as { msg_type?: string; subscription?: { id?: string } };
-                        if (
-                            (live?.msg_type === 'tick' || live?.msg_type === 'ohlc') &&
-                            live.subscription?.id === history?.subscription.id
-                        )
-                            tickWatchRef.current.tick();
-                        callback(data);
-                    });
+            if (req.subscribe === 1 && history?.subscription?.id) {
+                const subscription_id = history.subscription.id;
+                dropLiveListener();
+                live_listener = chart_api.api.onMessage()?.subscribe(({ data }: { data: TicksHistoryResponse }) => {
+                    const live = data as { msg_type?: string; subscription?: { id?: string } };
+                    // Only this stream's ticks and candles: not the answers to other requests on the socket.
+                    if (
+                        (live?.msg_type !== 'tick' && live?.msg_type !== 'ohlc') ||
+                        live.subscription?.id !== subscription_id
+                    )
+                        return;
+                    tickWatchRef.current.tick();
+                    if (resumed_from.current) {
+                        connectionLog(
+                            'chart',
+                            `live chart data resumed after ${((Date.now() - resumed_from.current) / 1000).toFixed(1)}s`
+                        );
+                        resumed_from.current = 0;
+                        was_stalled.current = false;
+                    }
+                    callback(data);
+                });
             }
         } catch (e) {
             // eslint-disable-next-line no-console
@@ -159,7 +200,7 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
     };
 
     if (!symbol) return null;
-    const is_connection_opened = !!chart_api?.api;
+    const is_connection_opened = !!chart_api?.api && is_chart_connected;
     return (
         <div
             className={classNames('dashboard__chart-wrapper', {
