@@ -8,6 +8,7 @@ import { bootStep, isBootOffline, showBootNetworkState } from './utils/boot-prog
 import { installChunkReload } from './utils/chunk-reload';
 import { startDebugConsole } from './utils/debug-console';
 import { onNetworkStateChange, reportConnectionProblem, startNetworkRecovery } from './utils/network-recovery';
+import { startPageLifecycle } from './utils/page-lifecycle';
 import { registerPWA } from './utils/pwa-utils';
 import './styles/index.scss';
 
@@ -21,6 +22,9 @@ startNetworkRecovery({
     connection_status: connectionStatus$,
     reconnect: () => api_base.reconnectIfNotConnected(),
 });
+// One signal for "the page runs again" (Chrome on Android pauses, restores and switches networks under the page
+// without the usual events): every live connection checks itself at once (see page-lifecycle.ts).
+startPageLifecycle();
 // The welcome screen already found the connection down: carry on from there (refresh once it is back).
 if (isBootOffline()) reportConnectionProblem(true);
 AnalyticsInitializer();

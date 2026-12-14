@@ -3,6 +3,7 @@ import { TCandle, TTick } from './signal-engine/types';
 import { connectionLog } from './connection-log';
 import { LivenessMonitor, RECONNECT_DELAYS_MS, sendPing } from './connection-recovery';
 import { NETWORK_RESTORED_EVENT, requestNetworkRefresh } from './network-recovery';
+import { PAGE_WAKE_EVENT, WAKE_PONG_TIMEOUT_MS } from './page-lifecycle';
 
 // Live ticks must keep coming, not just pings: a socket can reconnect and answer pings while its tick subscription
 // never came back, which leaves the page showing frozen digits. A stream whose symbol was live and then sends no
@@ -264,6 +265,7 @@ export class DerivStream {
             window.addEventListener('online', this.handleOnline);
             // The watchdog saw the connection come back (phones often send no online event).
             window.addEventListener(NETWORK_RESTORED_EVENT, this.handleOnline);
+            window.addEventListener(PAGE_WAKE_EVENT, this.handlePageWake);
         }
         this.freshness_timer = setInterval(this.checkFreshness, FRESHNESS_CHECK_MS);
     }
@@ -549,6 +551,22 @@ export class DerivStream {
         }
     };
 
+    // Chrome paused/restored the page or the network switched (see page-lifecycle.ts): old ticks or a socket that
+    // does not answer quickly means a new socket, which subscribes again to the current streams.
+    private handlePageWake = () => {
+        if (this.is_destroyed) return;
+        if (this.ticksAreStale(RESUME_STALE_MS)) {
+            this.markInterrupted('page woke with old ticks: replacing the socket');
+            this.replaceSocket();
+            return;
+        }
+        if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+            this.connect();
+        } else {
+            this.liveness.probe(WAKE_PONG_TIMEOUT_MS);
+        }
+    };
+
     private startHeartbeat = () => {
         if (this.ping_timer) clearInterval(this.ping_timer);
         this.ping_timer = setInterval(() => {
@@ -765,6 +783,7 @@ export class DerivStream {
         if (typeof window !== 'undefined') {
             window.removeEventListener('online', this.handleOnline);
             window.removeEventListener(NETWORK_RESTORED_EVENT, this.handleOnline);
+            window.removeEventListener(PAGE_WAKE_EVENT, this.handlePageWake);
         }
         if (this.ws) {
             this.unsubscribe('all');

@@ -6,6 +6,7 @@ import { clearAuthData } from '@/utils/auth-utils';
 import { connectionLog } from '@/utils/connection-log';
 import { isSocketDown, LivenessMonitor, ReconnectScheduler, sendPing, WS_OPEN } from '@/utils/connection-recovery';
 import { debugLog, isDebugMode } from '@/utils/debug-console';
+import { PAGE_WAKE_EVENT, WAKE_PONG_TIMEOUT_MS } from '@/utils/page-lifecycle';
 import { observer as globalObserver } from '../../utils/observer';
 import { doUntilDone, socket_state } from '../tradeEngine/utils/helpers';
 import {
@@ -332,8 +333,21 @@ class APIBase {
             window.addEventListener('online', this.reconnectIfNotConnected);
             window.addEventListener('focus', this.reconnectIfNotConnected);
             document.addEventListener('visibilitychange', this.onVisibilityChange);
+            window.addEventListener(PAGE_WAKE_EVENT, this.onPageWake);
         }
     }
+
+    // The page runs again after Chrome paused it, restored it, or the phone switched networks: the socket may be
+    // dead without any close event, so it must answer quickly or be replaced (see page-lifecycle.ts).
+    onPageWake = () => {
+        if (!this.api) return;
+        if (this.isSocketDown()) {
+            connectionLog('account', 'main socket is down after the page woke: reconnecting now');
+            this.reconnect_scheduler.now();
+        } else {
+            this.liveness.probe(WAKE_PONG_TIMEOUT_MS);
+        }
+    };
 
     onVisibilityChange = () => {
         if (document.visibilityState === 'visible') this.reconnectIfNotConnected();

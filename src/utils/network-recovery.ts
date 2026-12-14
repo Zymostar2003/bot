@@ -17,6 +17,7 @@
 
 import { connectionLog } from './connection-log';
 import { debugLog } from './debug-console';
+import { PAGE_WAKE_EVENT } from './page-lifecycle';
 
 export const NETWORK_RESTORED_EVENT = 'app:network-restored';
 export const HEARTBEAT_URL = '/ping.txt';
@@ -147,6 +148,7 @@ export class NetworkWatchdog {
         window.addEventListener('offline', this.onOffline);
         window.addEventListener('online', this.onOnline);
         document.addEventListener('visibilitychange', this.onVisibilityChange);
+        window.addEventListener(PAGE_WAKE_EVENT, this.onPageWake);
         this.subscription = this.options.connection_status?.subscribe(this.onSocketStatus) ?? null;
         if (typeof navigator !== 'undefined' && navigator.onLine === false) this.goOffline();
     }
@@ -159,6 +161,7 @@ export class NetworkWatchdog {
         window.removeEventListener('offline', this.onOffline);
         window.removeEventListener('online', this.onOnline);
         document.removeEventListener('visibilitychange', this.onVisibilityChange);
+        window.removeEventListener(PAGE_WAKE_EVENT, this.onPageWake);
         this.subscription?.unsubscribe();
         this.subscription = null;
         this.listeners.clear();
@@ -230,6 +233,13 @@ export class NetworkWatchdog {
 
     private onVisibilityChange = () => {
         if (document.visibilityState !== 'visible') return;
+        if (this.state === 'offline' || !this.socket_open) this.checkNow();
+    };
+
+    // The page ran again after a pause or a network switch, when no `online` event may come: ask the server now if
+    // anything looked down. Sockets that look open but are dead are found by their owners' quick pings (see
+    // page-lifecycle.ts), and their closing brings the check here.
+    private onPageWake = () => {
         if (this.state === 'offline' || !this.socket_open) this.checkNow();
     };
 
