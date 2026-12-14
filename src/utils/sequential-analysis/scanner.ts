@@ -4,7 +4,8 @@
 
 import type { TBotContract } from '@/utils/agent/even-odd-bot';
 import type { TScanQuality } from '@/utils/scanner/types';
-import { analyse, PATTERN_NAME, SEQ_WINDOWS, TSeqFamily, TSeqResult } from './engine';
+import { checkDigitPattern, describeDigitPattern, hasDigitPattern } from './digit-pattern';
+import { analyse, PATTERN_NAME, rankResults, SEQ_WINDOWS, TSeqFamily, TSeqResult } from './engine';
 
 export const VALIDATION_LAG = 5;
 /** Ticks the Scanner needs per asset: the longest window, the validation lag and one for the first move. */
@@ -65,7 +66,18 @@ export const scanTicks = (ticks: { price: number; digit: number }[], contracts: 
             families,
         }).ranked.filter(r => contracts.includes(r.contract));
 
-    const ranked = run(ticks);
+    // Even/Odd, Over 3/4 and Under 6/5 also need the digit-percentage pattern on the latest ticks before they
+    // can pass. The validation pass below checks only the trend: the narrow bands move with every tick.
+    const digits = ticks.map(t => t.digit);
+    const patterns = new Map<string, ReturnType<typeof checkDigitPattern>>();
+    const ranked = run(ticks)
+        .map(r => {
+            if (!hasDigitPattern(r)) return r;
+            const check = checkDigitPattern(r, digits);
+            patterns.set(r.label, check);
+            return check.met ? r : { ...r, passes: false };
+        })
+        .sort(rankResults);
     const best = ranked[0];
     if (!best) return null;
     let validated = false;
@@ -80,7 +92,10 @@ export const scanTicks = (ticks: { price: number; digit: number }[], contracts: 
             : best.passes || (is_trend && best.confidence >= WATCH_CONFIDENCE)
               ? 'WATCH'
               : 'REJECT';
-    return { best, validated, quality, reasons: stageFindings(best, validated) };
+    const reasons = stageFindings(best, validated);
+    const pattern = patterns.get(best.label);
+    if (pattern) reasons.push(describeDigitPattern(best.label, pattern));
+    return { best, validated, quality, reasons };
 };
 
 /** Rounds per scan: every market is scanned again on fresh ticks each round. */
