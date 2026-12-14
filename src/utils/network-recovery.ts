@@ -28,6 +28,8 @@ export const HEARTBEAT_TIMEOUT_MS = 6000;
 export const BLIP_MS = 5000;
 // Refreshes for the network are at least this far apart, so a connection that keeps flapping can't loop them.
 export const RELOAD_GAP_MS = 20_000;
+/** After reconnecting in place, how long the market socket gets to reopen before the page is refreshed instead. */
+export const VERIFY_MS = 10_000;
 const RELOAD_KEY = 'network_reload_at';
 
 /** online: all good; checking: something failed and the server is being asked; offline: the connection is down;
@@ -117,8 +119,11 @@ export class NetworkWatchdog {
     private reload_timer: ReturnType<typeof setTimeout> | null = null;
     /** A refresh is planned (the last one was too recent): the banner says it is coming. */
     reload_pending = false;
-    // Something broke during this outage (the socket closed, a chunk failed), so its return needs a refresh.
+    // The socket closed during this outage, so its return needs the connections renewed (in place).
     private broke_something = false;
+    // Something broke that only a refresh mends (a chunk failed, the page loaded offline, live data stayed stale).
+    private needs_reload = false;
+    private verify_timer: ReturnType<typeof setTimeout> | null = null;
     private down_since = 0;
     private outage_count = 0;
     private is_checking = false;
@@ -147,6 +152,7 @@ export class NetworkWatchdog {
         this.is_stopped = true;
         this.clearTimer();
         this.cancelReload();
+        this.cancelVerify();
         window.removeEventListener('offline', this.onOffline);
         window.removeEventListener('online', this.onOnline);
         document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -165,7 +171,7 @@ export class NetworkWatchdog {
     /** Something failed to load. `broken`: it stays broken until a refresh (e.g. a code chunk), so refresh once
      * the connection is back even after a short drop. */
     suspect(broken = false) {
-        if (broken) this.broke_something = true;
+        if (broken) this.needs_reload = true;
         if (this.state === 'offline') return;
         this.clearTimer();
         this.check(true);
@@ -176,10 +182,10 @@ export class NetworkWatchdog {
     requestRefresh() {
         if (this.is_stopped) return;
         if (this.state === 'offline') {
-            this.broke_something = true;
+            this.needs_reload = true;
             return;
         }
-        this.refreshForNetwork();
+        this.refreshForNetwork(true);
     }
 
     /** The banner was closed: forget the refresh it offered. */
@@ -275,6 +281,12 @@ export class NetworkWatchdog {
         if (this.state === 'checking') {
             this.broke_something = false;
             this.setState('online');
+            if (this.needs_reload) {
+                // A chunk failed during a blip that is already over: refresh now.
+                this.needs_reload = false;
+                this.refreshForNetwork(true);
+                return;
+            }
         }
         if (this.socket_dropped && this.socket_open) {
             // It already reopened while the server was being asked.
@@ -292,6 +304,7 @@ export class NetworkWatchdog {
         if (this.is_stopped) return;
         // Dropped again before a planned refresh: the next return plans it anew.
         this.cancelReload();
+        this.cancelVerify();
         if (this.state !== 'offline') {
             this.outage_count += 1;
             this.down_since = Date.now();
@@ -304,19 +317,41 @@ export class NetworkWatchdog {
     }
 
     private onRestored() {
+        const hard = this.needs_reload;
         const needs_refresh =
-            this.broke_something || this.socket_dropped || !this.socket_open || Date.now() - this.down_since >= BLIP_MS;
+            hard ||
+            this.broke_something ||
+            this.socket_dropped ||
+            !this.socket_open ||
+            Date.now() - this.down_since >= BLIP_MS;
         this.broke_something = false;
+        this.needs_reload = false;
         this.socket_dropped = false;
         if (!needs_refresh) {
             this.setState('online');
             return;
         }
-        this.refreshForNetwork();
+        this.refreshForNetwork(hard);
     }
 
-    // The connection is back after something broke: refresh the page, unless that would stop a running bot.
-    private refreshForNetwork() {
+    /**
+     * The connection is back after something broke. Like DTrader, the page first renews its connections in place
+     * (sockets reconnect and resubscribe, every tab keeps working) and is refreshed only when that fails: the
+     * market socket has not reopened after VERIFY_MS, live data stays stale, or something broke that only a
+     * refresh mends (`hard`). Never refreshed while a bot runs.
+     */
+    private refreshForNetwork(hard = false) {
+        if (!hard && !this.isBusy()) {
+            this.setState('online');
+            this.renewConnections();
+            this.cancelVerify();
+            this.verify_timer = setTimeout(() => {
+                this.verify_timer = null;
+                if (this.is_stopped || this.state === 'offline' || this.socket_open) return;
+                this.refreshForNetwork(true);
+            }, VERIFY_MS);
+            return;
+        }
         if (!this.isBusy()) {
             if (claimNetworkReload()) {
                 this.setState('online');
@@ -328,8 +363,17 @@ export class NetworkWatchdog {
             if (wait !== null) this.planReload(wait);
         }
         this.setState('restored');
+        this.renewConnections();
+    }
+
+    private renewConnections() {
         this.options.reconnect?.();
         window.dispatchEvent(new Event(NETWORK_RESTORED_EVENT));
+    }
+
+    private cancelVerify() {
+        if (this.verify_timer) clearTimeout(this.verify_timer);
+        this.verify_timer = null;
     }
 
     private planReload(delay: number) {

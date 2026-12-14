@@ -1,7 +1,7 @@
-// The Scanner's digit-percentage rule for Even/Odd, Over 3/4 and Under 6/5. Over the last 1000 ticks (the
-// percentages the Scanner's live digit grid shows), two of the digits that win the contract must sit at
-// 11.2%-11.6% and two others at 9.2%-9.6%. Digits spread like that tend to pull the cursor back to the
-// winning side after a pullback, which the Scanner's entry watch then waits for before trading.
+// The Scanner's digit-percentage rule for Even/Odd, Over 3/4 and Under 6/5, which alone decides their signals.
+// Over the last 1000 ticks (the percentages the Scanner's live digit grid shows), two of the digits that win the
+// contract must sit at 11.2%-11.6% and two others at 9.2%-9.6%. Digits spread like that tend to pull the cursor
+// back to the winning side after a pullback, which the Scanner's entry watch then waits for before trading.
 
 import type { TSeqCandidate } from './engine';
 import { winsDigit } from './engine';
@@ -52,6 +52,10 @@ export const checkDigitPattern = (
     const met = digits.length >= PATTERN_TICKS && high.length >= BAND_COUNT && low.length >= BAND_COUNT;
     return { met, high, low, pcts };
 };
+
+/** Confidence for a pick the rule made: 80, plus 5 for each winning digit beyond the two in each band. */
+export const patternConfidence = (check: TDigitPatternCheck): number =>
+    Math.min(95, 80 + 5 * (check.high.length + check.low.length - 2 * BAND_COUNT));
 
 const show = (check: TDigitPatternCheck, list: number[]) =>
     list.length ? list.map(d => `${d}=${check.pcts[d].toFixed(1)}%`).join(', ') : 'none';

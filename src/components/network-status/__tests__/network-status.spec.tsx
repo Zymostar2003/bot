@@ -1,4 +1,5 @@
-import { BLIP_MS, POLL_MS, startNetworkRecovery } from '@/utils/network-recovery';
+import { BehaviorSubject } from 'rxjs';
+import { BLIP_MS, POLL_MS, startNetworkRecovery, VERIFY_MS } from '@/utils/network-recovery';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import NetworkStatus from '..';
@@ -12,6 +13,7 @@ describe('NetworkStatus', () => {
     const reload = jest.fn();
     let stop: () => void = () => undefined;
     let net = { up: true };
+    let socket = new BehaviorSubject('opened');
 
     beforeAll(() => {
         Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, reload } });
@@ -22,6 +24,7 @@ describe('NetworkStatus', () => {
         reload.mockClear();
         is_running = false;
         net = { up: true };
+        socket = new BehaviorSubject('opened');
     });
     afterEach(() => {
         act(() => stop());
@@ -33,12 +36,14 @@ describe('NetworkStatus', () => {
             isBusy: () => is_running,
             heartbeat: () => Promise.resolve(net.up),
             reload: jest.fn(),
+            connection_status: socket,
         });
     };
 
     const dropConnection = async () => {
         net.up = false;
         await act(async () => {
+            socket.next('closed');
             window.dispatchEvent(new Event('offline'));
         });
     };
@@ -73,12 +78,13 @@ describe('NetworkStatus', () => {
         render(<NetworkStatus />);
         const dropAndReturn = async () => {
             await dropConnection();
-            await act(async () => {
-                await jest.advanceTimersByTimeAsync(BLIP_MS);
-            });
             net.up = true;
             await act(async () => {
                 await jest.advanceTimersByTimeAsync(POLL_MS * 2);
+            });
+            // The market socket stays down, so renewing in place fails and the page needs refreshing.
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(VERIFY_MS);
             });
         };
         await dropAndReturn();

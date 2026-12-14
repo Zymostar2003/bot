@@ -4,6 +4,7 @@ import Cookies from 'js-cookie';
 import { observer } from 'mobx-react-lite';
 import { Outlet } from 'react-router-dom';
 import NetworkStatus from '@/components/network-status';
+import PullToRefresh from '@/components/pull-to-refresh';
 import PWAUpdateNotification from '@/components/pwa-update-notification';
 import { api_base } from '@/external/bot-skeleton';
 import { useKeepPageInPlace } from '@/hooks/useKeepPageInPlace';
@@ -263,6 +264,7 @@ const Layout = observer(() => {
             {!isCallbackPage && isDesktop && <Footer />}
             <PWAUpdateNotification />
             <NetworkStatus />
+            {!isDesktop && <PullToRefresh />}
         </div>
     );
 });
