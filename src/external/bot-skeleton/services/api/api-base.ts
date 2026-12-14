@@ -44,6 +44,9 @@ type TApiBaseApi = {
     };
 } & ReturnType<typeof generateDerivApiInstance>;
 
+// The sign-in requests behind a connection give up after 15 s; one still pending past this is stuck.
+const OPTIONS_CONNECT_STALE_MS = 30000;
+
 class APIBase {
     api: TApiBaseApi | null = null;
     token: string = '';
@@ -64,6 +67,7 @@ class APIBase {
     /** Account whose authenticated options socket `api` is, or '' for the public socket. */
     options_account_id = '';
     private options_connecting: Promise<void> | null = null;
+    private options_connecting_since = 0;
     private options_listener: { unsubscribe: () => void } | null = null;
 
     unsubscribeAllSubscriptions = () => {
@@ -180,12 +184,18 @@ class APIBase {
     }
 
     // One connection attempt per account at a time: the header, the bot store and reconnects can all ask at once.
+    // An attempt still unfinished after OPTIONS_CONNECT_STALE_MS hung on a dead connection (Wi-Fi off and on): it
+    // is not waited on again, or the account could never reconnect until the tab was closed.
     initOptionsSession(session: TOptionsSession, force_create_connection = false): Promise<void> {
-        if (this.options_connecting && this.account_id === session.account_id) return this.options_connecting;
-        this.options_connecting = this.connectOptionsSession(session, force_create_connection).finally(() => {
-            this.options_connecting = null;
+        const is_fresh = Date.now() - this.options_connecting_since < OPTIONS_CONNECT_STALE_MS;
+        if (this.options_connecting && this.account_id === session.account_id && is_fresh)
+            return this.options_connecting;
+        this.options_connecting_since = Date.now();
+        const attempt: Promise<void> = this.connectOptionsSession(session, force_create_connection).finally(() => {
+            if (this.options_connecting === attempt) this.options_connecting = null;
         });
-        return this.options_connecting;
+        this.options_connecting = attempt;
+        return attempt;
     }
 
     private async connectOptionsSession(session: TOptionsSession, force_create_connection: boolean) {

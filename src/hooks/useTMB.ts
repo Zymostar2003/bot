@@ -5,6 +5,7 @@ import { removeCookies } from '@/components/shared/utils/storage/storage';
 import { api_base } from '@/external/bot-skeleton';
 import { setAuthData } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { TAuthData } from '@/types/api-types';
+import { fetchWithTimeout } from '@/utils/fetch-with-timeout';
 // TODO: need to fix this on auth cliet side
 // import { requestSessionActive } from '@deriv-com/auth-client';
 
@@ -98,7 +99,7 @@ const useTMB = (): UseTMBReturn => {
                     console.log('Using config.server_url:', sessionsUrl);
                 }
 
-                const response = await fetch(sessionsUrl, {
+                const response = await fetchWithTimeout(sessionsUrl, {
                     method: 'GET',
                     credentials: 'include',
                     headers: {
@@ -124,7 +125,7 @@ const useTMB = (): UseTMBReturn => {
                 sessionsUrl = 'https://oauth.deriv.be/oauth2/sessions/active';
             }
 
-            const response = await fetch(sessionsUrl, {
+            const response = await fetchWithTimeout(sessionsUrl, {
                 method: 'GET',
                 credentials: 'include',
                 headers: {
@@ -201,7 +202,7 @@ const useTMB = (): UseTMBReturn => {
                 const url = is_staging
                     ? 'https://app-config-staging.firebaseio.com/remote_config/oauth/is_tmb_enabled.json'
                     : 'https://app-config-prod.firebaseio.com/remote_config/oauth/is_tmb_enabled.json';
-                const response = await fetch(url);
+                const response = await fetchWithTimeout(url);
                 const result = await response.json();
 
                 const isEnabled = !!result.dbot;

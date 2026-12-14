@@ -1,4 +1,5 @@
 import { getAppId } from '@/components/shared';
+import { fetchWithTimeout } from '@/utils/fetch-with-timeout';
 
 // Authenticated trading on Deriv's options API (https://developers.deriv.com/docs/options/websocket/):
 // GET  /trading/v1/options/accounts              -> { data: [{ account_id, currency, account_type, status, ... }] }
@@ -157,7 +158,7 @@ const buildHeaders = () => {
 };
 
 const request = async <T>(path: string, method: 'GET' | 'POST'): Promise<T> => {
-    const response = await fetch(`${OPTIONS_API_BASE}${path}`, { method, headers: buildHeaders() });
+    const response = await fetchWithTimeout(`${OPTIONS_API_BASE}${path}`, { method, headers: buildHeaders() });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
         const message = body?.errors?.[0]?.message ?? `Request failed (${response.status}).`;
