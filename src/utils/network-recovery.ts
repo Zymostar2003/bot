@@ -91,7 +91,16 @@ let busy_check: () => boolean = () => false;
 export const setNetworkBusyCheck = (check: () => boolean) => {
     busy_check = check;
 };
-export const isNetworkRefreshBlocked = () => busy_check();
+// Other things that must not be interrupted by a refresh (e.g. the Multi-Digit Matches bot while it trades).
+const extra_busy_checks = new Set<() => boolean>();
+/** Adds a check; returns a function that removes it. */
+export const addNetworkBusyCheck = (check: () => boolean) => {
+    extra_busy_checks.add(check);
+    return () => {
+        extra_busy_checks.delete(check);
+    };
+};
+export const isNetworkRefreshBlocked = () => busy_check() || [...extra_busy_checks].some(check => check());
 
 type TSubscription = { unsubscribe: () => void };
 type TStatusSource = { subscribe: (listener: (status: string) => void) => TSubscription };

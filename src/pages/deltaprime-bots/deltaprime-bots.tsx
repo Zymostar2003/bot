@@ -4,6 +4,7 @@ import { DBOT_TABS } from '@/constants/bot-contents';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 import { DELTAPRIME_BOTS, TDeltaprimeBot } from './bots';
+import MultiMatchPanel from './multi-match-panel';
 import { loadBotIntoBuilder } from './open-bot';
 import './deltaprime-bots.scss';
 
@@ -57,6 +58,7 @@ const DeltaprimeBots = observer(() => {
                     {error}
                 </p>
             )}
+            <MultiMatchPanel />
             <div className='deltaprime-bots__list'>
                 {DELTAPRIME_BOTS.map(bot => (
                     <article key={bot.id} className='deltaprime-bots__card'>
