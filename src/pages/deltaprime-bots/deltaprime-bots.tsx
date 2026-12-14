@@ -3,7 +3,7 @@ import { observer } from 'mobx-react-lite';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
-import { DELTAPRIME_BOTS, TDeltaprimeBot } from './bots';
+import { DELTAPRIME_BOTS, NORMAL_BOTS, TDeltaprimeBot } from './bots';
 import MultiMatchPanel from './multi-match-panel';
 import { loadBotIntoBuilder } from './open-bot';
 import './deltaprime-bots.scss';
@@ -30,16 +30,23 @@ const StarIcon = () => (
     </svg>
 );
 
-// The tab has two sections: the scalper bots (loaded into Bot Builder) and the Multi-Digit Matches bot (runs here).
-type TSection = 'scalper' | 'multi-match';
+// The tab has three sections: the scalper bots and the normal (tick-skipping) bots, both loaded into Bot Builder,
+// and the Multi-Digit Matches bot, which runs here.
+type TSection = 'scalper' | 'normal' | 'multi-match';
 const SECTIONS: { id: TSection; label: string }[] = [
     { id: 'scalper', label: 'Scalper bots' },
+    { id: 'normal', label: 'Normal bots' },
     { id: 'multi-match', label: 'Multi-Digit Matches' },
 ];
+const BOT_LISTS: Record<Exclude<TSection, 'multi-match'>, TDeltaprimeBot[]> = {
+    scalper: DELTAPRIME_BOTS,
+    normal: NORMAL_BOTS,
+};
 const SECTION_KEY = 'deltaprime_bots_section';
 const readSection = (): TSection => {
     try {
-        return window.sessionStorage.getItem(SECTION_KEY) === 'multi-match' ? 'multi-match' : 'scalper';
+        const saved = window.sessionStorage.getItem(SECTION_KEY);
+        return SECTIONS.some(({ id }) => id === saved) ? (saved as TSection) : 'scalper';
     } catch {
         return 'scalper';
     }
@@ -110,10 +117,10 @@ const DeltaprimeBots = observer(() => {
                 <div
                     className='deltaprime-bots__list'
                     role='tabpanel'
-                    id='deltaprime-bots-panel-scalper'
-                    aria-labelledby='deltaprime-bots-tab-scalper'
+                    id={`deltaprime-bots-panel-${section}`}
+                    aria-labelledby={`deltaprime-bots-tab-${section}`}
                 >
-                    {DELTAPRIME_BOTS.map(bot => (
+                    {BOT_LISTS[section].map(bot => (
                         <article key={bot.id} className='deltaprime-bots__card'>
                             <span className='deltaprime-bots__badge'>{bot.badge}</span>
                             <header className='deltaprime-bots__header'>

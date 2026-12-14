@@ -1,0 +1,568 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<xml xmlns="https://developers.google.com/blockly/xml" is_dbot="true" collection="false">
+  <variables>
+    <variable id="nou_v1">Entry Type</variable>
+    <variable id="nou_v2">Entry Prediction</variable>
+    <variable id="nou_v3">Recovery Type</variable>
+    <variable id="nou_v4">Recovery Prediction</variable>
+    <variable id="nou_v5">Trade Type</variable>
+    <variable id="nou_v6">Prediction</variable>
+    <variable id="nou_v7">Initial Stake</variable>
+    <variable id="nou_v8">Stake</variable>
+    <variable id="nou_v9">Martingale</variable>
+    <variable id="nou_v10">Recovery Steps</variable>
+    <variable id="nou_v11">Max Recovery Steps</variable>
+    <variable id="nou_v12">Duration (ticks)</variable>
+    <variable id="nou_v13">Take Profit</variable>
+    <variable id="nou_v14">Stop Loss</variable>
+    <variable id="nou_v15">Ticks Seen</variable>
+  </variables>
+  <block type="trade_definition" id="nou_trade" deletable="false" x="0" y="0">
+    <statement name="TRADE_OPTIONS">
+      <block type="trade_definition_market" id="nou_market" deletable="false" movable="false">
+        <field name="MARKET_LIST">synthetic_index</field>
+        <field name="SUBMARKET_LIST">random_index</field>
+        <field name="SYMBOL_LIST">R_100</field>
+        <next>
+          <block type="trade_definition_tradetype" id="nou_tradetype" deletable="false" movable="false">
+            <field name="TRADETYPECAT_LIST">digits</field>
+            <field name="TRADETYPE_LIST">overunder</field>
+            <next>
+              <block type="trade_definition_contracttype" id="nou_contracttype" deletable="false" movable="false">
+                <field name="TYPE_LIST">both</field>
+                <next>
+                  <block type="trade_definition_candleinterval" id="nou_candle" deletable="false" movable="false">
+                    <field name="CANDLEINTERVAL_LIST">60</field>
+                    <next>
+                      <block type="trade_definition_restartbuysell" id="nou_restartbuysell" deletable="false" movable="false">
+                        <field name="TIME_MACHINE_ENABLED">FALSE</field>
+                        <next>
+                          <block type="trade_definition_restartonerror" id="nou_restarterror" deletable="false" movable="false">
+                            <field name="RESTARTONERROR">TRUE</field>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="INITIALIZATION">
+      <block type="variables_set" id="nou_set_2">
+        <field name="VAR" id="nou_v1">Entry Type</field>
+        <value name="VALUE">
+          <block type="text" id="nou_text_1">
+            <field name="TEXT">UNDER</field>
+          </block>
+        </value>
+        <next>
+          <block type="variables_set" id="nou_set_4">
+            <field name="VAR" id="nou_v2">Entry Prediction</field>
+            <value name="VALUE">
+              <block type="math_number" id="nou_num_3">
+                <field name="NUM">7</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="nou_set_6">
+                <field name="VAR" id="nou_v3">Recovery Type</field>
+                <value name="VALUE">
+                  <block type="text" id="nou_text_5">
+                    <field name="TEXT">OVER</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="variables_set" id="nou_set_8">
+                    <field name="VAR" id="nou_v4">Recovery Prediction</field>
+                    <value name="VALUE">
+                      <block type="math_number" id="nou_num_7">
+                        <field name="NUM">4</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="nou_set_10">
+                        <field name="VAR" id="nou_v5">Trade Type</field>
+                        <value name="VALUE">
+                          <block type="variables_get" id="nou_get_9">
+                            <field name="VAR" id="nou_v1">Entry Type</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="nou_set_12">
+                            <field name="VAR" id="nou_v6">Prediction</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="nou_get_11">
+                                <field name="VAR" id="nou_v2">Entry Prediction</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="nou_set_14">
+                                <field name="VAR" id="nou_v7">Initial Stake</field>
+                                <value name="VALUE">
+                                  <block type="math_number" id="nou_num_13">
+                                    <field name="NUM">1</field>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="variables_set" id="nou_set_16">
+                                    <field name="VAR" id="nou_v8">Stake</field>
+                                    <value name="VALUE">
+                                      <block type="variables_get" id="nou_get_15">
+                                        <field name="VAR" id="nou_v7">Initial Stake</field>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="variables_set" id="nou_set_18">
+                                        <field name="VAR" id="nou_v9">Martingale</field>
+                                        <value name="VALUE">
+                                          <block type="math_number" id="nou_num_17">
+                                            <field name="NUM">2</field>
+                                          </block>
+                                        </value>
+                                        <next>
+                                          <block type="variables_set" id="nou_set_20">
+                                            <field name="VAR" id="nou_v10">Recovery Steps</field>
+                                            <value name="VALUE">
+                                              <block type="math_number" id="nou_num_19">
+                                                <field name="NUM">0</field>
+                                              </block>
+                                            </value>
+                                            <next>
+                                              <block type="variables_set" id="nou_set_22">
+                                                <field name="VAR" id="nou_v11">Max Recovery Steps</field>
+                                                <value name="VALUE">
+                                                  <block type="math_number" id="nou_num_21">
+                                                    <field name="NUM">4</field>
+                                                  </block>
+                                                </value>
+                                                <next>
+                                                  <block type="variables_set" id="nou_set_24">
+                                                    <field name="VAR" id="nou_v12">Duration (ticks)</field>
+                                                    <value name="VALUE">
+                                                      <block type="math_number" id="nou_num_23">
+                                                        <field name="NUM">1</field>
+                                                      </block>
+                                                    </value>
+                                                    <next>
+                                                      <block type="variables_set" id="nou_set_26">
+                                                        <field name="VAR" id="nou_v13">Take Profit</field>
+                                                        <value name="VALUE">
+                                                          <block type="math_number" id="nou_num_25">
+                                                            <field name="NUM">5</field>
+                                                          </block>
+                                                        </value>
+                                                        <next>
+                                                          <block type="variables_set" id="nou_set_28">
+                                                            <field name="VAR" id="nou_v14">Stop Loss</field>
+                                                            <value name="VALUE">
+                                                              <block type="math_number" id="nou_num_27">
+                                                                <field name="NUM">20</field>
+                                                              </block>
+                                                            </value>
+                                                            <next>
+                                                              <block type="variables_set" id="nou_set_102">
+                                                                <field name="VAR" id="nou_v15">Ticks Seen</field>
+                                                                <value name="VALUE">
+                                                                  <block type="math_number" id="nou_num_101">
+                                                                    <field name="NUM">-1</field>
+                                                                  </block>
+                                                                </value>
+                                                              </block>
+                                                            </next>
+                                                          </block>
+                                                        </next>
+                                                      </block>
+                                                    </next>
+                                                  </block>
+                                                </next>
+                                              </block>
+                                            </next>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="SUBMARKET">
+      <block type="trade_definition_tradeoptions" id="nou_options">
+        <mutation has_first_barrier="false" has_second_barrier="false" has_prediction="true"/>
+        <field name="DURATIONTYPE_LIST">t</field>
+        <value name="DURATION">
+          <shadow type="math_number_positive" id="nou_duration">
+            <field name="NUM">1</field>
+          </shadow>
+          <block type="variables_get" id="nou_get_66">
+            <field name="VAR" id="nou_v12">Duration (ticks)</field>
+          </block>
+        </value>
+        <value name="PREDICTION">
+          <block type="variables_get" id="nou_get_67">
+            <field name="VAR" id="nou_v6">Prediction</field>
+          </block>
+        </value>
+        <value name="AMOUNT">
+          <block type="variables_get" id="nou_get_68">
+            <field name="VAR" id="nou_v8">Stake</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+  <block type="before_purchase" id="nou_before" deletable="false" x="0" y="900">
+    <statement name="BEFOREPURCHASE_STACK">
+      <block type="math_change" id="nou_change_69">
+        <field name="VAR" id="nou_v15">Ticks Seen</field>
+        <value name="DELTA">
+          <shadow type="math_number" id="nou_delta_70">
+            <field name="NUM">1</field>
+          </shadow>
+        </value>
+        <next>
+          <block type="controls_if" id="nou_if_74">
+            <value name="IF0">
+              <block type="logic_compare" id="nou_cmp_73">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="variables_get" id="nou_get_71">
+                    <field name="VAR" id="nou_v15">Ticks Seen</field>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="nou_get_72">
+                    <field name="VAR" id="nou_v12">Duration (ticks)</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="controls_if" id="nou_if_35">
+                <mutation else="1"/>
+                <value name="IF0">
+                  <block type="logic_compare" id="nou_cmp_32">
+                    <field name="OP">EQ</field>
+                    <value name="A">
+                      <block type="text_changeCase" id="nou_case_30">
+                        <field name="CASE">UPPERCASE</field>
+                        <value name="TEXT">
+                          <block type="variables_get" id="nou_get_29">
+                            <field name="VAR" id="nou_v5">Trade Type</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="text" id="nou_text_31">
+                        <field name="TEXT">OVER</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <statement name="DO0">
+                  <block type="purchase" id="nou_buy_33">
+                    <field name="PURCHASE_LIST">DIGITOVER</field>
+                  </block>
+                </statement>
+                <statement name="ELSE">
+                  <block type="purchase" id="nou_buy_34">
+                    <field name="PURCHASE_LIST">DIGITUNDER</field>
+                  </block>
+                </statement>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+  <block type="after_purchase" id="nou_after" x="0" y="1250">
+    <statement name="AFTERPURCHASE_STACK">
+      <block type="controls_if" id="nou_if_100">
+        <mutation else="1"/>
+        <value name="IF0">
+          <block type="logic_operation" id="nou_and_82">
+            <field name="OP">AND</field>
+            <value name="A">
+              <block type="logic_compare" id="nou_cmp_77">
+                <field name="OP">LT</field>
+                <value name="A">
+                  <block type="total_profit" id="nou_profit_75"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="nou_get_76">
+                    <field name="VAR" id="nou_v13">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <value name="B">
+              <block type="logic_compare" id="nou_cmp_81">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="total_profit" id="nou_profit_78"/>
+                </value>
+                <value name="B">
+                  <block type="math_single" id="nou_neg_80">
+                    <field name="OP">NEG</field>
+                    <value name="NUM">
+                      <block type="variables_get" id="nou_get_79">
+                        <field name="VAR" id="nou_v14">Stop Loss</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="controls_if" id="nou_if_88">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="contract_check_result" id="nou_won_83">
+                <field name="CHECK_RESULT">win</field>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="notify" id="nou_notify_84">
+                <field name="NOTIFICATION_TYPE">success</field>
+                <field name="NOTIFICATION_SOUND">earned-money</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="nou_text_85">
+                    <field name="TEXT">Winning trade!</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="variables_set" id="nou_set_37">
+                    <field name="VAR" id="nou_v8">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="nou_get_36">
+                        <field name="VAR" id="nou_v7">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="nou_set_39">
+                        <field name="VAR" id="nou_v10">Recovery Steps</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="nou_num_38">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="nou_set_41">
+                            <field name="VAR" id="nou_v5">Trade Type</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="nou_get_40">
+                                <field name="VAR" id="nou_v1">Entry Type</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="nou_set_43">
+                                <field name="VAR" id="nou_v6">Prediction</field>
+                                <value name="VALUE">
+                                  <block type="variables_get" id="nou_get_42">
+                                    <field name="VAR" id="nou_v2">Entry Prediction</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="notify" id="nou_notify_86">
+                <field name="NOTIFICATION_TYPE">warn</field>
+                <field name="NOTIFICATION_SOUND">severe-error</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="nou_text_87">
+                    <field name="TEXT">Losing trade!</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="variables_set" id="nou_set_47">
+                    <field name="VAR" id="nou_v8">Stake</field>
+                    <value name="VALUE">
+                      <block type="math_arithmetic" id="nou_math_46">
+                        <field name="OP">MULTIPLY</field>
+                        <value name="A">
+                          <block type="variables_get" id="nou_get_44">
+                            <field name="VAR" id="nou_v8">Stake</field>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="variables_get" id="nou_get_45">
+                            <field name="VAR" id="nou_v9">Martingale</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="math_change" id="nou_change_48">
+                        <field name="VAR" id="nou_v10">Recovery Steps</field>
+                        <value name="DELTA">
+                          <shadow type="math_number" id="nou_delta_49">
+                            <field name="NUM">1</field>
+                          </shadow>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="nou_set_51">
+                            <field name="VAR" id="nou_v5">Trade Type</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="nou_get_50">
+                                <field name="VAR" id="nou_v3">Recovery Type</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="nou_set_53">
+                                <field name="VAR" id="nou_v6">Prediction</field>
+                                <value name="VALUE">
+                                  <block type="variables_get" id="nou_get_52">
+                                    <field name="VAR" id="nou_v4">Recovery Prediction</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <next>
+              <block type="controls_if" id="nou_if_65">
+                <value name="IF0">
+                  <block type="logic_compare" id="nou_cmp_60">
+                    <field name="OP">GT</field>
+                    <value name="A">
+                      <block type="variables_get" id="nou_get_58">
+                        <field name="VAR" id="nou_v10">Recovery Steps</field>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="nou_get_59">
+                        <field name="VAR" id="nou_v11">Max Recovery Steps</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <statement name="DO0">
+                  <block type="variables_set" id="nou_set_62">
+                    <field name="VAR" id="nou_v8">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="nou_get_61">
+                        <field name="VAR" id="nou_v7">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="nou_set_64">
+                        <field name="VAR" id="nou_v10">Recovery Steps</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="nou_num_63">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="nou_set_55">
+                            <field name="VAR" id="nou_v5">Trade Type</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="nou_get_54">
+                                <field name="VAR" id="nou_v1">Entry Type</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="nou_set_57">
+                                <field name="VAR" id="nou_v6">Prediction</field>
+                                <value name="VALUE">
+                                  <block type="variables_get" id="nou_get_56">
+                                    <field name="VAR" id="nou_v2">Entry Prediction</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </statement>
+                <next>
+                  <block type="variables_set" id="nou_set_90">
+                    <field name="VAR" id="nou_v15">Ticks Seen</field>
+                    <value name="VALUE">
+                      <block type="math_number" id="nou_num_89">
+                        <field name="NUM">-1</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="trade_again" id="nou_again_91"/>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </statement>
+        <statement name="ELSE">
+          <block type="controls_if" id="nou_if_99">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="logic_compare" id="nou_cmp_94">
+                <field name="OP">GTE</field>
+                <value name="A">
+                  <block type="total_profit" id="nou_profit_92"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="nou_get_93">
+                    <field name="VAR" id="nou_v13">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="text_print" id="nou_print_95">
+                <value name="TEXT">
+                  <shadow type="text" id="nou_text_96">
+                    <field name="TEXT">Kichele</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="text_print" id="nou_print_97">
+                <value name="TEXT">
+                  <shadow type="text" id="nou_text_98">
+                    <field name="TEXT">Manyoya</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+          </block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+</xml>
