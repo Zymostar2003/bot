@@ -88,6 +88,8 @@ export class LivenessMonitor {
     private watched_at = 0;
     private last_message_at = 0;
     private ping_sent_at = 0;
+    /** The answer time allowed to the ping in flight (shorter for a ping sent when the page wakes). */
+    private ping_deadline_ms = 0;
     private interval: ReturnType<typeof setInterval> | null = null;
     private readonly idle_ms: number;
     private readonly pong_timeout_ms: number;
@@ -138,21 +140,29 @@ export class LivenessMonitor {
         this.options.onDead(socket, reason);
     }
 
-    // Asks the socket to prove it is alive now (after `online`, or when the page becomes visible). A socket still
-    // connecting since before the network came back is dropped at once.
-    probe() {
+    // Asks the socket to prove it is alive now (after `online`, or when the page becomes visible or wakes). A
+    // socket still connecting since before the network came back is dropped at once. `timeout_ms` shortens the
+    // time it gets to answer (a ping already in flight keeps its send time, so it gets no extra time).
+    probe(timeout_ms?: number) {
         const { socket } = this;
         if (!socket) return;
         if (socket.readyState === WS_CONNECTING) {
             if (Date.now() - this.watched_at >= STALE_CONNECTING_MS) this.dead(socket, 'still connecting');
             return;
         }
-        if (socket.readyState !== WS_OPEN || this.ping_sent_at) return;
-        this.sendPing(socket);
+        if (socket.readyState !== WS_OPEN) return;
+        if (this.ping_sent_at) {
+            if (timeout_ms) this.ping_deadline_ms = Math.min(this.ping_deadline_ms, timeout_ms);
+            return;
+        }
+        this.sendPing(socket, timeout_ms);
     }
 
-    private sendPing(socket: WebSocket) {
+    private sendPing(socket: WebSocket, timeout_ms = this.pong_timeout_ms) {
         this.ping_sent_at = Date.now();
+        this.ping_deadline_ms = timeout_ms;
+        // A short deadline needs checking before the next regular round.
+        if (timeout_ms < this.pong_timeout_ms) setTimeout(this.check, timeout_ms + 50);
         try {
             this.options.ping(socket);
         } catch {
@@ -170,7 +180,7 @@ export class LivenessMonitor {
         }
         if (socket.readyState !== WS_OPEN) return;
         if (this.ping_sent_at) {
-            if (now - this.ping_sent_at >= this.pong_timeout_ms) this.dead(socket, 'no answer to ping');
+            if (now - this.ping_sent_at >= this.ping_deadline_ms) this.dead(socket, 'no answer to ping');
             return;
         }
         if (now - this.last_message_at >= this.idle_ms) this.sendPing(socket);

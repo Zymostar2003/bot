@@ -84,6 +84,35 @@ describe('LivenessMonitor', () => {
         return { socket, onDead, monitor };
     };
 
+    it('gives a socket that must prove itself after the page woke only the short deadline', () => {
+        const { socket, onDead, monitor } = setup();
+        monitor.probe(2000);
+        expect(socket.sent).toEqual(['{"ping":1}']);
+        jest.advanceTimersByTime(1900);
+        expect(onDead).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(200);
+        expect(onDead).toHaveBeenCalledWith(socket, 'no answer to ping');
+    });
+
+    it('keeps a socket that answers the wake-up ping in time', () => {
+        const { socket, onDead, monitor } = setup();
+        monitor.probe(2000);
+        jest.advanceTimersByTime(1000);
+        socket.receive();
+        jest.advanceTimersByTime(4000);
+        expect(onDead).not.toHaveBeenCalled();
+    });
+
+    it('shortens the deadline of a ping already in flight without sending another', () => {
+        const { socket, onDead, monitor } = setup();
+        jest.advanceTimersByTime(10000); // idle: the regular ping goes out
+        expect(socket.sent).toHaveLength(1);
+        monitor.probe(2000);
+        expect(socket.sent).toHaveLength(1);
+        jest.advanceTimersByTime(2000);
+        expect(onDead).toHaveBeenCalledWith(socket, 'no answer to ping');
+    });
+
     it('leaves a busy socket alone', () => {
         const { socket, onDead } = setup();
         for (let i = 0; i < 30; i++) {

@@ -1,6 +1,7 @@
 import { connectionLog } from '@/utils/connection-log';
 import { isSocketDown, LivenessMonitor, ReconnectScheduler, sendPing, WS_OPEN } from '@/utils/connection-recovery';
 import { NETWORK_RESTORED_EVENT } from '@/utils/network-recovery';
+import { PAGE_WAKE_EVENT, WAKE_PONG_TIMEOUT_MS } from '@/utils/page-lifecycle';
 import { generateDerivApiInstance, V2GetActiveToken } from './appId';
 
 class ChartAPI {
@@ -103,6 +104,8 @@ class ChartAPI {
             window.addEventListener('online', this.reconnectIfNotConnected);
             // The network watchdog saw the connection come back (phones often send no `online` event).
             window.addEventListener(NETWORK_RESTORED_EVENT, this.reconnectIfNotConnected);
+            // Chrome paused/restored the page or the network switched (see page-lifecycle.ts).
+            window.addEventListener(PAGE_WAKE_EVENT, this.onPageWake);
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'visible') this.reconnectIfNotConnected();
             });
@@ -148,6 +151,12 @@ class ChartAPI {
         if (!this.api) return;
         if (this.isSocketDown()) this.reconnect_scheduler.now();
         else this.liveness.probe();
+    };
+
+    onPageWake = () => {
+        if (!this.api) return;
+        if (this.isSocketDown()) this.reconnect_scheduler.now();
+        else this.liveness.probe(WAKE_PONG_TIMEOUT_MS);
     };
 }
 
