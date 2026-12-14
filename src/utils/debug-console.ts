@@ -219,7 +219,31 @@ export const startDebugConsole = async () => {
         showServiceWorkerHistory();
         window.addEventListener('online', () => debugLog('browser', 'online event'));
         window.addEventListener('offline', () => debugLog('browser', 'offline event'));
-        document.addEventListener('visibilitychange', () => debugLog('browser', `page ${document.visibilityState}`));
+        document.addEventListener('visibilitychange', () => {
+            debugLog('browser', `page ${document.visibilityState}`);
+            saveBox();
+        });
+        // Chrome pauses a background page ("freeze") and is meant to wake it ("resume") when it is shown again:
+        // a page that froze and never woke cannot log anything, so the last line saved says so.
+        document.addEventListener('freeze', () => {
+            debugLog('browser', 'Chrome paused the page (freeze)');
+            saveBox();
+        });
+        document.addEventListener('resume', () => debugLog('browser', 'Chrome woke the page (resume)'));
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) debugLog('browser', 'page restored from the back/forward cache');
+        });
+        window.addEventListener('pagehide', event => {
+            debugLog('browser', `page hide${event.persisted ? ' (kept in the back/forward cache)' : ''}`);
+            saveBox();
+        });
+        // Chrome only: the phone switched networks (e.g. Wi-Fi to mobile data), even when no offline event fires.
+        const connection = (
+            navigator as Navigator & { connection?: EventTarget & { type?: string; effectiveType?: string } }
+        ).connection;
+        connection?.addEventListener('change', () =>
+            debugLog('browser', `network changed: ${connection.type ?? '?'} ${connection.effectiveType ?? ''}`.trim())
+        );
     } catch (error) {
         early = null;
         console.error('Debug console failed to load', error); // eslint-disable-line no-console
