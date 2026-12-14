@@ -364,3 +364,88 @@ $smart-analysis-compact-width: 640px;
         }
     }
 }
+
+// One-tap trades under the stats: open the Universal Risk Manager set to the trade and market.
+.smart-analysis-shortcuts {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.2rem;
+    border: 1px solid var(--border-normal);
+    border-radius: 1.2rem;
+    background: var(--general-section-1);
+
+    &__title {
+        font-size: var(--text-size-xs);
+        font-weight: bold;
+        color: var(--text-general);
+        text-align: center;
+    }
+
+    &__digits {
+        display: grid;
+        grid-template-columns: repeat(10, minmax(0, 1fr));
+        gap: 0.4rem;
+    }
+
+    &__digit {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        min-width: 0;
+        height: 3.6rem;
+        border: 1.5px solid var(--border-normal);
+        border-radius: 0.8rem;
+        background: var(--general-main-1);
+        color: var(--text-general);
+        font-size: 1.5rem;
+        font-weight: bold;
+        cursor: pointer;
+
+        &--selected {
+            border-color: #7c3aed;
+            background: #7c3aed;
+            color: #fff;
+        }
+    }
+
+    &__trades {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.8rem;
+    }
+
+    &__trade {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        height: 4.8rem;
+        border: 0;
+        border-radius: 1.2rem;
+        font-size: 1.6rem;
+        font-weight: 800;
+        color: #fff;
+        cursor: pointer;
+
+        &--up {
+            background: #10b981;
+        }
+
+        &--down {
+            background: #ef4444;
+        }
+
+        &:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+    }
+
+    &__error {
+        font-size: var(--text-size-xs);
+        color: var(--status-danger);
+        text-align: center;
+    }
+}
