@@ -1,0 +1,50 @@
+// Small enough to sit in the empty left side of the phone run panel's top bar, next to Reset.
+.recent-ticks {
+    position: absolute;
+    top: 0.9rem;
+    left: 1.2rem;
+    display: flex;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    &__item {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 50%;
+        font-size: 1.1rem;
+        font-weight: 700;
+        line-height: 1;
+        color: #fff;
+
+        &--even {
+            background: #2563eb;
+        }
+
+        &--odd {
+            background: #64748b;
+        }
+
+        &--rise {
+            background: #10b981;
+        }
+
+        &--fall {
+            background: #ef4444;
+        }
+
+        &--flat {
+            background: #94a3b8;
+        }
+
+        &--latest {
+            box-shadow:
+                0 0 0 2px var(--general-main-1, #fff),
+                0 0 0 3px #f59e0b;
+        }
+    }
+}

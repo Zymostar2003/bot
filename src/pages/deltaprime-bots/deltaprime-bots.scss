@@ -36,6 +36,38 @@
         background: #ef4444;
     }
 
+    &__sections {
+        display: flex;
+        flex-shrink: 0;
+        gap: 0.4rem;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 96rem;
+        margin: 0 auto;
+        padding: 0.4rem;
+        border-radius: 1.2rem;
+        background: #e8eefc;
+    }
+
+    &__section {
+        flex: 1;
+        min-height: 4rem;
+        padding: 0.6rem 1rem;
+        border: 0;
+        border-radius: 0.9rem;
+        font-size: 1.4rem;
+        font-weight: 700;
+        color: #1e3a8a;
+        background: transparent;
+        cursor: pointer;
+
+        &--active {
+            color: #fff;
+            background: #1e3a8a;
+            box-shadow: 0 2px 6px rgb(30 58 138 / 30%);
+        }
+    }
+
     &__list {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(28rem, 1fr));

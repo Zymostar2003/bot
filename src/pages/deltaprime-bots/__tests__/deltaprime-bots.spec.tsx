@@ -15,6 +15,11 @@ jest.mock('@/external/bot-skeleton', () => ({
     save_types: { UNSAVED: 'unsaved' },
 }));
 
+jest.mock('../multi-match-panel', () => ({
+    __esModule: true,
+    default: () => <div data-testid='multi-match-panel' />,
+}));
+
 jest.mock('../bots', () => ({
     DELTAPRIME_BOTS: [
         {
@@ -167,5 +172,28 @@ describe('Deltaprime Bots', () => {
         // Block ids must be unique or Blockly drops the duplicates when it loads the file.
         const ids = Array.from(doc.querySelectorAll('block')).map(block => block.getAttribute('id'));
         expect(new Set(ids).size).toBe(ids.length);
+    });
+});
+
+describe('DeltaprimeBots sections', () => {
+    beforeEach(() => window.sessionStorage.clear());
+
+    it('shows the scalper bots first and the Multi-Digit Matches bot on its own tab', () => {
+        render(<DeltaprimeBots />);
+        expect(screen.getByRole('tab', { name: 'Scalper bots' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('Universal Risk Manager')).toBeInTheDocument();
+        expect(screen.queryByTestId('multi-match-panel')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Multi-Digit Matches' }));
+        expect(screen.getByTestId('multi-match-panel')).toBeInTheDocument();
+        expect(screen.queryByText('Universal Risk Manager')).not.toBeInTheDocument();
+    });
+
+    it('remembers the chosen tab when the page is opened again', () => {
+        const { unmount } = render(<DeltaprimeBots />);
+        fireEvent.click(screen.getByRole('tab', { name: 'Multi-Digit Matches' }));
+        unmount();
+        render(<DeltaprimeBots />);
+        expect(screen.getByRole('tab', { name: 'Multi-Digit Matches' })).toHaveAttribute('aria-selected', 'true');
     });
 });

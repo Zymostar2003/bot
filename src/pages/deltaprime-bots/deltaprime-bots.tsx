@@ -30,10 +30,34 @@ const StarIcon = () => (
     </svg>
 );
 
+// The tab has two sections: the scalper bots (loaded into Bot Builder) and the Multi-Digit Matches bot (runs here).
+type TSection = 'scalper' | 'multi-match';
+const SECTIONS: { id: TSection; label: string }[] = [
+    { id: 'scalper', label: 'Scalper bots' },
+    { id: 'multi-match', label: 'Multi-Digit Matches' },
+];
+const SECTION_KEY = 'deltaprime_bots_section';
+const readSection = (): TSection => {
+    try {
+        return window.sessionStorage.getItem(SECTION_KEY) === 'multi-match' ? 'multi-match' : 'scalper';
+    } catch {
+        return 'scalper';
+    }
+};
+
 const DeltaprimeBots = observer(() => {
     const { dashboard } = useStore();
     const [loading_id, setLoadingId] = React.useState<string | null>(null);
     const [error, setError] = React.useState('');
+    const [section, setSection] = React.useState<TSection>(readSection);
+    const chooseSection = (next: TSection) => {
+        setSection(next);
+        try {
+            window.sessionStorage.setItem(SECTION_KEY, next);
+        } catch {
+            /* storage blocked */
+        }
+    };
 
     const openBot = async (bot: TDeltaprimeBot) => {
         if (loading_id) return;
@@ -58,38 +82,68 @@ const DeltaprimeBots = observer(() => {
                     {error}
                 </p>
             )}
-            <MultiMatchPanel />
-            <div className='deltaprime-bots__list'>
-                {DELTAPRIME_BOTS.map(bot => (
-                    <article key={bot.id} className='deltaprime-bots__card'>
-                        <span className='deltaprime-bots__badge'>{bot.badge}</span>
-                        <header className='deltaprime-bots__header'>
-                            <RobotIcon />
-                            <h3 className='deltaprime-bots__name'>{bot.name}</h3>
-                        </header>
-                        <div className='deltaprime-bots__stars' aria-label='Rated 5 out of 5'>
-                            {[0, 1, 2, 3, 4].map(index => (
-                                <StarIcon key={index} />
-                            ))}
-                        </div>
-                        <p className='deltaprime-bots__description'>{bot.description}</p>
-                        <button
-                            type='button'
-                            className='deltaprime-bots__load'
-                            onClick={() => openBot(bot)}
-                            disabled={loading_id !== null}
-                            aria-busy={loading_id === bot.id}
-                            aria-label={`Load ${bot.name}`}
-                        >
-                            {loading_id === bot.id ? (
-                                <Localize i18n_default_text='Loading…' />
-                            ) : (
-                                <Localize i18n_default_text='Load bot' />
-                            )}
-                        </button>
-                    </article>
+            <div className='deltaprime-bots__sections' role='tablist' aria-label='Deltaprime bots'>
+                {SECTIONS.map(({ id, label }) => (
+                    <button
+                        key={id}
+                        type='button'
+                        role='tab'
+                        id={`deltaprime-bots-tab-${id}`}
+                        aria-selected={section === id}
+                        aria-controls={`deltaprime-bots-panel-${id}`}
+                        className={`deltaprime-bots__section${section === id ? ' deltaprime-bots__section--active' : ''}`}
+                        onClick={() => chooseSection(id)}
+                    >
+                        {label}
+                    </button>
                 ))}
             </div>
+            {section === 'multi-match' ? (
+                <div
+                    role='tabpanel'
+                    id='deltaprime-bots-panel-multi-match'
+                    aria-labelledby='deltaprime-bots-tab-multi-match'
+                >
+                    <MultiMatchPanel />
+                </div>
+            ) : (
+                <div
+                    className='deltaprime-bots__list'
+                    role='tabpanel'
+                    id='deltaprime-bots-panel-scalper'
+                    aria-labelledby='deltaprime-bots-tab-scalper'
+                >
+                    {DELTAPRIME_BOTS.map(bot => (
+                        <article key={bot.id} className='deltaprime-bots__card'>
+                            <span className='deltaprime-bots__badge'>{bot.badge}</span>
+                            <header className='deltaprime-bots__header'>
+                                <RobotIcon />
+                                <h3 className='deltaprime-bots__name'>{bot.name}</h3>
+                            </header>
+                            <div className='deltaprime-bots__stars' aria-label='Rated 5 out of 5'>
+                                {[0, 1, 2, 3, 4].map(index => (
+                                    <StarIcon key={index} />
+                                ))}
+                            </div>
+                            <p className='deltaprime-bots__description'>{bot.description}</p>
+                            <button
+                                type='button'
+                                className='deltaprime-bots__load'
+                                onClick={() => openBot(bot)}
+                                disabled={loading_id !== null}
+                                aria-busy={loading_id === bot.id}
+                                aria-label={`Load ${bot.name}`}
+                            >
+                                {loading_id === bot.id ? (
+                                    <Localize i18n_default_text='Loading…' />
+                                ) : (
+                                    <Localize i18n_default_text='Load bot' />
+                                )}
+                            </button>
+                        </article>
+                    ))}
+                </div>
+            )}
         </div>
     );
 });
