@@ -180,6 +180,15 @@
         }
     }
 
+    // Phones: the open panel's top bar started 0.9rem above the header's bottom edge, touching the wallet
+    // (account) button. A shorter panel opens lower (the open position is its own height above the closed one), so
+    // its top lands 0.8rem below the header while its bottom stays where it was.
+    &__container--mobile .dc-drawer {
+        @include mobile-or-tablet-screen {
+            height: calc(100% - 11.8rem) !important;
+        }
+    }
+
     &__clear-button {
         @include mobile-or-tablet-screen {
             position: absolute !important;
