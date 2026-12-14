@@ -22,8 +22,6 @@ import AccountSwitcher from './account-switcher';
 import DerivAccountBadge from './deriv-account-badge';
 import MenuItems from './menu-items';
 import MobileMenu from './mobile-menu';
-import PlatformSwitcher from './platform-switcher';
-import RefreshButton from './refresh-button';
 import './header.scss';
 
 type TAppHeaderProps = {
@@ -205,10 +203,7 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
             <Wrapper variant='left'>
                 <AppLogo />
                 <MobileMenu />
-                <RefreshButton />
-                {isDesktop && <MenuItems.TradershubLink />}
                 {isDesktop && <MenuItems />}
-                {isDesktop && <PlatformSwitcher />}
             </Wrapper>
             <Wrapper variant='right'>
                 {!isDesktop && <PWAInstallButton variant='primary' size='medium' />}
