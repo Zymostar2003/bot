@@ -30,6 +30,15 @@ jest.mock('../bots', () => ({
             loadXml: () => Promise.resolve('<xml is_dbot="true"><block type="trade_definition"/></xml>'),
         },
     ],
+    NORMAL_BOTS: [
+        {
+            id: 'normal-over-under-recovery',
+            name: 'Over/Under Recovery',
+            description: 'Test normal bot',
+            badge: 'NEW',
+            loadXml: () => Promise.resolve('<xml is_dbot="true"><block type="trade_definition"/></xml>'),
+        },
+    ],
 }));
 
 // Jest stubs XML files and has no @/xml alias, so each bot file resolves to its own name here:
@@ -57,6 +66,21 @@ jest.mock('@/xml/deltaprime/tick-momentum.xml', () => ({ __esModule: true, defau
 jest.mock('@/xml/deltaprime/cold-digit-differs.xml', () => ({ __esModule: true, default: 'cold-digit-differs' }), {
     virtual: true,
 });
+jest.mock(
+    '@/xml/deltaprime/normal-over-under-recovery.xml',
+    () => ({ __esModule: true, default: 'normal-over-under-recovery' }),
+    { virtual: true }
+);
+jest.mock(
+    '@/xml/deltaprime/normal-general-tick-skip.xml',
+    () => ({ __esModule: true, default: 'normal-general-tick-skip' }),
+    { virtual: true }
+);
+jest.mock(
+    '@/xml/deltaprime/normal-even-odd-switcher.xml',
+    () => ({ __esModule: true, default: 'normal-even-odd-switcher' }),
+    { virtual: true }
+);
 
 const XML_DIR = path.resolve(__dirname, '../../../xml/deltaprime');
 const XML_PATH = path.join(XML_DIR, 'universal-risk-manager.xml');
@@ -75,6 +99,12 @@ const STANDALONE_BOTS = [
     { id: 'over-one-recovery', contract: 'overunder' },
     { id: 'tick-momentum', contract: 'callput' },
     { id: 'cold-digit-differs', contract: 'matchesdiffers' },
+];
+// The Normal bots tab, which skips ticks between trades.
+const NORMAL_BOT_FILES = [
+    { id: 'normal-over-under-recovery', contract: 'overunder' },
+    { id: 'normal-general-tick-skip', contract: 'evenodd' },
+    { id: 'normal-even-odd-switcher', contract: 'evenodd' },
 ];
 
 describe('Deltaprime Bots', () => {
@@ -149,7 +179,53 @@ describe('Deltaprime Bots', () => {
         }
     });
 
-    it.each(STANDALONE_BOTS)('ships a complete, well-formed $id bot', ({ id, contract }) => {
+    it('opens every normal bot from its own XML file', async () => {
+        const { NORMAL_BOTS } = jest.requireActual('../bots');
+        expect(NORMAL_BOTS).toHaveLength(3);
+        for (const bot of NORMAL_BOTS) {
+            expect(bot.description.length).toBeLessThanOrEqual(30);
+            await expect(bot.loadXml()).resolves.toBe(bot.id);
+            expect(fs.existsSync(path.join(XML_DIR, `${bot.id}.xml`))).toBe(true);
+        }
+    });
+
+    it.each(NORMAL_BOT_FILES.map(({ id }) => id))(
+        '%s buys only after skipping as many ticks as the contract lasts',
+        id => {
+            const doc = parseXml(`${id}.xml`);
+            const varName = (block: Element | null | undefined) =>
+                block?.querySelector(':scope > field[name="VAR"]')?.textContent;
+
+            // The contract length is the Duration (ticks) variable.
+            const duration = doc.querySelector(
+                'block[type="trade_definition_tradeoptions"] > value[name="DURATION"] > block'
+            );
+            expect(varName(duration)).toBe('Duration (ticks)');
+
+            // Before Purchase counts ticks, and every purchase sits behind "Ticks Seen > Duration (ticks)".
+            const stack = doc.querySelector('block[type="before_purchase"] > statement > block');
+            expect(stack?.getAttribute('type')).toBe('math_change');
+            expect(varName(stack)).toBe('Ticks Seen');
+            const gate = stack?.querySelector(':scope > next > block[type="controls_if"]');
+            const condition = gate?.querySelector(':scope > value[name="IF0"] > block[type="logic_compare"]');
+            expect(condition?.querySelector(':scope > field[name="OP"]')?.textContent).toBe('GT');
+            expect(varName(condition?.querySelector(':scope > value[name="A"] > block'))).toBe('Ticks Seen');
+            expect(varName(condition?.querySelector(':scope > value[name="B"] > block'))).toBe('Duration (ticks)');
+            const purchases = doc.querySelectorAll('block[type="before_purchase"] block[type="purchase"]');
+            expect(purchases.length).toBeGreaterThan(0);
+            purchases.forEach(purchase => expect(gate?.contains(purchase)).toBe(true));
+
+            // The count restarts at -1 after each trade: the first pass is on the tick the bot already saw.
+            const resets = Array.from(doc.querySelectorAll('block[type="variables_set"]')).filter(
+                block =>
+                    varName(block) === 'Ticks Seen' &&
+                    block.querySelector(':scope > value > block[type="math_number"] > field')?.textContent === '-1'
+            );
+            expect(resets).toHaveLength(2); // once at start, once before Trade again
+        }
+    );
+
+    it.each([...STANDALONE_BOTS, ...NORMAL_BOT_FILES])('ships a complete, well-formed $id bot', ({ id, contract }) => {
         const doc = parseXml(`${id}.xml`);
         const types = blockTypes(doc);
         expect(types).toEqual(
@@ -187,6 +263,15 @@ describe('DeltaprimeBots sections', () => {
         fireEvent.click(screen.getByRole('tab', { name: 'Multi-Digit Matches' }));
         expect(screen.getByTestId('multi-match-panel')).toBeInTheDocument();
         expect(screen.queryByText('Universal Risk Manager')).not.toBeInTheDocument();
+    });
+
+    it('lists the normal bots on their own tab', () => {
+        render(<DeltaprimeBots />);
+        fireEvent.click(screen.getByRole('tab', { name: 'Normal bots' }));
+        expect(screen.getByRole('tab', { name: 'Normal bots' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('Over/Under Recovery')).toBeInTheDocument();
+        expect(screen.queryByText('Universal Risk Manager')).not.toBeInTheDocument();
+        expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'deltaprime-bots-panel-normal');
     });
 
     it('remembers the chosen tab when the page is opened again', () => {

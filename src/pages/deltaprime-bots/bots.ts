@@ -49,3 +49,30 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
         loadXml: () => import('@/xml/deltaprime/cold-digit-differs.xml').then(module => module.default),
     },
 ];
+
+// The Normal bots never buy on every tick: after each trade they let as many ticks pass as the contract lasts, then
+// buy on the next one (1-tick contracts skip 1 tick, 2-tick contracts skip 2, …). Their Duration (ticks) variable
+// sets both the contract length and the skip.
+export const NORMAL_BOTS: TDeltaprimeBot[] = [
+    {
+        id: 'normal-over-under-recovery',
+        name: 'Over/Under Recovery',
+        description: 'Over/Under with your recovery',
+        badge: 'NEW',
+        loadXml: () => import('@/xml/deltaprime/normal-over-under-recovery.xml').then(module => module.default),
+    },
+    {
+        id: 'normal-general-tick-skip',
+        name: 'General Tick Skip',
+        description: 'Any trade, skips ticks',
+        badge: 'NEW',
+        loadXml: () => import('@/xml/deltaprime/normal-general-tick-skip.xml').then(module => module.default),
+    },
+    {
+        id: 'normal-even-odd-switcher',
+        name: 'Even/Odd Switcher',
+        description: 'Even/Odd, switches on loss',
+        badge: 'NEW',
+        loadXml: () => import('@/xml/deltaprime/normal-even-odd-switcher.xml').then(module => module.default),
+    },
+];

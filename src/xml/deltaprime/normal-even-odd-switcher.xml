@@ -1,0 +1,493 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<xml xmlns="https://developers.google.com/blockly/xml" is_dbot="true" collection="false">
+  <variables>
+    <variable id="neo_v1">Side</variable>
+    <variable id="neo_v2">Initial Stake</variable>
+    <variable id="neo_v3">Stake</variable>
+    <variable id="neo_v4">Martingale</variable>
+    <variable id="neo_v5">Recovery Steps</variable>
+    <variable id="neo_v6">Max Recovery Steps</variable>
+    <variable id="neo_v7">Duration (ticks)</variable>
+    <variable id="neo_v8">Take Profit</variable>
+    <variable id="neo_v9">Stop Loss</variable>
+    <variable id="neo_v10">Ticks Seen</variable>
+  </variables>
+  <block type="trade_definition" id="neo_trade" deletable="false" x="0" y="0">
+    <statement name="TRADE_OPTIONS">
+      <block type="trade_definition_market" id="neo_market" deletable="false" movable="false">
+        <field name="MARKET_LIST">synthetic_index</field>
+        <field name="SUBMARKET_LIST">random_index</field>
+        <field name="SYMBOL_LIST">R_100</field>
+        <next>
+          <block type="trade_definition_tradetype" id="neo_tradetype" deletable="false" movable="false">
+            <field name="TRADETYPECAT_LIST">digits</field>
+            <field name="TRADETYPE_LIST">evenodd</field>
+            <next>
+              <block type="trade_definition_contracttype" id="neo_contracttype" deletable="false" movable="false">
+                <field name="TYPE_LIST">both</field>
+                <next>
+                  <block type="trade_definition_candleinterval" id="neo_candle" deletable="false" movable="false">
+                    <field name="CANDLEINTERVAL_LIST">60</field>
+                    <next>
+                      <block type="trade_definition_restartbuysell" id="neo_restartbuysell" deletable="false" movable="false">
+                        <field name="TIME_MACHINE_ENABLED">FALSE</field>
+                        <next>
+                          <block type="trade_definition_restartonerror" id="neo_restarterror" deletable="false" movable="false">
+                            <field name="RESTARTONERROR">TRUE</field>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="INITIALIZATION">
+      <block type="variables_set" id="neo_set_11">
+        <field name="VAR" id="neo_v1">Side</field>
+        <value name="VALUE">
+          <block type="text" id="neo_text_10">
+            <field name="TEXT">EVEN</field>
+          </block>
+        </value>
+        <next>
+          <block type="variables_set" id="neo_set_13">
+            <field name="VAR" id="neo_v2">Initial Stake</field>
+            <value name="VALUE">
+              <block type="math_number" id="neo_num_12">
+                <field name="NUM">1</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="neo_set_15">
+                <field name="VAR" id="neo_v3">Stake</field>
+                <value name="VALUE">
+                  <block type="variables_get" id="neo_get_14">
+                    <field name="VAR" id="neo_v2">Initial Stake</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="variables_set" id="neo_set_17">
+                    <field name="VAR" id="neo_v4">Martingale</field>
+                    <value name="VALUE">
+                      <block type="math_number" id="neo_num_16">
+                        <field name="NUM">2.1</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="neo_set_19">
+                        <field name="VAR" id="neo_v5">Recovery Steps</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="neo_num_18">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="neo_set_21">
+                            <field name="VAR" id="neo_v6">Max Recovery Steps</field>
+                            <value name="VALUE">
+                              <block type="math_number" id="neo_num_20">
+                                <field name="NUM">5</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="neo_set_23">
+                                <field name="VAR" id="neo_v7">Duration (ticks)</field>
+                                <value name="VALUE">
+                                  <block type="math_number" id="neo_num_22">
+                                    <field name="NUM">1</field>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="variables_set" id="neo_set_25">
+                                    <field name="VAR" id="neo_v8">Take Profit</field>
+                                    <value name="VALUE">
+                                      <block type="math_number" id="neo_num_24">
+                                        <field name="NUM">5</field>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="variables_set" id="neo_set_27">
+                                        <field name="VAR" id="neo_v9">Stop Loss</field>
+                                        <value name="VALUE">
+                                          <block type="math_number" id="neo_num_26">
+                                            <field name="NUM">30</field>
+                                          </block>
+                                        </value>
+                                        <next>
+                                          <block type="variables_set" id="neo_set_88">
+                                            <field name="VAR" id="neo_v10">Ticks Seen</field>
+                                            <value name="VALUE">
+                                              <block type="math_number" id="neo_num_87">
+                                                <field name="NUM">-1</field>
+                                              </block>
+                                            </value>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="SUBMARKET">
+      <block type="trade_definition_tradeoptions" id="neo_options">
+        <mutation has_first_barrier="false" has_second_barrier="false" has_prediction="false"/>
+        <field name="DURATIONTYPE_LIST">t</field>
+        <value name="DURATION">
+          <shadow type="math_number_positive" id="neo_duration">
+            <field name="NUM">1</field>
+          </shadow>
+          <block type="variables_get" id="neo_get_53">
+            <field name="VAR" id="neo_v7">Duration (ticks)</field>
+          </block>
+        </value>
+        <value name="AMOUNT">
+          <block type="variables_get" id="neo_get_54">
+            <field name="VAR" id="neo_v3">Stake</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+  <block type="before_purchase" id="neo_before" deletable="false" x="0" y="900">
+    <statement name="BEFOREPURCHASE_STACK">
+      <block type="math_change" id="neo_change_55">
+        <field name="VAR" id="neo_v10">Ticks Seen</field>
+        <value name="DELTA">
+          <shadow type="math_number" id="neo_delta_56">
+            <field name="NUM">1</field>
+          </shadow>
+        </value>
+        <next>
+          <block type="controls_if" id="neo_if_60">
+            <value name="IF0">
+              <block type="logic_compare" id="neo_cmp_59">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="variables_get" id="neo_get_57">
+                    <field name="VAR" id="neo_v10">Ticks Seen</field>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="neo_get_58">
+                    <field name="VAR" id="neo_v7">Duration (ticks)</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="controls_if" id="neo_if_34">
+                <mutation else="1"/>
+                <value name="IF0">
+                  <block type="logic_compare" id="neo_cmp_31">
+                    <field name="OP">EQ</field>
+                    <value name="A">
+                      <block type="text_changeCase" id="neo_case_29">
+                        <field name="CASE">UPPERCASE</field>
+                        <value name="TEXT">
+                          <block type="variables_get" id="neo_get_28">
+                            <field name="VAR" id="neo_v1">Side</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="text" id="neo_text_30">
+                        <field name="TEXT">EVEN</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <statement name="DO0">
+                  <block type="purchase" id="neo_buy_32">
+                    <field name="PURCHASE_LIST">DIGITEVEN</field>
+                  </block>
+                </statement>
+                <statement name="ELSE">
+                  <block type="purchase" id="neo_buy_33">
+                    <field name="PURCHASE_LIST">DIGITODD</field>
+                  </block>
+                </statement>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+  <block type="after_purchase" id="neo_after" x="0" y="1250">
+    <statement name="AFTERPURCHASE_STACK">
+      <block type="controls_if" id="neo_if_86">
+        <mutation else="1"/>
+        <value name="IF0">
+          <block type="logic_operation" id="neo_and_68">
+            <field name="OP">AND</field>
+            <value name="A">
+              <block type="logic_compare" id="neo_cmp_63">
+                <field name="OP">LT</field>
+                <value name="A">
+                  <block type="total_profit" id="neo_profit_61"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="neo_get_62">
+                    <field name="VAR" id="neo_v8">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <value name="B">
+              <block type="logic_compare" id="neo_cmp_67">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="total_profit" id="neo_profit_64"/>
+                </value>
+                <value name="B">
+                  <block type="math_single" id="neo_neg_66">
+                    <field name="OP">NEG</field>
+                    <value name="NUM">
+                      <block type="variables_get" id="neo_get_65">
+                        <field name="VAR" id="neo_v9">Stop Loss</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="controls_if" id="neo_if_74">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="contract_check_result" id="neo_won_69">
+                <field name="CHECK_RESULT">win</field>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="notify" id="neo_notify_70">
+                <field name="NOTIFICATION_TYPE">success</field>
+                <field name="NOTIFICATION_SOUND">earned-money</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="neo_text_71">
+                    <field name="TEXT">Winning trade!</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="variables_set" id="neo_set_36">
+                    <field name="VAR" id="neo_v3">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="neo_get_35">
+                        <field name="VAR" id="neo_v2">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="neo_set_38">
+                        <field name="VAR" id="neo_v5">Recovery Steps</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="neo_num_37">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="notify" id="neo_notify_72">
+                <field name="NOTIFICATION_TYPE">warn</field>
+                <field name="NOTIFICATION_SOUND">severe-error</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="neo_text_73">
+                    <field name="TEXT">Losing trade!</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="variables_set" id="neo_set_42">
+                    <field name="VAR" id="neo_v3">Stake</field>
+                    <value name="VALUE">
+                      <block type="math_arithmetic" id="neo_math_41">
+                        <field name="OP">MULTIPLY</field>
+                        <value name="A">
+                          <block type="variables_get" id="neo_get_39">
+                            <field name="VAR" id="neo_v3">Stake</field>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="variables_get" id="neo_get_40">
+                            <field name="VAR" id="neo_v4">Martingale</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="math_change" id="neo_change_43">
+                        <field name="VAR" id="neo_v5">Recovery Steps</field>
+                        <value name="DELTA">
+                          <shadow type="math_number" id="neo_delta_44">
+                            <field name="NUM">1</field>
+                          </shadow>
+                        </value>
+                        <next>
+                          <block type="controls_if" id="neo_if_9">
+                            <mutation else="1"/>
+                            <value name="IF0">
+                              <block type="logic_compare" id="neo_cmp_4">
+                                <field name="OP">EQ</field>
+                                <value name="A">
+                                  <block type="text_changeCase" id="neo_case_2">
+                                    <field name="CASE">UPPERCASE</field>
+                                    <value name="TEXT">
+                                      <block type="variables_get" id="neo_get_1">
+                                        <field name="VAR" id="neo_v1">Side</field>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </value>
+                                <value name="B">
+                                  <block type="text" id="neo_text_3">
+                                    <field name="TEXT">EVEN</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <statement name="DO0">
+                              <block type="variables_set" id="neo_set_6">
+                                <field name="VAR" id="neo_v1">Side</field>
+                                <value name="VALUE">
+                                  <block type="text" id="neo_text_5">
+                                    <field name="TEXT">ODD</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </statement>
+                            <statement name="ELSE">
+                              <block type="variables_set" id="neo_set_8">
+                                <field name="VAR" id="neo_v1">Side</field>
+                                <value name="VALUE">
+                                  <block type="text" id="neo_text_7">
+                                    <field name="TEXT">EVEN</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </statement>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <next>
+              <block type="controls_if" id="neo_if_52">
+                <value name="IF0">
+                  <block type="logic_compare" id="neo_cmp_47">
+                    <field name="OP">GT</field>
+                    <value name="A">
+                      <block type="variables_get" id="neo_get_45">
+                        <field name="VAR" id="neo_v5">Recovery Steps</field>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="neo_get_46">
+                        <field name="VAR" id="neo_v6">Max Recovery Steps</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <statement name="DO0">
+                  <block type="variables_set" id="neo_set_49">
+                    <field name="VAR" id="neo_v3">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="neo_get_48">
+                        <field name="VAR" id="neo_v2">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="neo_set_51">
+                        <field name="VAR" id="neo_v5">Recovery Steps</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="neo_num_50">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </statement>
+                <next>
+                  <block type="variables_set" id="neo_set_76">
+                    <field name="VAR" id="neo_v10">Ticks Seen</field>
+                    <value name="VALUE">
+                      <block type="math_number" id="neo_num_75">
+                        <field name="NUM">-1</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="trade_again" id="neo_again_77"/>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </statement>
+        <statement name="ELSE">
+          <block type="controls_if" id="neo_if_85">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="logic_compare" id="neo_cmp_80">
+                <field name="OP">GTE</field>
+                <value name="A">
+                  <block type="total_profit" id="neo_profit_78"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="neo_get_79">
+                    <field name="VAR" id="neo_v8">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="text_print" id="neo_print_81">
+                <value name="TEXT">
+                  <shadow type="text" id="neo_text_82">
+                    <field name="TEXT">Kichele</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="text_print" id="neo_print_83">
+                <value name="TEXT">
+                  <shadow type="text" id="neo_text_84">
+                    <field name="TEXT">Manyoya</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+          </block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+</xml>
