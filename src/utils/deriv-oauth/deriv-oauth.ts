@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '@/utils/fetch-with-timeout';
 import { DEFAULT_OAUTH_CLIENT_ID, OAUTH_CALLBACK_PATH } from './client-id';
 import { createCodeChallenge, createCodeVerifier, randomString } from './pkce';
 
@@ -100,7 +101,7 @@ export const completeOAuthLogin = async (search: string): Promise<TOAuthToken & 
 
     let response: Response;
     try {
-        response = await fetch(TOKEN_EXCHANGE_PATH, {
+        response = await fetchWithTimeout(TOKEN_EXCHANGE_PATH, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'same-origin',

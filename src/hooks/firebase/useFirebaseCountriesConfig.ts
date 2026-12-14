@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { HUB_ENABLED_COUNTRY_LIST } from '@/components/layout/header/utils';
+import { fetchWithTimeout } from '@/utils/fetch-with-timeout';
 
 const REMOTE_CONFIG_URL_STAGING =
     'https://app-config-staging.firebaseio.com/remote_config/deriv-app/hub_enabled_country_list.json';
@@ -23,7 +24,7 @@ export const useFirebaseCountriesConfig = () => {
 
                 const REMOTE_CONFIG_URL = process.env.APP_ENV === 'production' ? PRODUCTION_URL : STAGING_URL;
 
-                const response = await fetch(REMOTE_CONFIG_URL);
+                const response = await fetchWithTimeout(REMOTE_CONFIG_URL);
 
                 if (!response.ok) {
                     throw new Error('Network response was not ok');

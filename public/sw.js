@@ -1,10 +1,27 @@
 // Comprehensive Service Worker for Deriv Bot Offline Functionality
-const CACHE_NAME = 'deriv-bot-v2';
+const CACHE_NAME = 'deriv-bot-v3';
 const OFFLINE_URL = '/offline.html';
 const HEARTBEAT_PATH = '/ping.txt';
 
 // Files to cache immediately on install
 const PRECACHE_URLS = ['/', '/index.html', '/offline.html', '/manifest.json', '/deriv-logo.svg'];
+
+// Chrome never gives up on a request the service worker is answering, and after the Wi-Fi drops (or switches to
+// mobile data) a request sent over the dead connection can hang for minutes. One service worker answers every open
+// tab of the site, so a hung request froze all of them until the browser tab was closed. Every network request
+// here therefore has a deadline, after which the cached copy (or the offline page) answers instead.
+const NAVIGATION_TIMEOUT_MS = 8000;
+const REQUEST_TIMEOUT_MS = 10000;
+
+// Races the request against a timer rather than passing it an abort signal: a page navigation request can't take
+// extra fetch options in older Chrome versions.
+function fetchWithTimeout(request, timeout_ms) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Network timeout')), timeout_ms);
+    });
+    return Promise.race([fetch(request), timeout]).finally(() => clearTimeout(timer));
+}
 
 console.log('[SW] Service worker script loaded');
 
@@ -163,7 +180,7 @@ function isAppRoute(url) {
 async function handleNavigation(request) {
     const url = new URL(request.url);
     try {
-        const networkResponse = await fetch(request);
+        const networkResponse = await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS);
 
         if (networkResponse.ok && !networkResponse.redirected && isAppRoute(url)) {
             const cache = await caches.open(CACHE_NAME);
@@ -206,7 +223,7 @@ async function handleStaticAsset(request) {
         }
 
         // Try network
-        const networkResponse = await fetch(request);
+        const networkResponse = await fetchWithTimeout(request, REQUEST_TIMEOUT_MS);
 
         if (networkResponse.ok) {
             // Cache successful responses
@@ -235,7 +252,7 @@ async function handleApiRequest(request) {
         console.log('[SW] Handling API request:', request.url);
 
         // Always try network first for API requests
-        const networkResponse = await fetch(request, { timeout: 5000 });
+        const networkResponse = await fetchWithTimeout(request, REQUEST_TIMEOUT_MS);
         return networkResponse;
     } catch (error) {
         console.log('[SW] API request failed, returning offline response');
@@ -267,7 +284,7 @@ async function handleGenericRequest(request) {
         console.log('[SW] Handling generic request:', request.url);
 
         // Try network first
-        const networkResponse = await fetch(request);
+        const networkResponse = await fetchWithTimeout(request, REQUEST_TIMEOUT_MS);
 
         if (networkResponse.ok) {
             // Cache successful responses

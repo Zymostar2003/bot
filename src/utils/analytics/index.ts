@@ -1,5 +1,6 @@
 import Cookies from 'js-cookie';
 import { getAppId, LocalStore, MAX_MOBILE_WIDTH } from '@/components/shared';
+import { fetchWithTimeout } from '@/utils/fetch-with-timeout';
 import { Analytics } from '@deriv-com/analytics';
 import getCountry from '../getCountry';
 import FIREBASE_INIT_DATA from '../remote_config.json';
@@ -10,7 +11,7 @@ export const AnalyticsInitializer = async () => {
         ?.join('');
 
     if (process.env.REMOTE_CONFIG_URL) {
-        const flags = await fetch(process.env.REMOTE_CONFIG_URL)
+        const flags = await fetchWithTimeout(String(process.env.REMOTE_CONFIG_URL))
             .then(res => res.json())
             .catch(() => FIREBASE_INIT_DATA);
         if (process.env.RUDDERSTACK_KEY && flags?.tracking_rudderstack) {
