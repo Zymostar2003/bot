@@ -123,10 +123,20 @@ const showServiceWorkerHistory = () => {
     worker.postMessage({ type: 'GET_SW_LOG' }, [channel.port2]);
 };
 
+const APP_VERSION = process.env.APP_VERSION || 'unknown';
+
+const swState = () => {
+    if (!('serviceWorker' in navigator)) return 'not supported';
+    if (navigator.serviceWorker.controller) return 'on (controls this page)';
+    return 'off for this page';
+};
+
 /** The whole black box as text, for pasting into a bug report. */
 export const blackBoxText = (saved_alive_at: string) =>
     [
         `Debug log copied ${new Date().toString()}`,
+        `App version: ${APP_VERSION}`,
+        `Service worker: ${swState()}`,
         `Page: ${window.location.pathname}${window.location.hash}`,
         `Browser: ${navigator.userAgent}`,
         `Online now: ${navigator.onLine}`,
@@ -198,7 +208,10 @@ export const startDebugConsole = async () => {
         lines.forEach(line => console.info(line)); // eslint-disable-line no-console
         startFreezeWatch();
         addCopyButton(saved.alive_at);
-        debugLog('debug', `console on; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`);
+        debugLog(
+            'debug',
+            `console on; app ${APP_VERSION}; service worker ${swState()}; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`
+        );
         // Requests the background script (service worker) gave up on, which its own console would hide.
         navigator.serviceWorker?.addEventListener('message', event => {
             if (event.data?.type === 'SW_LOG') debugLog('sw', String(event.data.message));

@@ -1,5 +1,5 @@
 // Comprehensive Service Worker for Deriv Bot Offline Functionality
-const CACHE_NAME = 'deriv-bot-v4';
+const CACHE_NAME = 'deriv-bot-v5';
 const OFFLINE_URL = '/offline.html';
 const HEARTBEAT_PATH = '/ping.txt';
 
@@ -12,6 +12,29 @@ const PRECACHE_URLS = ['/', '/index.html', '/offline.html', '/manifest.json', '/
 // here therefore has a deadline, after which the cached copy (or the offline page) answers instead.
 const NAVIGATION_TIMEOUT_MS = 8000;
 const REQUEST_TIMEOUT_MS = 10000;
+// Saving a copy reads the whole response body. Over a connection that dropped mid-download that read never ends,
+// and the page used to wait for it: the copy was saved *before* the response was handed over, and the timeouts
+// above only cover the response starting, not its body. Copies are now saved in the background, given up after this.
+const CACHE_PUT_TIMEOUT_MS = 30000;
+
+// Saves a copy without holding up the response the page is waiting for.
+function saveCopy(event, key, response) {
+    const copy = response.clone();
+    let timer;
+    const save = Promise.race([
+        caches.open(CACHE_NAME).then(cache => cache.put(key, copy)),
+        new Promise(resolve => {
+            timer = setTimeout(resolve, CACHE_PUT_TIMEOUT_MS);
+        }),
+    ])
+        .catch(() => undefined)
+        .finally(() => clearTimeout(timer));
+    try {
+        event.waitUntil(save);
+    } catch {
+        // The event already finished: the save still runs while the worker is awake.
+    }
+}
 
 // The last steps taken, for the on-phone debug console (?debug=1): sent to the open pages, and kept for a page that
 // loads afterwards (such as the one a timed-out page load fell back for).
@@ -166,10 +189,10 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    event.respondWith(handleRequest(request));
+    event.respondWith(handleRequest(request, event));
 });
 
-async function handleRequest(request) {
+async function handleRequest(request, event) {
     const url = new URL(request.url);
     const pathname = url.pathname;
 
@@ -178,13 +201,13 @@ async function handleRequest(request) {
     try {
         // Handle different types of requests
         if (isNavigationRequest(request)) {
-            return await handleNavigation(request);
+            return await handleNavigation(request, event);
         } else if (isStaticAsset(pathname)) {
-            return await handleStaticAsset(request);
+            return await handleStaticAsset(request, event);
         } else if (isApiRequest(url)) {
             return await handleApiRequest(request);
         } else {
-            return await handleGenericRequest(request);
+            return await handleGenericRequest(request, event);
         }
     } catch (error) {
         console.error('[SW] Request handling failed:', error);
@@ -200,14 +223,13 @@ function isAppRoute(url) {
     return url.pathname === '/' || url.pathname === '/index.html' || !/\.[a-z0-9]+$/i.test(url.pathname);
 }
 
-async function handleNavigation(request) {
+async function handleNavigation(request, event) {
     const url = new URL(request.url);
     try {
         const networkResponse = await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS);
 
         if (networkResponse.ok && !networkResponse.redirected && isAppRoute(url)) {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put('/', networkResponse.clone());
+            saveCopy(event, '/', networkResponse);
         }
 
         return networkResponse;
@@ -236,7 +258,7 @@ async function handleNavigation(request) {
 }
 
 // Handle static assets (JS, CSS, images, fonts)
-async function handleStaticAsset(request) {
+async function handleStaticAsset(request, event) {
     try {
         console.log('[SW] Handling static asset:', request.url);
 
@@ -251,10 +273,8 @@ async function handleStaticAsset(request) {
         const networkResponse = await fetchWithTimeout(request, REQUEST_TIMEOUT_MS);
 
         if (networkResponse.ok) {
-            // Cache successful responses
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, networkResponse.clone());
-            console.log('[SW] Cached static asset');
+            // Cache successful responses (in the background: see saveCopy)
+            saveCopy(event, request, networkResponse);
         }
 
         return networkResponse;
@@ -304,7 +324,7 @@ async function handleApiRequest(request) {
 }
 
 // Handle generic requests
-async function handleGenericRequest(request) {
+async function handleGenericRequest(request, event) {
     try {
         console.log('[SW] Handling generic request:', request.url);
 
@@ -312,9 +332,8 @@ async function handleGenericRequest(request) {
         const networkResponse = await fetchWithTimeout(request, REQUEST_TIMEOUT_MS);
 
         if (networkResponse.ok) {
-            // Cache successful responses
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, networkResponse.clone());
+            // Cache successful responses (in the background: see saveCopy)
+            saveCopy(event, request, networkResponse);
         }
 
         return networkResponse;
