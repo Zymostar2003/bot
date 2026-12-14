@@ -3,7 +3,7 @@ import CommonStore from '@/stores/common-store';
 import { TAuthData } from '@/types/api-types';
 import { clearAuthData } from '@/utils/auth-utils';
 import { LivenessMonitor, ReconnectScheduler, sendPing } from '@/utils/connection-recovery';
-import { debugLog } from '@/utils/debug-console';
+import { debugLog, isDebugMode } from '@/utils/debug-console';
 import { observer as globalObserver } from '../../utils/observer';
 import { doUntilDone, socket_state } from '../tradeEngine/utils/helpers';
 import {
@@ -47,6 +47,18 @@ type TApiBaseApi = {
 
 // The sign-in requests behind a connection give up after 15 s; one still pending past this is stuck.
 const OPTIONS_CONNECT_STALE_MS = 30000;
+
+// Debug mode: an API error as one readable line (which request, which code, what message).
+const logApiError = (event: MessageEvent) => {
+    try {
+        const data = JSON.parse(String(event.data));
+        if (!data?.error) return;
+        const request = Object.keys(data.echo_req ?? {}).find(key => !['req_id', 'passthrough'].includes(key));
+        debugLog('api', `${request ?? data.msg_type} failed: ${data.error.code} - ${data.error.message}`);
+    } catch {
+        /* not JSON */
+    }
+};
 
 class APIBase {
     api: TApiBaseApi | null = null;
@@ -140,6 +152,7 @@ class APIBase {
         this.api = generateDerivApiInstance(socket_url);
         this.api?.connection.addEventListener('open', this.onsocketopen);
         this.api?.connection.addEventListener('close', this.onsocketclose);
+        if (isDebugMode()) this.api?.connection.addEventListener('message', logApiError);
     }
 
     async init(force_create_connection = false) {

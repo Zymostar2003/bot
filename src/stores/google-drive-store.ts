@@ -97,6 +97,8 @@ export default class GoogleDriveStore {
     };
 
     initialiseClient = () => {
+        // Google Drive isn't set up for this site (no GD_CLIENT_ID): Google's script would only log an error.
+        if (!this.client_id) return;
         this.client = google.accounts.oauth2.initTokenClient({
             client_id: this.client_id,
             scope: this.scope,
@@ -152,7 +154,7 @@ export default class GoogleDriveStore {
 
     async signIn() {
         if (!this.is_authorised) {
-            await this.client.requestAccessToken();
+            await this.client?.requestAccessToken();
         }
     }
 

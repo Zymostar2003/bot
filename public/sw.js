@@ -1,5 +1,5 @@
 // Comprehensive Service Worker for Deriv Bot Offline Functionality
-const CACHE_NAME = 'deriv-bot-v3';
+const CACHE_NAME = 'deriv-bot-v4';
 const OFFLINE_URL = '/offline.html';
 const HEARTBEAT_PATH = '/ping.txt';
 
@@ -117,6 +117,12 @@ self.addEventListener('fetch', event => {
 
     // Skip chrome-extension and other non-http requests
     if (!request.url.startsWith('http')) {
+        return;
+    }
+
+    // Other sites' requests (ads, analytics, trackers) go straight to the network: holding them here only kept
+    // them waiting on this worker after a drop. Their fonts and images are still cached for offline use.
+    if (url.origin !== self.location.origin && !isStaticAsset(url.pathname)) {
         return;
     }
 
