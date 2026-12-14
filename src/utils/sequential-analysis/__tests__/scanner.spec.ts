@@ -1,10 +1,10 @@
 import { combineRounds, SCAN_TICKS, scanTicks, stageFindings } from '../scanner';
 
-// These tests cover the stages, validation and rounds; the digit-percentage rule has its own spec
-// (digit-pattern.spec.ts), so here it always holds.
+// These tests cover the statistical stages, validation and rounds, which Matches/Differs and Rise/Fall still use;
+// the digit-percentage rule that decides Even/Odd has its own spec (digit-pattern.spec.ts), so here it is off.
 jest.mock('../digit-pattern', () => ({
     ...jest.requireActual('../digit-pattern'),
-    checkDigitPattern: () => ({ met: true, high: [0, 2], low: [4, 6], pcts: Array(10).fill(10) }),
+    hasDigitPattern: () => false,
 }));
 
 const rng = (seed: number) => () => {
@@ -30,9 +30,8 @@ describe('Scanner on the sequential engine', () => {
         expect(scan.best.label).toBe('EVEN');
         expect(scan.validated).toBe(true);
         expect(scan.quality).toBe('SIGNAL');
-        expect(scan.reasons).toHaveLength(6);
+        expect(scan.reasons).toHaveLength(5);
         expect(scan.reasons[0]).toMatch(/^Distribution: EVEN 1000→/);
-        expect(scan.reasons[5]).toMatch(/^Digit pattern \(EVEN\): met/);
     });
 
     it('only ranks the contracts the asset may trade', () => {

@@ -4,7 +4,7 @@
 
 import type { TBotContract } from '@/utils/agent/even-odd-bot';
 import type { TScanQuality } from '@/utils/scanner/types';
-import { checkDigitPattern, describeDigitPattern, hasDigitPattern } from './digit-pattern';
+import { checkDigitPattern, describeDigitPattern, hasDigitPattern, patternConfidence } from './digit-pattern';
 import { analyse, PATTERN_NAME, rankResults, SEQ_WINDOWS, TSeqFamily, TSeqResult } from './engine';
 
 export const VALIDATION_LAG = 5;
@@ -36,6 +36,8 @@ export type TSeqScan = {
     validated: boolean;
     quality: TScanQuality;
     reasons: string[];
+    /** Decided by the digit-percentage rule (Even/Odd, Over 3/4, Under 6/5) rather than the statistical stages. */
+    by_pattern?: boolean;
 };
 
 const pp = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}`;
@@ -66,20 +68,33 @@ export const scanTicks = (ticks: { price: number; digit: number }[], contracts: 
             families,
         }).ranked.filter(r => contracts.includes(r.contract));
 
-    // Even/Odd, Over 3/4 and Under 6/5 also need the digit-percentage pattern on the latest ticks before they
-    // can pass. The validation pass below checks only the trend: the narrow bands move with every tick.
+    // Even/Odd, Over 3/4 and Under 6/5 follow the digit-percentage rule alone, on the last 1000 ticks: a Signal
+    // when it holds, nothing when it doesn't. The Scanner offers no other Over/Under barriers. Matches/Differs and
+    // Rise/Fall keep the statistical stages and their validation.
     const digits = ticks.map(t => t.digit);
     const patterns = new Map<string, ReturnType<typeof checkDigitPattern>>();
     const ranked = run(ticks)
+        .filter(r => r.family !== 'overunder' || hasDigitPattern(r))
         .map(r => {
             if (!hasDigitPattern(r)) return r;
             const check = checkDigitPattern(r, digits);
             patterns.set(r.label, check);
-            return check.met ? r : { ...r, passes: false };
+            return { ...r, passes: check.met, confidence: check.met ? patternConfidence(check) : r.confidence };
         })
         .sort(rankResults);
     const best = ranked[0];
     if (!best) return null;
+    const pattern = patterns.get(best.label);
+    if (pattern) {
+        const reasons = [describeDigitPattern(best.label, pattern), ...stageFindings(best, pattern.met).slice(0, 4)];
+        return {
+            best,
+            validated: pattern.met,
+            quality: pattern.met ? 'SIGNAL' : 'REJECT',
+            reasons,
+            by_pattern: true,
+        };
+    }
     let validated = false;
     if (best.passes && ticks.length > SEQ_WINDOWS[0] + VALIDATION_LAG) {
         const earlier = run(ticks.slice(0, -VALIDATION_LAG)).find(r => r.label === best.label);
@@ -92,10 +107,7 @@ export const scanTicks = (ticks: { price: number; digit: number }[], contracts: 
             : best.passes || (is_trend && best.confidence >= WATCH_CONFIDENCE)
               ? 'WATCH'
               : 'REJECT';
-    const reasons = stageFindings(best, validated);
-    const pattern = patterns.get(best.label);
-    if (pattern) reasons.push(describeDigitPattern(best.label, pattern));
-    return { best, validated, quality, reasons };
+    return { best, validated, quality, reasons: stageFindings(best, validated) };
 };
 
 /** Rounds per scan: every market is scanned again on fresh ticks each round. */
@@ -105,7 +117,8 @@ export const ROUNDS_TO_CONFIRM = 2;
 
 /**
  * One market's result over every round of a scan: the last round's pick, scored by how it did across the
- * rounds. A Signal in the last round that did not also pass in ROUNDS_TO_CONFIRM rounds is only a Watch.
+ * rounds. A Signal in the last round that did not also pass in ROUNDS_TO_CONFIRM rounds is only a Watch, unless
+ * the digit-percentage rule made it.
  */
 export const combineRounds = (rounds: (TSeqScan | null)[]): (TSeqScan & { held: number }) | null => {
     const final = [...rounds].reverse().find(Boolean) ?? null;
@@ -114,7 +127,9 @@ export const combineRounds = (rounds: (TSeqScan | null)[]): (TSeqScan & { held: 
     const same = rounds.filter((r): r is TSeqScan => !!r && r.best.label === label);
     const held = same.filter(r => r.best.passes).length;
     const confidence = Math.round(same.reduce((sum, r) => sum + r.best.confidence, 0) / same.length);
-    const quality: TScanQuality = final.quality === 'SIGNAL' && held < ROUNDS_TO_CONFIRM ? 'WATCH' : final.quality;
+    // A digit-rule pick stands on the last round's 1000 ticks; the others must also hold across rounds.
+    const quality: TScanQuality =
+        final.quality === 'SIGNAL' && !final.by_pattern && held < ROUNDS_TO_CONFIRM ? 'WATCH' : final.quality;
     return {
         ...final,
         best: { ...final.best, confidence },

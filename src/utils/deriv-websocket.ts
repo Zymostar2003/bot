@@ -1,7 +1,7 @@
 import { createPublicSocket, PUBLIC_WS_URL } from '@/external/bot-skeleton/services/api/public-socket';
 import { TCandle, TTick } from './signal-engine/types';
 import { LivenessMonitor, RECONNECT_DELAYS_MS, sendPing } from './connection-recovery';
-import { requestNetworkRefresh } from './network-recovery';
+import { NETWORK_RESTORED_EVENT, requestNetworkRefresh } from './network-recovery';
 
 // Live ticks must keep coming, not just pings: a socket can reconnect and answer pings while its tick subscription
 // never came back, which leaves the page showing frozen digits. A stream whose symbol was live and then sends no
@@ -255,6 +255,8 @@ export class DerivStream {
         }
         if (typeof window !== 'undefined') {
             window.addEventListener('online', this.handleOnline);
+            // The watchdog saw the connection come back (phones often send no online event).
+            window.addEventListener(NETWORK_RESTORED_EVENT, this.handleOnline);
         }
         this.freshness_timer = setInterval(this.checkFreshness, FRESHNESS_CHECK_MS);
     }
@@ -742,6 +744,7 @@ export class DerivStream {
         }
         if (typeof window !== 'undefined') {
             window.removeEventListener('online', this.handleOnline);
+            window.removeEventListener(NETWORK_RESTORED_EVENT, this.handleOnline);
         }
         if (this.ws) {
             this.unsubscribe('all');

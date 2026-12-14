@@ -1,5 +1,5 @@
 import { checkDigitPattern, describeDigitPattern, hasDigitPattern } from '../digit-pattern';
-import { SCAN_TICKS, scanTicks } from '../scanner';
+import { combineRounds, scanTicks } from '../scanner';
 
 /** 1000 digits with exactly these counts per digit (index = digit), interleaved so every stretch is mixed. */
 const digitsWithCounts = (counts: number[]) => {
@@ -68,64 +68,44 @@ describe('digit-percentage pattern', () => {
 });
 
 describe('Scanner with the digit pattern', () => {
-    const rng = (seed: number) => () => {
-        seed = (seed + 0x6d2b79f5) | 0;
-        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
     const ticksWithDigits = (digits: number[]) => digits.map((digit, i) => ({ price: 1000 + i + digit / 100, digit }));
-    // A strong, building Even lean (well past the statistical bar) whose even digits do not show the pattern.
-    const evenBuilding = (n: number) => {
-        const r = rng(11);
-        return Array.from({ length: n }, (_, i) => {
-            const even = r() < 0.52 + 0.14 * (i / n) ** 3;
-            const d = Math.floor(r() * 5) * 2;
-            return even ? d : d + 1;
-        });
-    };
+    // 100 older ticks, then the last 1000 with these exact digit counts.
+    const scanWith = (counts: number[], contracts: Parameters<typeof scanTicks>[1]) =>
+        scanTicks(
+            ticksWithDigits([...Array.from({ length: 100 }, (_, i) => i % 10), ...digitsWithCounts(counts)]),
+            contracts
+        );
 
-    it('keeps a strong Even lean without the digit pattern from being a Signal', () => {
-        const scan = scanTicks(ticksWithDigits(evenBuilding(SCAN_TICKS + 100)), ['DIGITEVEN', 'DIGITODD'])!;
+    it('calls Even a Signal when the last 1000 ticks show the pattern, with no other condition', () => {
+        const scan = scanWith([112, 90, 116, 90, 92, 90, 96, 90, 140, 94], ['DIGITEVEN', 'DIGITODD'])!;
         expect(scan.best.label).toBe('EVEN');
-        expect(scan.best.passes).toBe(false);
-        expect(scan.quality).not.toBe('SIGNAL');
-        expect(scan.reasons[scan.reasons.length - 1]).toMatch(/^Digit pattern \(EVEN\): not met/);
+        expect(scan.quality).toBe('SIGNAL');
+        expect(scan.by_pattern).toBe(true);
+        expect(scan.best.confidence).toBe(80);
+        expect(scan.reasons[0]).toMatch(/^Digit pattern \(EVEN\): met, 11.2-11.6% 0=11.2%, 2=11.6%/);
     });
 
-    it('calls a strong Even lean with the digit pattern a Signal', () => {
-        // 545 evens in the last 1000: 0 and 2 in the high band, 4 and 6 in the low band, the rest on 8.
-        const counts = [114, 91, 115, 91, 93, 91, 94, 91, 129, 91];
-        const evens: number[] = [];
-        const odds: number[] = [];
-        counts.forEach((c, d) => {
-            for (let i = 0; i < c; i++) (d % 2 ? odds : evens).push(d);
-        });
-        const r = rng(5);
-        const shuffle = (list: number[]) => {
-            for (let i = list.length - 1; i > 0; i--) {
-                const j = Math.floor(r() * (i + 1));
-                [list[i], list[j]] = [list[j], list[i]];
-            }
-            return list;
-        };
-        shuffle(evens);
-        shuffle(odds);
-        // 262 evens in the older 500 ticks and 283 in the latest 500, spread evenly inside each half.
-        const last: number[] = [];
-        let e = 0;
-        let o = 0;
-        [262, 283].forEach(half_evens => {
-            for (let i = 0; i < 500; i++) {
-                const due = Math.floor(((i + 1) * half_evens) / 500) - Math.floor((i * half_evens) / 500);
-                last.push(due ? evens[e++] : odds[o++]);
-            }
-        });
-        const before = Array.from({ length: 100 }, (_, i) => (i % 9 < 5 ? (i % 5) * 2 : ((i % 5) * 2 + 1) % 10));
-        const scan = scanTicks(ticksWithDigits([...before, ...last]), ['DIGITEVEN', 'DIGITODD'])!;
-        expect(scan.best.label).toBe('EVEN');
-        expect(scan.reasons[scan.reasons.length - 1]).toMatch(/^Digit pattern \(EVEN\): met/);
-        expect(scan.best.passes).toBe(true);
+    it('shows nothing for Even/Odd without the pattern, however strong the lean', () => {
+        const scan = scanWith([130, 80, 130, 80, 130, 80, 130, 80, 130, 30], ['DIGITEVEN', 'DIGITODD'])!;
+        expect(scan.quality).toBe('REJECT');
+        expect(scan.reasons[0]).toMatch(/not met/);
+    });
+
+    it('offers Over 3/4 and Under 5/6 only, and calls the one with the pattern', () => {
+        //    0   1   2   3   4    5    6   7   8    9
+        const over = [90, 90, 90, 90, 114, 115, 93, 95, 100, 133];
+        const scan = scanWith(over, ['DIGITOVER', 'DIGITUNDER'])!;
+        expect(scan.best.label).toBe('OVER 3');
         expect(scan.quality).toBe('SIGNAL');
+        const none = scanWith([100, 100, 100, 100, 100, 100, 100, 100, 100, 100], ['DIGITOVER', 'DIGITUNDER'])!;
+        expect(['OVER 3', 'OVER 4', 'UNDER 5', 'UNDER 6']).toContain(none.best.label);
+        expect(none.quality).toBe('REJECT');
+    });
+
+    it('keeps a pattern Signal seen in the last round only', () => {
+        const hit = scanWith([112, 90, 116, 90, 92, 90, 96, 90, 140, 94], ['DIGITEVEN', 'DIGITODD'])!;
+        const miss = scanWith([100, 100, 100, 100, 100, 100, 100, 100, 100, 100], ['DIGITEVEN', 'DIGITODD'])!;
+        expect(combineRounds([miss, miss, hit])!.quality).toBe('SIGNAL');
+        expect(combineRounds([hit, hit, miss])!.quality).toBe('REJECT');
     });
 });

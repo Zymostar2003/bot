@@ -19,6 +19,7 @@ import { useStore } from '@/hooks/useStore';
 import useTMB from '@/hooks/useTMB';
 import { handleOidcAuthFailure } from '@/utils/auth-utils';
 import { getLastTab, saveLastTab } from '@/utils/last-tab';
+import { loadWithRetry, preloadTabCode } from '@/utils/tab-code';
 import {
     LabelPairedAndroidCaptionIcon,
     LabelPairedChartLineCaptionRegularIcon,
@@ -43,17 +44,32 @@ import Dashboard from '../dashboard';
 import RunStrategy from '../dashboard/run-strategy';
 import './main.scss';
 
-const DeltaprimeBots = lazy(() => import('../deltaprime-bots'));
-const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
-const Tutorial = lazy(() => import('../tutorials'));
-const TradingView = lazy(() => import('../tradingview'));
-const SignalEngine = lazy(() => import('../signal-engine'));
-const SmartAnalysis = lazy(() => import('../smart-analysis'));
-const Scanner = lazy(() => import('../scanner'));
-const Agent = lazy(() => import('../agent'));
-const CopyTrading = lazy(() => import('../copy-trading'));
-const DTrader = lazy(() => import('../dtrader'));
-const RiskCalculator = lazy(() => import('../risk-calculator'));
+// Every tab's code is fetched in the background after start-up (preloadTabCode below), like DTrader's single
+// bundle, and a tab opened while offline loads by itself once the connection is back.
+const TAB_CODE = {
+    deltaprime_bots: () => import('../deltaprime-bots'),
+    chart: () => import('../chart/chart-wrapper'),
+    tutorials: () => import('../tutorials'),
+    tradingview: () => import('../tradingview'),
+    signal_engine: () => import('../signal-engine'),
+    smart_analysis: () => import('../smart-analysis'),
+    scanner: () => import('../scanner'),
+    agent: () => import('../agent'),
+    copy_trading: () => import('../copy-trading'),
+    dtrader: () => import('../dtrader'),
+    risk_calculator: () => import('../risk-calculator'),
+};
+const DeltaprimeBots = lazy(loadWithRetry(TAB_CODE.deltaprime_bots));
+const ChartWrapper = lazy(loadWithRetry(TAB_CODE.chart));
+const Tutorial = lazy(loadWithRetry(TAB_CODE.tutorials));
+const TradingView = lazy(loadWithRetry(TAB_CODE.tradingview));
+const SignalEngine = lazy(loadWithRetry(TAB_CODE.signal_engine));
+const SmartAnalysis = lazy(loadWithRetry(TAB_CODE.smart_analysis));
+const Scanner = lazy(loadWithRetry(TAB_CODE.scanner));
+const Agent = lazy(loadWithRetry(TAB_CODE.agent));
+const CopyTrading = lazy(loadWithRetry(TAB_CODE.copy_trading));
+const DTrader = lazy(loadWithRetry(TAB_CODE.dtrader));
+const RiskCalculator = lazy(loadWithRetry(TAB_CODE.risk_calculator));
 
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
@@ -117,6 +133,8 @@ const AppWrapper = observer(() => {
     // taller than the single 4.9rem row that fixed offsets (Bot Builder's top, the run panel's
     // top, --tab-content-height, ...) were written for. Publish the extra height so those
     // offsets can follow the real header.
+    useEffect(() => preloadTabCode(Object.values(TAB_CODE)), []);
+
     useEffect(() => {
         const root = document.documentElement;
         const header = document.querySelector<HTMLElement>('.dc-tabs__list--header--main__tabs');
