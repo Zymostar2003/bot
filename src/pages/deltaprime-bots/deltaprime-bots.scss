@@ -15,7 +15,10 @@
 
     @include mobile-or-tablet-screen {
         height: calc(100vh - 11rem);
-        padding-bottom: 3.2rem;
+
+        // Room to scroll the last card fully into view above the phone's Run bar (and the browser's own toolbar,
+        // which 100vh does not leave out).
+        padding-bottom: 16rem;
     }
 
     // Up to three cards side by side; one card per row on phones.

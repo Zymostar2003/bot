@@ -5,6 +5,7 @@ import DigitStatsPanel from './components/digit-stats-panel';
 import LastFiftyPanel from './components/last-50-panel';
 import LivePriceHeader from './components/live-price-header';
 import MarketBar from './components/market-bar';
+import TradeShortcuts from './components/trade-shortcuts';
 import ViewToggle from './components/view-toggle';
 import './smart-analysis.scss';
 
@@ -25,6 +26,7 @@ const SmartAnalysis = observer(() => {
                 <LivePriceHeader />
                 <ViewToggle />
                 {active_view === 'digits' ? <DigitStatsPanel /> : <LastFiftyPanel />}
+                <TradeShortcuts />
             </div>
         </div>
     );
