@@ -13,12 +13,29 @@ const PRECACHE_URLS = ['/', '/index.html', '/offline.html', '/manifest.json', '/
 const NAVIGATION_TIMEOUT_MS = 8000;
 const REQUEST_TIMEOUT_MS = 10000;
 
+// The last steps taken, for the on-phone debug console (?debug=1): sent to the open pages, and kept for a page that
+// loads afterwards (such as the one a timed-out page load fell back for).
+const SW_LOG_SIZE = 30;
+const sw_log = [];
+function swLog(message) {
+    const line = `${new Date().toTimeString().slice(0, 8)} ${message}`;
+    sw_log.push(line);
+    if (sw_log.length > SW_LOG_SIZE) sw_log.shift();
+    self.clients
+        .matchAll({ type: 'window' })
+        .then(pages => pages.forEach(page => page.postMessage({ type: 'SW_LOG', message: line })))
+        .catch(() => undefined);
+}
+
 // Races the request against a timer rather than passing it an abort signal: a page navigation request can't take
 // extra fetch options in older Chrome versions.
 function fetchWithTimeout(request, timeout_ms) {
     let timer;
     const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Network timeout')), timeout_ms);
+        timer = setTimeout(() => {
+            swLog(`gave up on ${new URL(request.url).pathname} after ${timeout_ms / 1000}s (no answer)`);
+            reject(new Error('Network timeout'));
+        }, timeout_ms);
     });
     return Promise.race([fetch(request), timeout]).finally(() => clearTimeout(timer));
 }
@@ -195,6 +212,7 @@ async function handleNavigation(request) {
             const appResponse = (await caches.match('/')) || (await caches.match('/index.html'));
             if (appResponse) {
                 console.log('[SW] Serving the cached app');
+                swLog('page load failed: showed the saved copy of the site');
                 return appResponse;
             }
         }
@@ -203,6 +221,7 @@ async function handleNavigation(request) {
         const offlineResponse = await caches.match(OFFLINE_URL);
         if (offlineResponse) {
             console.log('[SW] Serving offline page');
+            swLog('page load failed: showed the offline page');
             return offlineResponse;
         }
 
@@ -529,6 +548,9 @@ self.addEventListener('message', event => {
     switch (type) {
         case 'SKIP_WAITING':
             self.skipWaiting();
+            break;
+        case 'GET_SW_LOG':
+            event.ports[0]?.postMessage({ type: 'SW_LOG_HISTORY', data: sw_log.slice() });
             break;
         case 'GET_CACHE_STATUS':
             getCacheStatus().then(status => {

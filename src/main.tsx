@@ -6,10 +6,12 @@ import DevToolsGuard from './components/devtools-guard';
 import { AnalyticsInitializer } from './utils/analytics';
 import { bootStep, isBootOffline, showBootNetworkState } from './utils/boot-progress';
 import { installChunkReload } from './utils/chunk-reload';
+import { startDebugConsole } from './utils/debug-console';
 import { onNetworkStateChange, reportConnectionProblem, startNetworkRecovery } from './utils/network-recovery';
 import { registerPWA } from './utils/pwa-utils';
 import './styles/index.scss';
 
+startDebugConsole();
 bootStep('engine');
 installChunkReload();
 // Watches the connection from the start, so a drop is noticed (and the page refreshed once it is back) even on an
