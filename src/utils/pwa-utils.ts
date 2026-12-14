@@ -52,6 +52,10 @@ class PWAManager {
             return null;
         }
 
+        // Test switch: ?sw=off removes the service worker (and its saved copy of the site) from this browser and keeps
+        // it off, so the site can be tried without it (it runs only on Chrome); ?sw=on brings it back.
+        if (await applyServiceWorkerSwitch()) return null;
+
         // Only enable PWA service workers on Chrome browsers
         const isChrome = /Chrome/.test(navigator.userAgent) && !isFirefox() && !isSafari();
         if (!isChrome) {
@@ -270,6 +274,39 @@ class PWAManager {
 export const pwaManager = new PWAManager();
 
 // Utility functions
+const SW_OFF_KEY = 'sw_disabled';
+
+/** Handles ?sw=off / ?sw=on. Returns true when the service worker must stay off. */
+export const applyServiceWorkerSwitch = async (): Promise<boolean> => {
+    let is_off = false;
+    try {
+        const param = new URLSearchParams(window.location.search).get('sw');
+        if (param === 'off') window.localStorage.setItem(SW_OFF_KEY, '1');
+        if (param === 'on') window.localStorage.removeItem(SW_OFF_KEY);
+        is_off = window.localStorage.getItem(SW_OFF_KEY) === '1';
+    } catch {
+        return false;
+    }
+    if (!is_off) return false;
+    try {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map(registration => registration.unregister()));
+        if (typeof caches !== 'undefined') {
+            const names = await caches.keys();
+            await Promise.all(names.map(name => caches.delete(name)));
+        }
+        console.log('[PWA] Service worker turned off with ?sw=off (?sw=on turns it back on)');
+        // This page is still served by the worker it was loaded with: load it once more without it.
+        if (navigator.serviceWorker.controller && !window.sessionStorage.getItem('sw_off_reloaded')) {
+            window.sessionStorage.setItem('sw_off_reloaded', '1');
+            window.location.reload();
+        }
+    } catch (error) {
+        console.error('[PWA] Could not turn the service worker off:', error);
+    }
+    return true;
+};
+
 export const registerPWA = () => pwaManager.registerServiceWorker();
 export const showInstallPrompt = () => pwaManager.showInstallPrompt();
 export const canInstallPWA = () => pwaManager.canInstall();

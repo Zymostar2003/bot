@@ -33,6 +33,11 @@ export default defineConfig({
                 TRACKJS_TOKEN: JSON.stringify(process.env.TRACKJS_TOKEN),
                 APP_ENV: JSON.stringify(process.env.APP_ENV),
                 REF_NAME: JSON.stringify(process.env.REF_NAME),
+                // The commit this build came from (Vercel sets VERCEL_GIT_COMMIT_SHA), shown in the debug log so a
+                // phone running an old copy of the site can be told apart.
+                APP_VERSION: JSON.stringify(
+                    (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7) || process.env.REF_NAME || 'local'
+                ),
                 REMOTE_CONFIG_URL: JSON.stringify(process.env.REMOTE_CONFIG_URL),
                 GD_CLIENT_ID: JSON.stringify(process.env.GD_CLIENT_ID),
                 GD_APP_ID: JSON.stringify(process.env.GD_APP_ID),
