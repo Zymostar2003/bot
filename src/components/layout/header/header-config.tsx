@@ -1,10 +1,6 @@
 import { ReactNode } from 'react';
 import { standalone_routes } from '@/components/shared';
-import {
-    LegacyCashierIcon as CashierLogo,
-    LegacyHomeNewIcon as TradershubLogo,
-    LegacyReportsIcon as ReportsLogo,
-} from '@deriv/quill-icons/Legacy';
+import { LegacyCashierIcon as CashierLogo, LegacyReportsIcon as ReportsLogo } from '@deriv/quill-icons/Legacy';
 import {
     DerivProductBrandLightDerivBotLogoWordmarkIcon as DerivBotLogo,
     DerivProductBrandLightDerivTraderLogoWordmarkIcon as DerivTraderLogo,
@@ -66,13 +62,6 @@ export const platformsConfig: PlatformsConfig[] = [
         showInEU: false,
     },
 ];
-
-export const TRADERS_HUB_LINK_CONFIG = {
-    as: 'a',
-    href: standalone_routes.traders_hub,
-    icon: <TradershubLogo iconSize='xs' />,
-    label: "Trader's Hub",
-};
 
 export const MenuItems: MenuItemsConfig[] = [
     {

@@ -4,6 +4,8 @@ import { observer } from 'mobx-react-lite';
 import chart_api from '@/external/bot-skeleton/services/api/chart-api';
 import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
+import { requestNetworkRefresh } from '@/utils/network-recovery';
+import { createTickWatch } from '@/utils/tick-watch';
 import {
     ActiveSymbolsRequest,
     ServerTimeRequest,
@@ -54,6 +56,19 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
         chart_subscription_id,
     } = chart_store;
     const chartSubscriptionIdRef = useRef(chart_subscription_id);
+    const tickWatchRef = useRef(createTickWatch());
+
+    // A chart whose ticks stopped while its socket stayed open (Wi-Fi off and on) gets the page refreshed, as
+    // the market streams of the other tabs do.
+    useEffect(() => {
+        const timer = setInterval(() => {
+            if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
+            if (!tickWatchRef.current.isStalled()) return;
+            tickWatchRef.current.reset();
+            requestNetworkRefresh();
+        }, 5000);
+        return () => clearInterval(timer);
+    }, []);
     const { isDesktop, isMobile } = useDevice();
     const { is_drawer_open } = run_panel;
     const { is_chart_modal_visible } = dashboard;
@@ -119,6 +134,7 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
     const requestSubscribe = async (req: TicksStreamRequest, callback: (data: any) => void) => {
         try {
             requestForgetStream(chartSubscriptionIdRef.current);
+            tickWatchRef.current.reset();
             const history = await chart_api.api.send(req);
             setChartSubscriptionId(history?.subscription.id);
             if (history) callback(history);
@@ -126,6 +142,12 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
                 subscriptions[history?.subscription.id] = chart_api.api
                     .onMessage()
                     ?.subscribe(({ data }: { data: TicksHistoryResponse }) => {
+                        const live = data as { msg_type?: string; subscription?: { id?: string } };
+                        if (
+                            (live?.msg_type === 'tick' || live?.msg_type === 'ohlc') &&
+                            live.subscription?.id === history?.subscription.id
+                        )
+                            tickWatchRef.current.tick();
                         callback(data);
                     });
             }

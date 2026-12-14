@@ -69,6 +69,9 @@ const AppWrapper = observer(() => {
         setTourDialogVisibility,
     } = dashboard;
     const is_dtrader_tab = active_tab === DBOT_TABS.DTRADER;
+    // On phones there is no Run panel on DTrader or the Deltaprime Bots gallery: it would cover the screen. Laptops
+    // keep it on every tab.
+    const has_mobile_run_panel = !is_dtrader_tab && active_tab !== DBOT_TABS.DELTAPRIME_BOTS;
     const { dashboard_strategies } = load_modal;
     const {
         is_dialog_open,
@@ -567,16 +570,13 @@ const AppWrapper = observer(() => {
                 </div>
             </div>
             <DesktopWrapper>
-                {/* DTrader is a trading screen of its own: no bot Run panel there. */}
-                {!is_dtrader_tab && (
-                    <div className='main__run-strategy-wrapper'>
-                        <RunPanel />
-                    </div>
-                )}
+                <div className='main__run-strategy-wrapper'>
+                    <RunPanel />
+                </div>
                 <ChartModal />
                 <TradingViewModal />
             </DesktopWrapper>
-            <MobileWrapper>{!is_open && !is_dtrader_tab && <RunPanel />}</MobileWrapper>
+            <MobileWrapper>{!is_open && has_mobile_run_panel && <RunPanel />}</MobileWrapper>
             <RiskGuardWatcher />
             <Dialog
                 cancel_button_text={cancel_button_text || localize('Cancel')}

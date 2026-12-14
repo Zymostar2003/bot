@@ -210,7 +210,7 @@ const evaluate = (candidate: TSeqCandidate, samples: number[]): TSeqResult => {
     };
 };
 
-const rank = (a: TSeqResult, b: TSeqResult) =>
+export const rankResults = (a: TSeqResult, b: TSeqResult) =>
     Number(b.passes) - Number(a.passes) || b.confidence - a.confidence || b.recent_edge - a.recent_edge;
 
 /** One full pass (stages 1-4) over digits and, when prices are given, Rise/Fall. */
@@ -230,7 +230,7 @@ export const analyse = ({
         const moves = movesOf(prices);
         RISE_FALL_CANDIDATES.filter(allow).forEach(c => ranked.push(evaluate(c, moves)));
     }
-    ranked.sort(rank);
+    ranked.sort(rankResults);
     return { samples: digits.length || Math.max(0, (prices?.length ?? 1) - 1), ranked, best: ranked[0] ?? null };
 };
 

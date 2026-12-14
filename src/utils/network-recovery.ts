@@ -171,6 +171,17 @@ export class NetworkWatchdog {
         this.check(true);
     }
 
+    /** Live data stopped even though the connection looks fine, and reconnecting did not bring it back: refresh
+     * the page as after an outage (not while a bot runs). While offline, the return refreshes anyway. */
+    requestRefresh() {
+        if (this.is_stopped) return;
+        if (this.state === 'offline') {
+            this.broke_something = true;
+            return;
+        }
+        this.refreshForNetwork();
+    }
+
     /** The banner was closed: forget the refresh it offered. */
     dismiss() {
         this.cancelReload();
@@ -387,6 +398,14 @@ export const reportConnectionProblem = (broken = false): boolean => {
 };
 
 export const dismissNetworkRestored = () => active_watchdog?.dismiss();
+
+/** Live data stopped and a fresh connection did not bring it back (see DerivStream): refresh the page when safe.
+ * Returns false when nothing is watching the connection. */
+export const requestNetworkRefresh = (): boolean => {
+    if (!active_watchdog) return false;
+    active_watchdog.requestRefresh();
+    return true;
+};
 
 /** Calls `listener` when the connection came back but the page was not refreshed. */
 export const onNetworkRestored = (listener: () => void) => {

@@ -1,6 +1,17 @@
 import { createPublicSocket, PUBLIC_WS_URL } from '@/external/bot-skeleton/services/api/public-socket';
 import { TCandle, TTick } from './signal-engine/types';
 import { LivenessMonitor, RECONNECT_DELAYS_MS, sendPing } from './connection-recovery';
+import { requestNetworkRefresh } from './network-recovery';
+
+// Live ticks must keep coming, not just pings: a socket can reconnect and answer pings while its tick subscription
+// never came back, which leaves the page showing frozen digits. A stream whose symbol was live and then sends no
+// tick for this long (while the page is shown) reconnects and subscribes again; if ticks still don't come, the
+// page refreshes, as after an outage (never while a bot runs). Symbols that never ticked (a closed market) are
+// left alone.
+export const STALE_TICKS_MS = 15000;
+export const FRESHNESS_CHECK_MS = 5000;
+// Back online or shown again with ticks older than this: reconnect at once instead of waiting.
+export const RESUME_STALE_MS = 8000;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DERIV WEBSOCKET CLIENT — High-Reliability Data Stream Engine
@@ -203,6 +214,10 @@ export class DerivStream {
     public is_connected = false;
     public pip_size = 2;
     public tick_history: TTick[] = [];
+    private last_tick_at = 0;
+    private live_symbol: string | null = null; // the symbol live ticks came in for
+    private stale_rounds = 0;
+    private freshness_timer: ReturnType<typeof setInterval> | null = null;
     public candle_history: TCandle[] = [];
 
     private callbacks: TStreamCallbacks = {};
@@ -241,7 +256,28 @@ export class DerivStream {
         if (typeof window !== 'undefined') {
             window.addEventListener('online', this.handleOnline);
         }
+        this.freshness_timer = setInterval(this.checkFreshness, FRESHNESS_CHECK_MS);
     }
+
+    private isShown = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+    // Ticks were live for the current symbol but stopped.
+    private ticksAreStale = (max_age_ms: number) =>
+        !!this.active_symbol && this.live_symbol === this.active_symbol && Date.now() - this.last_tick_at > max_age_ms;
+
+    private checkFreshness = () => {
+        if (this.is_destroyed || !this.isShown() || !this.ticksAreStale(STALE_TICKS_MS)) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return; // the outage handling has it
+        this.stale_rounds += 1;
+        // Give the fresh socket a full period before judging it.
+        this.last_tick_at = Date.now();
+        if (this.stale_rounds === 1) {
+            this.replaceSocket();
+            return;
+        }
+        this.stale_rounds = 0;
+        requestNetworkRefresh();
+    };
 
     public start = () => {
         this.connect();
@@ -364,6 +400,10 @@ export class DerivStream {
                 quote: typeof d.tick.quote === 'number' ? d.tick.quote : parseFloat(d.tick.quote),
             };
 
+            this.last_tick_at = Date.now();
+            this.live_symbol = sym;
+            this.stale_rounds = 0;
+
             const last = this.tick_history[this.tick_history.length - 1];
             if (!last || last.epoch < tick.epoch) {
                 // Keeps as many ticks as were asked for (at least 1000), so a 1100-tick reader still has 1100 after the first live tick.
@@ -473,6 +513,10 @@ export class DerivStream {
 
     private handleOnline = () => {
         if (this.is_destroyed) return;
+        if (this.ticksAreStale(RESUME_STALE_MS)) {
+            this.replaceSocket();
+            return;
+        }
         if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
             this.connect();
         } else {
@@ -496,6 +540,10 @@ export class DerivStream {
 
     private handleVisibilityChange = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+            if (this.ticksAreStale(RESUME_STALE_MS)) {
+                this.replaceSocket();
+                return;
+            }
             if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
                 this.connect();
             } else {
@@ -686,6 +734,8 @@ export class DerivStream {
     public destroy = () => {
         this.is_destroyed = true;
         this.clearTimers();
+        if (this.freshness_timer) clearInterval(this.freshness_timer);
+        this.freshness_timer = null;
         this.liveness.stop();
         if (typeof document !== 'undefined') {
             document.removeEventListener('visibilitychange', this.handleVisibilityChange);

@@ -15,9 +15,7 @@
 
     @include mobile-or-tablet-screen {
         height: calc(100vh - 11rem);
-
-        // Room for the run panel along the bottom of the screen.
-        padding-bottom: 9.6rem;
+        padding-bottom: 3.2rem;
     }
 
     // Up to three cards side by side; one card per row on phones.
