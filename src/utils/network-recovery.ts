@@ -15,6 +15,8 @@
 // phone moved from Wi-Fi to mobile data, which reports no outage), the socket reconnects by itself (see
 // connection-recovery.ts) and the page refreshes once it has: parts of the page still hold the old connection.
 
+import { debugLog } from './debug-console';
+
 export const NETWORK_RESTORED_EVENT = 'app:network-restored';
 export const HEARTBEAT_URL = '/ping.txt';
 
@@ -196,6 +198,7 @@ export class NetworkWatchdog {
 
     private setState(state: TNetworkState) {
         if (this.state === state) return;
+        debugLog('network', `${this.state} -> ${state}`);
         this.state = state;
         this.listeners.forEach(listener => listener(state));
     }
@@ -230,6 +233,7 @@ export class NetworkWatchdog {
     };
 
     private onSocketStatus = (status: string) => {
+        if (status === 'opened' || status === 'closed') debugLog('network', `market socket ${status}`);
         if (status === 'opened') {
             this.socket_open = true;
             // The socket got through, so the connection is probably back: confirm it now.
@@ -266,6 +270,7 @@ export class NetworkWatchdog {
         const outage = this.outage_count;
         if (this.state === 'online') this.setState('checking');
         const is_up = await this.heartbeat();
+        debugLog('network', `server check: ${is_up ? 'answered' : 'no answer'}`);
         this.is_checking = false;
         if (this.is_stopped) return;
 
@@ -348,16 +353,19 @@ export class NetworkWatchdog {
             this.verify_timer = setTimeout(() => {
                 this.verify_timer = null;
                 if (this.is_stopped || this.state === 'offline' || this.socket_open) return;
+                debugLog('network', `market socket still closed ${VERIFY_MS / 1000}s after reconnecting`);
                 this.refreshForNetwork(true);
             }, VERIFY_MS);
             return;
         }
         if (!this.isBusy()) {
             if (claimNetworkReload()) {
+                debugLog('network', 'refreshing the page');
                 this.setState('online');
                 this.reload();
                 return;
             }
+            debugLog('network', 'refreshed too recently: waiting before the next refresh');
             // The last refresh was too recent: refresh once the gap is over.
             const wait = getNetworkReloadWait();
             if (wait !== null) this.planReload(wait);
@@ -367,6 +375,7 @@ export class NetworkWatchdog {
     }
 
     private renewConnections() {
+        debugLog('network', 'reconnecting in place');
         this.options.reconnect?.();
         window.dispatchEvent(new Event(NETWORK_RESTORED_EVENT));
     }

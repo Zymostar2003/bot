@@ -4,6 +4,7 @@
 // back, instead of failing for good (React.lazy keeps a failed load forever).
 
 import { isChunkLoadError } from './chunk-reload';
+import { debugLog } from './debug-console';
 import { checkConnection } from './network-recovery';
 
 export const RETRY_MS = 3000;
@@ -28,6 +29,7 @@ export const loadWithRetry =
                 return await load();
             } catch (error) {
                 if (attempt >= max_tries || !isChunkLoadError(error)) throw error;
+                debugLog('tabs', `tab code failed to load (try ${attempt}): waiting for the connection`);
                 // eslint-disable-next-line no-await-in-loop
                 await wait();
             }

@@ -1,6 +1,7 @@
 import { createPublicSocket, PUBLIC_WS_URL } from '@/external/bot-skeleton/services/api/public-socket';
 import { TCandle, TTick } from './signal-engine/types';
 import { LivenessMonitor, RECONNECT_DELAYS_MS, sendPing } from './connection-recovery';
+import { debugLog } from './debug-console';
 import { NETWORK_RESTORED_EVENT, requestNetworkRefresh } from './network-recovery';
 
 // Live ticks must keep coming, not just pings: a socket can reconnect and answer pings while its tick subscription
@@ -274,10 +275,12 @@ export class DerivStream {
         // Give the fresh socket a full period before judging it.
         this.last_tick_at = Date.now();
         if (this.stale_rounds === 1) {
+            debugLog('ticks', `no ticks for ${this.active_symbol}: replacing the socket`);
             this.replaceSocket();
             return;
         }
         this.stale_rounds = 0;
+        debugLog('ticks', `still no ticks for ${this.active_symbol}: asking for a page refresh`);
         requestNetworkRefresh();
     };
 
@@ -471,6 +474,7 @@ export class DerivStream {
     };
 
     private handleClose = () => {
+        debugLog('ticks', 'tick socket closed');
         this.is_connected = false;
         this.liveness.stop();
         this.callbacks.onStatusChange?.(false);
@@ -516,6 +520,7 @@ export class DerivStream {
     private handleOnline = () => {
         if (this.is_destroyed) return;
         if (this.ticksAreStale(RESUME_STALE_MS)) {
+            debugLog('ticks', 'connection back but ticks are old: replacing the socket');
             this.replaceSocket();
             return;
         }

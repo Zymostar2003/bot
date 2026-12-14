@@ -3,6 +3,7 @@ import CommonStore from '@/stores/common-store';
 import { TAuthData } from '@/types/api-types';
 import { clearAuthData } from '@/utils/auth-utils';
 import { LivenessMonitor, ReconnectScheduler, sendPing } from '@/utils/connection-recovery';
+import { debugLog } from '@/utils/debug-console';
 import { observer as globalObserver } from '../../utils/observer';
 import { doUntilDone, socket_state } from '../tradeEngine/utils/helpers';
 import {
@@ -190,6 +191,9 @@ class APIBase {
         const is_fresh = Date.now() - this.options_connecting_since < OPTIONS_CONNECT_STALE_MS;
         if (this.options_connecting && this.account_id === session.account_id && is_fresh)
             return this.options_connecting;
+        if (this.options_connecting && !is_fresh)
+            debugLog('account', 'previous connection attempt is stuck: starting a new one');
+        debugLog('account', 'connecting the logged-in account');
         this.options_connecting_since = Date.now();
         const attempt: Promise<void> = this.connectOptionsSession(session, force_create_connection).finally(() => {
             if (this.options_connecting === attempt) this.options_connecting = null;
@@ -214,6 +218,7 @@ class APIBase {
             } catch (e) {
                 // eslint-disable-next-line no-console
                 console.error('Could not open the trading connection:', e);
+                debugLog('account', 'sign-in request failed: retrying shortly on the public connection');
                 // Keep market data on the public socket and try the account again shortly.
                 this.closeApi();
                 this.options_account_id = '';
