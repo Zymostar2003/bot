@@ -21,7 +21,9 @@
     // Taps go through to the page underneath, except on the buttons.
     pointer-events: none;
 
-    &--offline {
+    &--offline,
+    &--checking,
+    &--back {
         padding-inline-end: 1.6rem;
     }
 
@@ -37,7 +39,13 @@
         animation: network-status-pulse 1.4s ease-in-out infinite;
     }
 
-    &--restored &__dot {
+    &--checking &__dot {
+        background: #f5a524;
+        animation: network-status-pulse 0.8s ease-in-out infinite;
+    }
+
+    &--restored &__dot,
+    &--back &__dot {
         background: #22c55e;
     }
 

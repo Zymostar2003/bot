@@ -15,6 +15,7 @@
 // phone moved from Wi-Fi to mobile data, which reports no outage), the socket reconnects by itself (see
 // connection-recovery.ts) and the page refreshes once it has: parts of the page still hold the old connection.
 
+import { connectionLog } from './connection-log';
 import { debugLog } from './debug-console';
 
 export const NETWORK_RESTORED_EVENT = 'app:network-restored';
@@ -198,7 +199,7 @@ export class NetworkWatchdog {
 
     private setState(state: TNetworkState) {
         if (this.state === state) return;
-        debugLog('network', `${this.state} -> ${state}`);
+        connectionLog('network', `${this.state} -> ${state}`);
         this.state = state;
         this.listeners.forEach(listener => listener(state));
     }

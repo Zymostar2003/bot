@@ -1,6 +1,6 @@
 // Helpers that let the app's WebSockets recover by themselves after Wi-Fi or mobile data drops.
 //
-// Two problems they fix:
+// Three problems they fix:
 // 1. Retry storms. A socket that failed to open was replaced at once, failed again, and so on, many times a
 //    second while offline. Chrome then throttles new connections for that tab, so even a refresh stayed stuck
 //    until the tab was closed. ReconnectScheduler retries with growing gaps and waits for `online` when the
@@ -8,6 +8,23 @@
 // 2. Silent dead sockets. When the network switches (Wi-Fi <-> data), a socket can stay "open" with nothing
 //    arriving, and the browser may take minutes to notice. LivenessMonitor pings an idle socket and reports it
 //    dead if no answer comes back, and probes at once when the device comes back online or the page is shown.
+// 3. Sockets stuck while connecting. A socket opened while the Wi-Fi was down (or half up: joined but no route
+//    yet) can sit in CONNECTING for minutes, and nothing else treated that as a failure: "connecting" looked
+//    healthy, so no reconnect was ever tried. Worse, browsers open only one WebSocket at a time to the same host
+//    (RFC 6455 4.1), so every other socket of the page (ticks, chart, account) queued behind the stuck one and
+//    the whole page froze until the tab was closed. LivenessMonitor now gives a connecting socket
+//    CONNECT_TIMEOUT_MS, and drops one at once when the network comes back while it is still connecting (it was
+//    started over the dead network).
+
+/** WebSocket ready states, as numbers: a mocked or patched WebSocket class may not carry the constants. */
+export const WS_CONNECTING = 0;
+export const WS_OPEN = 1;
+
+/** A socket still connecting after this long is given up on. */
+export const CONNECT_TIMEOUT_MS = 10000;
+/** Back online or page shown while a socket has been connecting at least this long: it was started over the dead
+ * network, so it is replaced at once rather than waited on. */
+export const STALE_CONNECTING_MS = 2500;
 
 export const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15000];
 
@@ -58,26 +75,30 @@ export class ReconnectScheduler {
 type TLivenessOptions = {
     // Sends a lightweight request the server always answers (e.g. {"ping": 1}).
     ping: (socket: WebSocket) => void;
-    // Called once when the socket stopped answering; the owner should replace it.
-    onDead: (socket: WebSocket) => void;
+    // Called once when the socket stopped answering (or never opened); the owner should replace it.
+    onDead: (socket: WebSocket, reason: string) => void;
     idle_ms?: number;
     pong_timeout_ms?: number;
     check_every_ms?: number;
+    connect_timeout_ms?: number;
 };
 
 export class LivenessMonitor {
     private socket: WebSocket | null = null;
+    private watched_at = 0;
     private last_message_at = 0;
     private ping_sent_at = 0;
     private interval: ReturnType<typeof setInterval> | null = null;
     private readonly idle_ms: number;
     private readonly pong_timeout_ms: number;
     private readonly check_every_ms: number;
+    private readonly connect_timeout_ms: number;
 
     constructor(private readonly options: TLivenessOptions) {
         this.idle_ms = options.idle_ms ?? 15000;
         this.pong_timeout_ms = options.pong_timeout_ms ?? 8000;
         this.check_every_ms = options.check_every_ms ?? 4000;
+        this.connect_timeout_ms = options.connect_timeout_ms ?? CONNECT_TIMEOUT_MS;
     }
 
     private onMessage = () => {
@@ -85,12 +106,21 @@ export class LivenessMonitor {
         this.ping_sent_at = 0;
     };
 
+    private onOpen = () => {
+        this.last_message_at = Date.now();
+        this.ping_sent_at = 0;
+    };
+
+    /** Watches a socket from the moment it is created (connecting) or opened. */
     watch(socket: WebSocket) {
+        if (this.socket === socket && this.interval) return;
         this.stop();
         this.socket = socket;
+        this.watched_at = Date.now();
         this.last_message_at = Date.now();
         this.ping_sent_at = 0;
         socket.addEventListener('message', this.onMessage);
+        socket.addEventListener('open', this.onOpen);
         this.interval = setInterval(this.check, this.check_every_ms);
     }
 
@@ -98,14 +128,26 @@ export class LivenessMonitor {
         if (this.interval) clearInterval(this.interval);
         this.interval = null;
         this.socket?.removeEventListener('message', this.onMessage);
+        this.socket?.removeEventListener('open', this.onOpen);
         this.socket = null;
         this.ping_sent_at = 0;
     }
 
-    // Asks the socket to prove it is alive now (after `online`, or when the page becomes visible).
+    private dead(socket: WebSocket, reason: string) {
+        this.stop();
+        this.options.onDead(socket, reason);
+    }
+
+    // Asks the socket to prove it is alive now (after `online`, or when the page becomes visible). A socket still
+    // connecting since before the network came back is dropped at once.
     probe() {
         const { socket } = this;
-        if (!socket || socket.readyState !== WebSocket.OPEN || this.ping_sent_at) return;
+        if (!socket) return;
+        if (socket.readyState === WS_CONNECTING) {
+            if (Date.now() - this.watched_at >= STALE_CONNECTING_MS) this.dead(socket, 'still connecting');
+            return;
+        }
+        if (socket.readyState !== WS_OPEN || this.ping_sent_at) return;
         this.sendPing(socket);
     }
 
@@ -120,17 +162,26 @@ export class LivenessMonitor {
 
     check = () => {
         const { socket } = this;
-        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        if (!socket) return;
         const now = Date.now();
+        if (socket.readyState === WS_CONNECTING) {
+            if (now - this.watched_at >= this.connect_timeout_ms) this.dead(socket, 'connect timeout');
+            return;
+        }
+        if (socket.readyState !== WS_OPEN) return;
         if (this.ping_sent_at) {
-            if (now - this.ping_sent_at >= this.pong_timeout_ms) {
-                this.stop();
-                this.options.onDead(socket);
-            }
+            if (now - this.ping_sent_at >= this.pong_timeout_ms) this.dead(socket, 'no answer to ping');
             return;
         }
         if (now - this.last_message_at >= this.idle_ms) this.sendPing(socket);
     };
 }
+
+/** A socket is down (or about to be): closing or closed, or there is none. CONNECTING counts as up; the
+ * LivenessMonitor watching it gives it CONNECT_TIMEOUT_MS. */
+export const isSocketDown = (socket?: { readyState?: number } | null) => {
+    const ready_state = socket?.readyState;
+    return ready_state === undefined || ready_state > WS_OPEN;
+};
 
 export const sendPing = (socket: WebSocket) => socket.send(JSON.stringify({ ping: 1 }));

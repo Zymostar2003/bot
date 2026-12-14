@@ -1,8 +1,10 @@
 import Cookies from 'js-cookie';
+import { Subject, Subscription } from 'rxjs';
 import CommonStore from '@/stores/common-store';
 import { TAuthData } from '@/types/api-types';
 import { clearAuthData } from '@/utils/auth-utils';
-import { LivenessMonitor, ReconnectScheduler, sendPing } from '@/utils/connection-recovery';
+import { connectionLog } from '@/utils/connection-log';
+import { isSocketDown, LivenessMonitor, ReconnectScheduler, sendPing, WS_OPEN } from '@/utils/connection-recovery';
 import { debugLog, isDebugMode } from '@/utils/debug-console';
 import { observer as globalObserver } from '../../utils/observer';
 import { doUntilDone, socket_state } from '../tradeEngine/utils/helpers';
@@ -15,7 +17,7 @@ import {
     setIsAuthorizing,
 } from './observables/connection-status-stream';
 import ApiHelpers from './api-helpers';
-import { generateDerivApiInstance, V2GetActiveClientId, V2GetActiveToken } from './appId';
+import { DISCONNECT_ERROR, generateDerivApiInstance, V2GetActiveClientId, V2GetActiveToken } from './appId';
 import chart_api from './chart-api';
 import { getOptionsSession, optionsBotToken, TOptionsSession } from './options-session';
 
@@ -82,6 +84,14 @@ class APIBase {
     private options_connecting: Promise<void> | null = null;
     private options_connecting_since = 0;
     private options_listener: { unsubscribe: () => void } | null = null;
+    // One message stream for the life of the page. `api` is replaced on every reconnect, and the app's listeners
+    // (the bot's ticks, balance and contracts, the account checks, the app's message handlers) each subscribed once
+    // to `api.onMessage()` of the instance that existed then: after a Wi-Fi drop they all kept listening to the dead
+    // socket and never heard from the new one. Every instance's onMessage() now returns this stream, which the
+    // current socket feeds.
+    private readonly messages$ = new Subject<{ name: string; data: any }>();
+    private message_feed: Subscription | null = null;
+    private closed_at = 0;
 
     unsubscribeAllSubscriptions = () => {
         this.current_auth_subscriptions?.forEach(subscription_promise => {
@@ -104,16 +114,15 @@ class APIBase {
     // Replaces a socket that stays "open" but stopped answering (common after Wi-Fi <-> data switches).
     liveness = new LivenessMonitor({
         ping: sendPing,
-        onDead: socket => {
-            // eslint-disable-next-line no-console
-            console.log('Info: Connection to the server stopped responding, reconnecting.');
-            if (socket === (this.api?.connection as unknown)) this.init(true);
+        onDead: (socket, reason) => {
+            if (socket !== (this.api?.connection as unknown)) return;
+            connectionLog('account', `main socket dead (${reason}): replacing it`);
+            this.init(true);
         },
     });
 
     isSocketDown() {
-        const ready_state = this.api?.connection?.readyState;
-        return ready_state === undefined || ready_state > 1;
+        return isSocketDown(this.api?.connection as { readyState?: number } | undefined);
     }
 
     // Events from a socket that has already been replaced are ignored.
@@ -125,12 +134,23 @@ class APIBase {
         if (!this.isCurrentSocket(event)) return;
         this.reconnect_scheduler.reset();
         this.liveness.watch(this.api?.connection as unknown as WebSocket);
+        if (this.closed_at) {
+            connectionLog(
+                'account',
+                `main socket reconnected after ${((Date.now() - this.closed_at) / 1000).toFixed(1)}s`
+            );
+            this.closed_at = 0;
+        }
         setConnectionStatus(CONNECTION_STATUS.OPENED);
     };
 
     onsocketclose = (event?: Event) => {
         if (!this.isCurrentSocket(event)) return;
         this.liveness.stop();
+        if (!this.closed_at) {
+            this.closed_at = Date.now();
+            connectionLog('account', 'main socket closed: reconnecting');
+        }
         setConnectionStatus(CONNECTION_STATUS.CLOSED);
         this.reconnect_scheduler.schedule();
     };
@@ -145,14 +165,22 @@ class APIBase {
         }
         this.options_listener?.unsubscribe();
         this.options_listener = null;
+        this.message_feed?.unsubscribe();
+        this.message_feed = null;
         this.liveness.stop();
     }
 
     private openApi(socket_url?: string) {
-        this.api = generateDerivApiInstance(socket_url);
-        this.api?.connection.addEventListener('open', this.onsocketopen);
-        this.api?.connection.addEventListener('close', this.onsocketclose);
-        if (isDebugMode()) this.api?.connection.addEventListener('message', logApiError);
+        const api = generateDerivApiInstance(socket_url) as TApiBaseApi;
+        this.api = api;
+        // Feed the page-long stream from this socket, and hand that stream to everyone who asks this instance.
+        this.message_feed = api.onMessage().subscribe((message: unknown) => this.messages$.next(message as any));
+        api.onMessage = () => this.messages$.asObservable() as unknown as ReturnType<TApiBaseApi['onMessage']>;
+        api.connection.addEventListener('open', this.onsocketopen);
+        api.connection.addEventListener('close', this.onsocketclose);
+        // Watched while connecting too: a socket stuck connecting after a Wi-Fi drop is replaced (see LivenessMonitor).
+        this.liveness.watch(api.connection as unknown as WebSocket);
+        if (isDebugMode()) api.connection.addEventListener('message', logApiError);
     }
 
     async init(force_create_connection = false) {
@@ -166,7 +194,12 @@ class APIBase {
             this.unsubscribeAllSubscriptions();
         }
 
-        if (!this.api || this.api?.connection.readyState !== 1 || force_create_connection || this.options_account_id) {
+        if (
+            !this.api ||
+            this.api?.connection.readyState !== WS_OPEN ||
+            force_create_connection ||
+            this.options_account_id
+        ) {
             if (this.options_account_id) {
                 // Leaving the new-login account (logged out): forget it.
                 this.account_id = '';
@@ -312,16 +345,17 @@ class APIBase {
         }
     }
 
-    // Back online, page shown or focused: reconnect now if the socket is down, else check it still answers.
+    // Back online, page shown or focused: reconnect now if the socket is down, else check it still answers (a
+    // socket still connecting from before the network came back is replaced by the probe).
     reconnectIfNotConnected = () => {
         if (!this.api) return;
         if (this.isSocketDown()) {
-            // eslint-disable-next-line no-console
-            console.log('Info: Connection to the server was closed, trying to reconnect.');
+            connectionLog('account', 'main socket is down: reconnecting now');
             this.reconnect_scheduler.now();
-        } else if (this.api.connection.readyState === 1) {
+        } else {
             this.liveness.probe();
         }
+        chart_api.reconnectIfNotConnected();
     };
 
     async authorizeAndSubscribe() {
@@ -373,6 +407,14 @@ class APIBase {
             this.subscribe();
             // this.getSelfExclusion(); commented this so we dont call it from two places
         } catch (e) {
+            const code = (e as { error?: { code?: string } })?.error?.code;
+            if (code === DISCONNECT_ERROR) {
+                // The socket dropped during sign-in: not a bad login. The reconnect signs in again.
+                connectionLog('account', 'connection dropped while signing in: will sign in again on reconnect');
+                this.is_authorized = false;
+                setIsAuthorized(false);
+                return;
+            }
             console.error('Authorization failed:', e);
             this.is_authorized = false;
             clearAuthData();

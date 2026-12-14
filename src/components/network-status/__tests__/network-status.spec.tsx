@@ -1,8 +1,8 @@
 import { BehaviorSubject } from 'rxjs';
-import { BLIP_MS, POLL_MS, startNetworkRecovery, VERIFY_MS } from '@/utils/network-recovery';
+import { BLIP_MS, CLOSED_GRACE_MS, POLL_MS, startNetworkRecovery, VERIFY_MS } from '@/utils/network-recovery';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import NetworkStatus from '..';
+import NetworkStatus, { BACK_ONLINE_MS } from '..';
 
 let is_running = false;
 jest.mock('@/hooks/useStore', () => ({
@@ -118,6 +118,31 @@ describe('NetworkStatus', () => {
         confirm.mockRestore();
 
         await user.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('says it is reconnecting while the market socket stays closed, then briefly that it is back', async () => {
+        let answer: (is_up: boolean) => void = () => undefined;
+        stop = startNetworkRecovery({
+            isBusy: () => false,
+            heartbeat: () => new Promise<boolean>(resolve => (answer = resolve)),
+            reload: jest.fn(),
+            reconnect: jest.fn(),
+            connection_status: socket,
+        });
+        render(<NetworkStatus />);
+        act(() => socket.next('closed'));
+        await act(async () => {
+            jest.advanceTimersByTime(CLOSED_GRACE_MS);
+        });
+        expect(screen.getByRole('status')).toHaveTextContent('Connection interrupted. Reconnecting…');
+
+        act(() => socket.next('opened'));
+        await act(async () => answer(true));
+        expect(screen.getByRole('status')).toHaveTextContent('Back online. Live data reconnected.');
+        await act(async () => {
+            jest.advanceTimersByTime(BACK_ONLINE_MS);
+        });
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 });

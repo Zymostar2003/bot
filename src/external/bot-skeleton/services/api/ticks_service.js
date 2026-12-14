@@ -1,9 +1,11 @@
 /* eslint-disable no-confusing-arrow */
 import { Map } from 'immutable';
 import { clearAuthData } from '@/utils/auth-utils';
+import { connectionLog } from '@/utils/connection-log';
 import { getLast, historyToTicks } from '../../utils/binary-utils';
 import { observer as globalObserver } from '../../utils/observer';
 import { doUntilDone, getUUID } from '../tradeEngine/utils/helpers';
+import { CONNECTION_STATUS, connectionStatus$ } from './observables/connection-status-stream';
 import { api_base } from './api-base';
 
 const parseTick = tick => ({
@@ -237,6 +239,42 @@ export default class TicksService {
             });
             api_base.pushSubscription(subscription);
         }
+        // The server forgets a socket's subscriptions with the socket. When api_base opens a replacement (after a
+        // Wi-Fi drop), ask again for every stream someone is listening to, or a running bot never gets another tick.
+        // (Its listener above keeps hearing the new socket: api_base gives every instance the same message stream.)
+        const status_subscription = connectionStatus$.subscribe(status => {
+            if (status === CONNECTION_STATUS.OPENED) this.resubscribeAfterReconnect();
+        });
+        api_base.pushSubscription(status_subscription);
+    }
+
+    resubscribeAfterReconnect() {
+        // Nothing was asked for yet, or it was asked on this very socket.
+        if (!this.live_streams_api || this.live_streams_api === api_base.api) return;
+        const tick_symbols = [...this.tickListeners.keys()].filter(symbol => this.tickListeners.get(symbol)?.size);
+        const candle_streams = [];
+        this.ohlcListeners.forEach((by_granularity, symbol) =>
+            by_granularity.forEach((listeners, granularity) => {
+                if (listeners?.size) candle_streams.push({ symbol, granularity });
+            })
+        );
+        if (!tick_symbols.length && !candle_streams.length) return;
+        connectionLog(
+            'bot',
+            `new connection: subscribing again to ${tick_symbols.concat(candle_streams.map(c => c.symbol))}`
+        );
+        this.stream_promises = new Map();
+        this.subscriptions = new Map();
+        tick_symbols.forEach(symbol =>
+            this.requestTicks({ symbol, style: 'ticks' }).catch(e =>
+                connectionLog('bot', `could not subscribe again to ${symbol}: ${e?.error?.message ?? e?.message ?? e}`)
+            )
+        );
+        candle_streams.forEach(({ symbol, granularity }) =>
+            this.requestTicks({ symbol, granularity, style: 'candles' }).catch(e =>
+                connectionLog('bot', `could not subscribe again to ${symbol}: ${e?.error?.message ?? e?.message ?? e}`)
+            )
+        );
     }
 
     requestStream(options) {

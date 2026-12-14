@@ -1,4 +1,10 @@
-import { LivenessMonitor, RECONNECT_DELAYS_MS, ReconnectScheduler } from '../connection-recovery';
+import {
+    isSocketDown,
+    LivenessMonitor,
+    RECONNECT_DELAYS_MS,
+    ReconnectScheduler,
+    STALE_CONNECTING_MS,
+} from '../connection-recovery';
 
 class FakeSocket extends EventTarget {
     readyState = 1; // OPEN
@@ -101,7 +107,7 @@ describe('LivenessMonitor', () => {
         const { socket, onDead } = setup();
         jest.advanceTimersByTime(10000 + 5000);
         expect(onDead).toHaveBeenCalledTimes(1);
-        expect(onDead).toHaveBeenCalledWith(socket);
+        expect(onDead).toHaveBeenCalledWith(socket, 'no answer to ping');
         jest.advanceTimersByTime(60000);
         expect(onDead).toHaveBeenCalledTimes(1);
     });
@@ -112,5 +118,67 @@ describe('LivenessMonitor', () => {
         expect(socket.sent).toHaveLength(1);
         jest.advanceTimersByTime(5000);
         expect(onDead).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('LivenessMonitor with a socket that is still connecting', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const setup = () => {
+        const socket = new FakeSocket();
+        socket.readyState = 0; // CONNECTING
+        const onDead = jest.fn();
+        const monitor = new LivenessMonitor({
+            ping: s => s.send('{"ping":1}'),
+            onDead,
+            idle_ms: 10000,
+            pong_timeout_ms: 5000,
+            check_every_ms: 1000,
+            connect_timeout_ms: 8000,
+        });
+        monitor.watch(socket as unknown as WebSocket);
+        return { socket, onDead, monitor };
+    };
+
+    it('gives up on a socket that never finishes connecting (opened while the Wi-Fi was down)', () => {
+        const { socket, onDead } = setup();
+        jest.advanceTimersByTime(7000);
+        expect(onDead).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(1000);
+        expect(onDead).toHaveBeenCalledTimes(1);
+        expect(onDead).toHaveBeenCalledWith(socket, 'connect timeout');
+        expect(socket.sent).toEqual([]);
+    });
+
+    it('drops a socket at once when the network returns while it has been connecting for a while', () => {
+        const { socket, onDead, monitor } = setup();
+        monitor.probe(); // just created: left alone
+        expect(onDead).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(STALE_CONNECTING_MS);
+        monitor.probe();
+        expect(onDead).toHaveBeenCalledWith(socket, 'still connecting');
+    });
+
+    it('starts the idle clock when the socket opens, not when it was created', () => {
+        const { socket, onDead } = setup();
+        jest.advanceTimersByTime(6000);
+        socket.readyState = 1;
+        socket.dispatchEvent(new Event('open'));
+        jest.advanceTimersByTime(9000);
+        expect(socket.sent).toEqual([]);
+        jest.advanceTimersByTime(1000);
+        expect(socket.sent).toEqual(['{"ping":1}']);
+        expect(onDead).not.toHaveBeenCalled();
+    });
+});
+
+describe('isSocketDown', () => {
+    it('counts closing, closed and missing sockets as down, connecting and open ones as up', () => {
+        expect(isSocketDown(undefined)).toBe(true);
+        expect(isSocketDown({ readyState: 0 })).toBe(false);
+        expect(isSocketDown({ readyState: 1 })).toBe(false);
+        expect(isSocketDown({ readyState: 2 })).toBe(true);
+        expect(isSocketDown({ readyState: 3 })).toBe(true);
     });
 });
