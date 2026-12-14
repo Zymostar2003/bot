@@ -25,7 +25,7 @@ import {
     TScanResult,
     TScanTrend,
 } from '@/utils/scanner/types';
-import { pullbackLength, pullbackStep } from '@/utils/sequential-analysis/engine';
+import { PULLBACK_START, pullbackLength, pullbackProgress, pullbackStep } from '@/utils/sequential-analysis/engine';
 import {
     combineRounds,
     SCAN_ROUNDS,
@@ -161,6 +161,7 @@ export default class ScannerStore {
             live_digit_pcts: computed,
             entry_watch_description: computed,
             entry_watch_target: computed,
+            entry_watch_progress: computed,
             setOpen: action.bound,
             toggle: action.bound,
             setActiveTab: action.bound,
@@ -218,6 +219,13 @@ export default class ScannerStore {
     /** How many ticks in a row against the watched result make its pullback. */
     get entry_watch_target(): number {
         return this.entry_watch ? pullbackLength(pullbackCandidate(this.entry_watch.result)) : 0;
+    }
+
+    /** Where the double pullback is now, e.g. "Confirming on EVEN: 1/2". */
+    get entry_watch_progress(): string {
+        const ew = this.entry_watch;
+        if (!ew) return '';
+        return pullbackProgress({ ...pullbackCandidate(ew.result), label: ew.result.dir }, ew.pullback);
     }
 
     get entry_watch_description(): string {
@@ -496,6 +504,7 @@ export default class ScannerStore {
             result,
             phase: 'waiting',
             pullbacks: 0,
+            pullback: PULLBACK_START,
             digit_hunt_ticks: 0,
             entry_digit: null,
             recent_ticks: [],
@@ -552,13 +561,15 @@ export default class ScannerStore {
             return;
         }
 
-        // A pullback is 2 or 3 ticks in a row against the signal (see pullbackLength: digits that lose it, the
-        // barrier digit included; moves the other way for Rise/Fall), then the options to take it open.
+        // The double pullback (see pullbackStep): 2 or 3 ticks in a row against the signal (digits that lose it,
+        // the barrier digit included; moves the other way for Rise/Fall), 2 on its side, 2 against again, then
+        // the options to take it open.
         const is_move = result.ct === 'CALL' || result.ct === 'PUT';
         const sample = is_move ? Math.sign(tick.diff) : tick.digit;
-        const step = pullbackStep(pullbackCandidate(result), { against: ew.pullbacks, done: false }, sample);
+        const step = pullbackStep(pullbackCandidate(result), ew.pullback, sample);
+        ew.pullback = step;
         ew.pullbacks = step.against;
-        ew.phase = step.against > 0 ? 'pullback' : 'waiting';
+        ew.phase = step.against > 0 || step.stage !== 'first' ? 'pullback' : 'waiting';
         if (step.done) {
             ew.phase = 'found';
             // Route through applyResult (the risk check with the three ways to take it) rather than starting

@@ -42,7 +42,7 @@ describe('SequentialAnalyst', () => {
         expect(a.get().step).toBe(ANALYST_STEPS.length);
     });
 
-    it('validates on two passes, waits for a pullback, then opens and closes the entry window', () => {
+    it('validates on two passes, waits for the double pullback, then opens and closes the entry window', () => {
         const a = new SequentialAnalyst('R_10', ['evenodd'], STEP);
         const digits = evenBuilding(1200);
         a.onTick(digits);
@@ -54,14 +54,24 @@ describe('SequentialAnalyst', () => {
         expect(a.get().phase).toBe('pullback');
         expect(a.get().signal?.label).toBe('EVEN');
 
-        // Even needs 3 odd digits in a row: an even one after two starts the count again.
+        // Pullback 1 needs 3 odd digits in a row: an even one after two starts the count again.
         [1, 3, 4, 1, 3].forEach(d => {
             digits.push(d);
             a.onTick([...digits]);
         });
         expect(a.get().pullback.against).toBe(2);
         expect(a.get().phase).toBe('pullback');
+        // The third odd completes pullback 1; then 2 evens confirm and 2 odds make pullback 2.
         digits.push(5);
+        a.onTick([...digits]);
+        expect(a.get().pullback.stage).toBe('confirm');
+        [2, 4, 7].forEach(d => {
+            digits.push(d);
+            a.onTick([...digits]);
+        });
+        expect(a.get().pullback.stage).toBe('second');
+        expect(a.get().phase).toBe('pullback');
+        digits.push(9);
         a.onTick([...digits]);
         expect(a.get().phase).toBe('ready');
         expect(a.get().ready_left).toBe(READY_TICKS);

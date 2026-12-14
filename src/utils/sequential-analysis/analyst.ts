@@ -3,14 +3,15 @@
 //
 //   warming     collecting the first 1000 ticks
 //   analysing   repeated passes: distribution → momentum → correlation → pattern → validation
-//   pullback    a validated signal waits for its pullback: 2-3 ticks in a row against it (digits that lose it,
-//               or moves the other way; see pullbackLength). Matches/Differs skip it and go straight to ready.
+//   pullback    a validated signal waits for its double pullback (see pullbackStep): 2-3 ticks in a row against
+//               it, 2 on its side, then 2 against again. Matches/Differs skip it and go straight to ready.
 //   ready       entry window: the pullback is in, enter now; expires after READY_TICKS ticks
 //
 // The session is an external store (subscribe / get) so React reads it with useSyncExternalStore.
 
 import {
     analyse,
+    PULLBACK_START,
     pullbackLength,
     pullbackStep,
     SIGNAL_CONFIDENCE,
@@ -30,7 +31,7 @@ export type TAnalystStep = (typeof ANALYST_STEPS)[number];
 
 export const VALIDATION_PASSES = 2; // consecutive passes the same pick needs before it is a signal
 export const READY_TICKS = 5; // ticks the entry window stays open
-export const PULLBACK_TIMEOUT = 30; // ticks to wait for a pullback before the signal is dropped
+export const PULLBACK_TIMEOUT = 60; // ticks to wait for the double pullback before the signal is dropped
 export const STEP_MS = 450; // pace of the visible steps
 
 export type TAnalystSignal = TSeqCandidate & {
@@ -70,7 +71,7 @@ const initial = (symbol: string): TAnalystState => ({
     report: null,
     validating: null,
     signal: null,
-    pullback: { against: 0, done: false, waited: 0 },
+    pullback: { ...PULLBACK_START, waited: 0 },
     ready_left: 0,
     last_end: null,
     record: { wins: 0, losses: 0 },
@@ -215,7 +216,7 @@ export class SequentialAnalyst {
             phase: no_pullback ? 'ready' : 'pullback',
             validating: null,
             signal,
-            pullback: { against: 0, done: no_pullback, waited: 0 },
+            pullback: { ...PULLBACK_START, done: no_pullback, waited: 0 },
             ready_left: no_pullback ? READY_TICKS : 0,
             last_end: null,
         });
@@ -266,7 +267,7 @@ export class SequentialAnalyst {
             signal: null,
             last_end: reason,
             ready_left: 0,
-            pullback: { against: 0, done: false, waited: 0 },
+            pullback: { ...PULLBACK_START, waited: 0 },
         });
         if (!this.timer) this.startPass();
     }

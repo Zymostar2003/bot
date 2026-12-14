@@ -7,7 +7,7 @@ import { openRiskManagerBot, TRiskManagerPick } from './open-risk-manager';
  * How a signal is taken:
  *   open  load the Universal Risk Manager set to the signal; the user presses Run
  *   auto  the same, then run it straight away
- *   ai    the same, run it, and let AI mode pace it: 4 runs, wait for a pullback against the signal, repeat
+ *   ai    the same, run it, and let AI mode pace it: 4 runs, wait for the double pullback, repeat
  */
 export type TStartMode = 'open' | 'auto' | 'ai';
 

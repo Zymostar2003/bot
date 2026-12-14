@@ -1,4 +1,4 @@
-import { pullbackLength } from '@/utils/sequential-analysis/engine';
+import { CONFIRM_SAMPLES, pullbackLength, SECOND_PULLBACK } from '@/utils/sequential-analysis/engine';
 import { dPcts } from '@/utils/signal-engine/pro-signal';
 import { TContractType, TEntryDigit, TFullHistoryTick } from './types';
 
@@ -158,8 +158,9 @@ export function isEntryDigitMatch(tick: TFullHistoryTick, entryDigit: TEntryDigi
     return tick.digit === entryDigit.digit;
 }
 
-// What the entry watch waits for. The pullback length comes from pullbackLength (sequential-analysis/engine):
-// 2 in a row for Over 0/1/2 and Under 9/8/7, 3 for the rest; Matches/Differs skip the watch.
+// What the entry watch waits for: the double pullback (sequential-analysis/engine, pullbackStep). The first
+// pullback is 2 in a row for Over 0/1/2 and Under 9/8/7, 3 for the rest; then 2 on the signal's side and 2 against
+// again. Matches/Differs skip the watch.
 const AGAINST: Partial<Record<TContractType, (b: number) => string>> = {
     DIGITEVEN: () => 'ODD digits',
     DIGITODD: () => 'EVEN digits',
@@ -173,11 +174,11 @@ export function entryWatchDescription(ct: TContractType, barrier: number | null 
     const against = AGAINST[ct];
     const length = pullbackLength({ contract: ct, barrier });
     if (!against || !length) return 'No pullback needed: entering at once';
-    return `Watching for ${length} ${against(barrier ?? 0)} in a row (pullback), then entering`;
+    return `Double pullback: ${length} ${against(barrier ?? 0)} in a row, ${CONFIRM_SAMPLES} on the target side, then ${SECOND_PULLBACK} against again, then entering`;
 }
 
 // Faithful port of the reference's tuning constants (lines 21111-21113).
 export const PULLBACK_MIN = 2;
 export const PULLBACK_MAX = 5;
-export const MAX_WAIT_TICKS = 80;
+export const MAX_WAIT_TICKS = 150; // the double pullback takes longer than a single one
 export const DIGIT_HUNT_REFRESH_TICKS = 20;

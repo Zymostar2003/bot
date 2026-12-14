@@ -1013,6 +1013,28 @@
                     if (on_action) on_action();
                 });
 
+                // Slide a finger down on the welcome screen to try again at once, as on the app's tabs. Without a
+                // connection it says so and keeps waiting (it reloads by itself once the connection is back).
+                var pull_from = null;
+                root.addEventListener(
+                    'touchstart',
+                    function (event) {
+                        pull_from = event.touches.length === 1 ? event.touches[0].clientY : null;
+                    },
+                    { passive: true }
+                );
+                root.addEventListener('touchend', function (event) {
+                    var touch = event.changedTouches && event.changedTouches[0];
+                    var from = pull_from;
+                    pull_from = null;
+                    if (from === null || !touch || touch.clientY - from < 150) return;
+                    status.textContent = 'Checking the connection…';
+                    ping(function (ok) {
+                        if (ok) return reload();
+                        status.textContent = 'No internet yet. This page reloads by itself once it is back.';
+                    });
+                });
+
                 // The app's code should run within a few seconds: if it doesn't, find out whether the connection
                 // is the reason.
                 var stall_timer = setTimeout(function () {

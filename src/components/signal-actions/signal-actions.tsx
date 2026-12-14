@@ -25,7 +25,9 @@ export const SignalActions = ({
     className,
 }: TSignalActionsProps) => {
     const no_pullback = !!contract && !isAiModeContract(contract);
-    let ai_title = localize('Wait for 3 ticks against the signal, run 4 trades, then wait again; repeat');
+    let ai_title = localize(
+        'Wait for the double pullback (against, 2 for, 2 against), run 4 trades, then wait again; repeat'
+    );
     if (is_bot_running) ai_title = localize('Stop the running bot first');
     else if (no_pullback) ai_title = localize('Not for Matches/Differs: they have no pullback to wait for');
     return (

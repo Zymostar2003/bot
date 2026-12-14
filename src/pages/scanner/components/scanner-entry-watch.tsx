@@ -13,14 +13,14 @@ import { useScannerStore } from '../use-scanner-store';
 // pullback/confirm state machine each one represents.
 const PHASE_LABEL: Record<string, { icon: TAppIconName; text: string; color?: string }> = {
     waiting: { icon: 'hourglass', text: 'Waiting for pullback…' },
-    pullback: { icon: 'undo', text: 'Pullback in progress…' },
+    pullback: { icon: 'undo', text: 'Double pullback in progress…' },
     digit_hunt: { icon: 'target', text: 'Hunting entry digit…' },
     found: { icon: 'bolt', text: 'Entry found!', color: 'var(--status-warning)' },
 };
 
 const ScannerEntryWatch = observer(() => {
     const scanner_store = useScannerStore();
-    const { entry_watch, entry_watch_description, entry_watch_target, stopEntryWatch } = scanner_store;
+    const { entry_watch, entry_watch_description, entry_watch_progress, stopEntryWatch } = scanner_store;
 
     if (!entry_watch) return null;
     const { result, phase, pullbacks, entry_digit, recent_ticks } = entry_watch;
@@ -45,14 +45,7 @@ const ScannerEntryWatch = observer(() => {
                 {phase_label.text}
             </div>
             <div className='scanner-entry-watch__desc'>{entry_watch_description}</div>
-            {phase === 'pullback' && (
-                <div className='scanner-entry-watch__progress'>
-                    <Localize
-                        i18n_default_text='Pullback ticks: {{count}} / {{target}}'
-                        values={{ count: pullbacks, target: entry_watch_target }}
-                    />
-                </div>
-            )}
+            {phase === 'pullback' && <div className='scanner-entry-watch__progress'>{entry_watch_progress}</div>}
             {phase === 'digit_hunt' && entry_digit && (
                 <div className='scanner-entry-watch__progress'>
                     <Localize i18n_default_text='Hunting: {{label}}' values={{ label: entry_digit.label }} />
