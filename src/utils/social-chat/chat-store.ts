@@ -57,13 +57,35 @@ export const cleanName = (name: string) =>
 export const isValidName = (name: string) => cleanName(name).length >= MIN_NAME;
 
 /** Firebase errors in words a user can act on. */
+// The short Firebase code, e.g. "auth/configuration-not-found" or "PERMISSION_DENIED", shown after the message
+// so a screenshot of the error says exactly what Firebase answered. Never includes keys or tokens.
+export const errorCode = (error: unknown): string => {
+    const code = (error as { code?: unknown })?.code;
+    if (typeof code === 'string' && code) return code.slice(0, 60);
+    const message = String((error as Error)?.message ?? error ?? '');
+    const found = message.match(/\(([a-z]+\/[a-z0-9-]+)\)|\b([A-Z]+_[A-Z_]+)\b/);
+    return (found?.[1] || found?.[2] || '').slice(0, 60);
+};
+
+const describeCause = (text: string): string => {
+    if (/configuration-not-found|operation-not-allowed|admin-restricted-operation/.test(text))
+        return 'The chat is not switched on yet: in Firebase, open Authentication, press Get started and enable Anonymous sign-in.';
+    if (
+        /unauthorized-domain|requests-from-referer|referer|api-key-not-valid|invalid-api-key|app-not-authorized/.test(
+            text
+        )
+    )
+        return "Firebase refused this site's address: allow it for the Firebase API key and in Authentication → Settings → Authorized domains.";
+    if (/permission[_-]denied/.test(text)) return 'The chat database refused this. Its rules may not be set up yet.';
+    if (/network|offline|unavailable|timeout/.test(text)) return 'Could not reach the chat. Check your connection.';
+    return 'Something went wrong with the chat. Try again.';
+};
+
 export const describeError = (error: unknown): string => {
     const text = `${(error as { code?: string })?.code ?? ''} ${(error as Error)?.message ?? error}`.toLowerCase();
-    if (/operation-not-allowed|admin-restricted-operation/.test(text))
-        return 'The chat is not switched on yet: Anonymous sign-in is off in Firebase Authentication.';
-    if (/permission[_-]denied/.test(text)) return 'The chat database refused this. Its rules may not be set up yet.';
-    if (/network|offline|unavailable/.test(text)) return 'Could not reach the chat. Check your connection.';
-    return 'Something went wrong with the chat. Try again.';
+    const code = errorCode(error);
+    const message = describeCause(text);
+    return code ? `${message} (${code})` : message;
 };
 
 const initial = (): TSocialChatState => ({
