@@ -9,6 +9,7 @@ import {
     sessionText,
     tokenize,
     topChatter,
+    tradesText,
     tradeText,
 } from '../features';
 import { hasLink, TChatMessage } from '../types';
@@ -168,5 +169,55 @@ describe('social chat features', () => {
         expect(tradeText({ is_completed: true, profit: 1, currency: 'USD', underlying: 'R_10' })).toBe(
             '🏆 Won +1.00 USD · R_10'
         );
+    });
+
+    it('lists every trade in one message, the latest that fit when there are many', () => {
+        const trade = (n: number, profit: number) => ({
+            is_completed: true,
+            profit,
+            currency: 'USD',
+            underlying: '1HZ25V',
+            contract_type: 'PUT',
+            transaction_ids: { buy: 46022800000 + n },
+        });
+        const text = tradesText([
+            trade(3, 0.81),
+            trade(2, -1),
+            trade(1, 1.63),
+            { is_completed: false, profit: 0 },
+        ]) as string;
+        expect(text).toBe(
+            [
+                '📋 Trades · 3 · 2W 1L · +1.44 USD',
+                '+0.81 · 1HZ25V · Fall · 46022800003',
+                '-1.00 · 1HZ25V · Fall · 46022800002',
+                '+1.63 · 1HZ25V · Fall · 46022800001',
+            ].join('\n')
+        );
+        expect(parseCard(text)).toEqual({
+            kind: 'trades',
+            count: 3,
+            won: 2,
+            lost: 1,
+            profit: '+1.44',
+            currency: 'USD',
+            rows: [
+                { profit: '+0.81', market: '1HZ25V', type: 'Fall', ref: '46022800003' },
+                { profit: '-1.00', market: '1HZ25V', type: 'Fall', ref: '46022800002' },
+                { profit: '+1.63', market: '1HZ25V', type: 'Fall', ref: '46022800001' },
+            ],
+        });
+        expect(hasLink(text)).toBe(false);
+
+        const many = Array.from({ length: 40 }, (_, i) => trade(i, i % 3 ? 0.81 : -1));
+        const long = tradesText(many) as string;
+        expect(long.length).toBeLessThanOrEqual(500);
+        const card = parseCard(long);
+        expect(card).toMatchObject({ kind: 'trades', count: 40 });
+        const rows = card?.kind === 'trades' ? card.rows.length : 0;
+        expect(rows).toBeGreaterThan(5);
+        expect(rows).toBeLessThan(40);
+        expect(long.split('\n')[0]).toContain(`latest ${rows}`);
+        expect(tradesText([])).toBeNull();
     });
 });

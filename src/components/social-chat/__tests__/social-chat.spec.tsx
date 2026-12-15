@@ -360,6 +360,46 @@ describe('SocialChat', () => {
         expect(mockSent[1].text).toBe('📊 Session · 2 trades · 1W 1L · 50% · -0.05 USD');
     });
 
+    it('shares all trades at once as one list card', async () => {
+        mockTrades = [
+            {
+                type: 'contract',
+                data: {
+                    is_completed: true,
+                    profit: 0.81,
+                    currency: 'USD',
+                    underlying: '1HZ25V',
+                    contract_type: 'PUT',
+                    transaction_ids: { buy: 2 },
+                },
+            },
+            {
+                type: 'contract',
+                data: {
+                    is_completed: true,
+                    profit: -1,
+                    currency: 'USD',
+                    underlying: '1HZ25V',
+                    contract_type: 'PUT',
+                    transaction_ids: { buy: 1 },
+                },
+            },
+        ];
+        await openWith([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /Share a trade/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Share all 2 trades/ }));
+        await flush();
+        expect(mockSent[0].text).toBe(
+            '📋 Trades · 2 · 1W 1L · -0.19 USD\n+0.81 · 1HZ25V · Fall · 2\n-1.00 · 1HZ25V · Fall · 1'
+        );
+        act(() => mockPush([{ id: 'l', uid: 'me', name: 'Ann', text: mockSent[0].text, ts: Date.now() }]));
+        expect(screen.getByText('2 trades')).toBeInTheDocument();
+        expect(screen.getByText('-0.19 USD')).toBeInTheDocument();
+        expect(screen.getAllByText('Volatility 25 (1s) Index')).toHaveLength(2);
+        expect(screen.getByText('Fall · #2')).toBeInTheDocument();
+    });
+
     it('explains trade cards before any bot has run', async () => {
         await openWith([]);
         fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
