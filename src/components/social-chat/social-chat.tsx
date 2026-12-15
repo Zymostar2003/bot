@@ -8,11 +8,13 @@ import {
     canEdit,
     initials,
     isValidName,
+    refusedSavedName,
     socialChat,
     TSocialChatState,
 } from '@/utils/social-chat/chat-store';
 import {
     AVATAR_COLORS,
+    hasLink,
     MAX_BIO,
     MAX_MARKET,
     MAX_NAME,
@@ -27,6 +29,10 @@ import './social-chat.scss';
 export const useSocialChat = () => React.useSyncExternalStore(socialChat.subscribe, socialChat.get);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Swipe a message this far right (px) to reply; it moves at most SWIPE_MAX. */
+const SWIPE_REPLY = 56;
+const SWIPE_MAX = 80;
+const TIP_KEY = 'social_chat_tip_seen';
 
 const timeOf = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -81,6 +87,7 @@ const Avatar = ({ uid, name, color, online, large }: TAvatarProps) => (
 
 const NameForm = ({ state }: { state: TSocialChatState }) => {
     const [name, setName] = React.useState(state.suggested_name);
+    const refused = React.useMemo(refusedSavedName, []);
     return (
         <form
             className='social-chat__join'
@@ -89,6 +96,14 @@ const NameForm = ({ state }: { state: TSocialChatState }) => {
                 socialChat.setName(name);
             }}
         >
+            {refused && (
+                <p className='social-chat__notice'>
+                    {localize(
+                        'Your chat name "{{name}}" looks like a web address, so the chat refuses it. Please pick another name.',
+                        { name: refused }
+                    )}
+                </p>
+            )}
             <label htmlFor='social-chat-name'>
                 <Localize i18n_default_text='Pick the name others will see' />
             </label>
@@ -100,6 +115,11 @@ const NameForm = ({ state }: { state: TSocialChatState }) => {
                 placeholder={localize('Your name')}
                 onChange={e => setName(e.target.value)}
             />
+            {hasLink(name) && (
+                <span className='social-chat__hint' role='alert'>
+                    {localize("Names can't look like a web address (like site.co.ke).")}
+                </span>
+            )}
             <button type='submit' className='social-chat__primary' disabled={!isValidName(name)}>
                 <Localize i18n_default_text='Join the chat' />
             </button>
@@ -133,6 +153,35 @@ const Message = ({ message, state, first, selected, onSelect, onMode, onProfile 
     const color = avatarColor(message.uid, message.color);
     const editable = canEdit(message, state.uid);
     const close = () => onSelect(null);
+    // Swipe right on a message to reply to it (phones).
+    const touch = React.useRef<{ x: number; y: number; dx: number } | null>(null);
+    const [shift, setShift] = React.useState(0);
+    const swipe = {
+        onTouchStart: (e: React.TouchEvent) => {
+            touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0 };
+        },
+        onTouchMove: (e: React.TouchEvent) => {
+            const t = touch.current;
+            if (!t) return;
+            const dx = e.touches[0].clientX - t.x;
+            const dy = e.touches[0].clientY - t.y;
+            // A mostly sideways move to the right; scrolling up and down is left alone.
+            if (Math.abs(dy) > Math.abs(dx) && !t.dx) {
+                touch.current = null;
+                return;
+            }
+            t.dx = Math.max(0, Math.min(dx, SWIPE_MAX));
+            setShift(t.dx);
+        },
+        onTouchEnd: () => {
+            if ((touch.current?.dx ?? 0) >= SWIPE_REPLY) {
+                onMode({ kind: 'reply', message });
+                close();
+            }
+            touch.current = null;
+            setShift(0);
+        },
+    };
 
     return (
         <li
@@ -161,7 +210,20 @@ const Message = ({ message, state, first, selected, onSelect, onMode, onProfile 
                     )}
                 </span>
             )}
-            <div className='social-chat__body'>
+            <div
+                className={classNames('social-chat__body', { 'social-chat__body--swiping': shift > 0 })}
+                style={shift ? { transform: `translateX(${shift}px)` } : undefined}
+                {...swipe}
+            >
+                {shift > 0 && (
+                    <span
+                        className='social-chat__swipe-reply'
+                        style={{ opacity: Math.min(1, shift / SWIPE_REPLY) }}
+                        aria-hidden='true'
+                    >
+                        ↩
+                    </span>
+                )}
                 {first && !own && (
                     <button
                         type='button'
@@ -463,6 +525,11 @@ const MyProfile = ({ state, onClose }: { state: TSocialChatState; onClose: () =>
                 maxLength={MAX_NAME}
                 onChange={e => setName(e.target.value)}
             />
+            {hasLink(name) && (
+                <span className='social-chat__hint' role='alert'>
+                    {localize("Names can't look like a web address (like site.co.ke).")}
+                </span>
+            )}
             <label htmlFor='social-chat-profile-bio'>{localize('About you')}</label>
             <textarea
                 id='social-chat-profile-bio'
@@ -566,6 +633,21 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
     const [selected, setSelected] = React.useState<string | null>(null);
     const [mode, setMode] = React.useState<TMode>(null);
     const [viewed, setViewed] = React.useState<TViewed | null>(null);
+    const [tip, setTip] = React.useState(() => {
+        try {
+            return !localStorage.getItem(TIP_KEY);
+        } catch {
+            return false;
+        }
+    });
+    const hideTip = () => {
+        setTip(false);
+        try {
+            localStorage.setItem(TIP_KEY, '1');
+        } catch {
+            // private mode: the tip shows again next time
+        }
+    };
     const count = state.messages.length;
     const last_id = state.messages[count - 1]?.id;
 
@@ -653,6 +735,18 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                 <NameForm state={state} />
             ) : (
                 <>
+                    {tip && (
+                        <p className='social-chat__tip'>
+                            <span>
+                                {localize(
+                                    'Tip: tap a message to react, reply, edit or delete it. Swipe a message right to reply.'
+                                )}
+                            </span>
+                            <button type='button' aria-label={localize('Got it')} onClick={hideTip}>
+                                {localize('Got it')}
+                            </button>
+                        </p>
+                    )}
                     <ul
                         className='social-chat__list'
                         ref={list_ref}

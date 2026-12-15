@@ -1,4 +1,4 @@
-import { canEdit, cleanName, colorIndex, describeError, initials, SocialChat } from '../chat-store';
+import { canEdit, cleanName, colorIndex, describeError, initials, refusedSavedName, SocialChat } from '../chat-store';
 import { hasLink, LINK_PATTERNS, TChatBackend, TChatMessage, TChatProfile } from '../types';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -330,5 +330,21 @@ describe('chat helpers', () => {
         ).length;
         // text, reply text, the message name, and the profile's name, bio and market
         expect(uses).toBe(6);
+    });
+
+    it('refuses web-address names, including one saved by an earlier version', async () => {
+        localStorage.setItem('social_chat_name', 'Profits.co.ke');
+        expect(refusedSavedName()).toBe('Profits.co.ke');
+        const fake = fakeBackend();
+        const chat = new SocialChat(async () => fake.backend);
+        expect(chat.get().name).toBe('');
+        chat.setLoggedIn(true);
+        chat.openChat();
+        await flush();
+        expect(chat.setName('profits.co.ke')).toBe(false);
+        expect(chat.get().error).toMatch(/web address/);
+        expect(chat.setName('Profits KE')).toBe(true);
+        expect(refusedSavedName()).toBe('');
+        expect(await chat.send('Yes')).toBe(true);
     });
 });

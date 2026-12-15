@@ -83,7 +83,8 @@ export const cleanName = (name: string) =>
         .trim()
         .slice(0, MAX_NAME);
 
-export const isValidName = (name: string) => cleanName(name).length >= MIN_NAME;
+/** A name others can see: long enough, and not a web address (the database rules refuse those). */
+export const isValidName = (name: string) => cleanName(name).length >= MIN_NAME && !hasLink(cleanName(name));
 
 /** A colour for a user's avatar: their chosen one, else one picked from their id so it never changes. */
 export const colorIndex = (uid: string, color?: number) => {
@@ -109,6 +110,18 @@ export const canEdit = (message: TChatMessage, uid: string, now = Date.now()) =>
     message.uid === uid && now - message.ts < EDIT_WINDOW_MS;
 
 const LINK_ERROR = "Links aren't allowed in the chat.";
+export const NAME_LINK_ERROR = "Chat names can't look like a web address (like site.co.ke). Please pick another name.";
+
+/** The saved name, unless it is one the chat refuses (an earlier version allowed web addresses). */
+const savedName = () => {
+    const name = cleanName(storage.get(KEY.name));
+    return isValidName(name) ? name : '';
+};
+/** A saved name the chat now refuses, to explain why the name form is back. */
+export const refusedSavedName = () => {
+    const name = cleanName(storage.get(KEY.name));
+    return name && !isValidName(name) ? name : '';
+};
 
 /** Firebase errors in words a user can act on. */
 // The short Firebase code, e.g. "auth/configuration-not-found" or "PERMISSION_DENIED", shown after the message
@@ -151,7 +164,7 @@ const initial = (): TSocialChatState => ({
     messages: [],
     online: 0,
     uid: '',
-    name: cleanName(storage.get(KEY.name)),
+    name: savedName(),
     suggested_name: '',
     unread: 0,
     sending: false,
@@ -218,7 +231,12 @@ export class SocialChat {
             return;
         }
         const was_logged_in = this.state.logged_in;
-        this.set({ logged_in, suggested_name: cleanName(suggested_name) });
+        this.set({
+            logged_in,
+            suggested_name: cleanName(suggested_name),
+            // On login, the name saved on this device (unless the chat would refuse it).
+            ...(was_logged_in ? {} : { name: savedName() }),
+        });
         // Someone who has used the chat before reconnects in the background, so they see new messages arrive.
         if (!was_logged_in && storage.get(KEY.joined)) this.connect();
     }
@@ -238,11 +256,11 @@ export class SocialChat {
 
     setName(name: string) {
         const clean = cleanName(name);
-        if (!isValidName(clean)) return false;
         if (hasLink(clean)) {
-            this.set({ error: LINK_ERROR });
+            this.set({ error: NAME_LINK_ERROR });
             return false;
         }
+        if (!isValidName(clean)) return false;
         storage.set(KEY.name, clean);
         this.set({ name: clean, error: null });
         this.syncProfile();
@@ -316,6 +334,11 @@ export class SocialChat {
         const text = raw.trim();
         const { status, uid, name, sending } = this.state;
         if (!text || sending || status !== 'ready' || !this.backend || !name) return false;
+        if (!isValidName(name)) {
+            // The rules would refuse every message under this name: ask for another one.
+            this.set({ name: '', error: NAME_LINK_ERROR });
+            return false;
+        }
         if (text.length > MAX_TEXT) {
             this.set({ error: `Messages can be at most ${MAX_TEXT} characters.` });
             return false;
@@ -469,6 +492,10 @@ export class SocialChat {
         const bio = input.bio.replace(/\s+/g, ' ').trim();
         const market = input.market.replace(/\s+/g, ' ').trim();
         if (!this.backend || !this.state.uid) return false;
+        if (hasLink(name)) {
+            this.set({ error: NAME_LINK_ERROR });
+            return false;
+        }
         if (!isValidName(name)) {
             this.set({ error: `Names need at least ${MIN_NAME} characters.` });
             return false;
