@@ -132,7 +132,7 @@ describe('SocialChat', () => {
         chat.openChat();
         await flush();
         expect(chat.get().status).toBe('error');
-        expect(chat.get().error).toMatch(/Anonymous sign-in is off/);
+        expect(chat.get().error).toMatch(/enable Anonymous sign-in/);
         chat.retry();
         await flush();
         expect(chat.get()).toMatchObject({ status: 'ready', error: null });
@@ -148,5 +148,19 @@ describe('chat helpers', () => {
     it('turns Firebase errors into plain words', () => {
         expect(describeError(new Error('PERMISSION_DENIED: Permission denied'))).toMatch(/rules/);
         expect(describeError({ code: 'auth/network-request-failed' })).toMatch(/connection/);
+    });
+
+    it('names Firebase setup problems and shows the code', () => {
+        const not_set_up = describeError({ code: 'auth/configuration-not-found', message: 'Firebase: Error' });
+        expect(not_set_up).toMatch(/Get started/);
+        expect(not_set_up).toMatch(/\(auth\/configuration-not-found\)$/);
+        expect(describeError(new Error('Firebase: Error (auth/requests-from-referer-are-blocked).'))).toMatch(
+            /site's address.*\(auth\/requests-from-referer-are-blocked\)/
+        );
+        expect(describeError(new Error('PERMISSION_DENIED: Permission denied'))).toMatch(/\(PERMISSION_DENIED\)$/);
+        expect(describeError({ code: 'auth/internal-error' })).toBe(
+            'Something went wrong with the chat. Try again. (auth/internal-error)'
+        );
+        expect(describeError('boom')).toBe('Something went wrong with the chat. Try again.');
     });
 });
