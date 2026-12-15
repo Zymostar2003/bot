@@ -187,4 +187,39 @@ describe('SocialChat', () => {
         expect(screen.getByRole('alert')).toHaveTextContent("Links aren't allowed in the chat.");
         expect(mockSent).toEqual([]);
     });
+
+    it('replies when a message is swiped right, and explains a refused saved name', async () => {
+        await openWith([{ id: 'a', uid: 'bob', name: 'Bob', text: 'Rise on V75', ts: Date.now() }]);
+        expect(screen.getByText(/Swipe a message right to reply/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+        expect(screen.queryByText(/Swipe a message right to reply/)).not.toBeInTheDocument();
+
+        const bubble = screen.getByRole('button', { name: /Message from Bob/ });
+        fireEvent.touchStart(bubble, { touches: [{ clientX: 10, clientY: 100 }] });
+        fireEvent.touchMove(bubble, { touches: [{ clientX: 90, clientY: 104 }] });
+        fireEvent.touchEnd(bubble);
+        expect(screen.getByText('Replying to Bob')).toBeInTheDocument();
+
+        // Scrolling up and down is not a swipe.
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        fireEvent.touchStart(bubble, { touches: [{ clientX: 10, clientY: 100 }] });
+        fireEvent.touchMove(bubble, { touches: [{ clientX: 30, clientY: 200 }] });
+        fireEvent.touchEnd(bubble);
+        expect(screen.queryByText('Replying to Bob')).not.toBeInTheDocument();
+    });
+
+    it('asks for a new name when the saved one looks like a web address', async () => {
+        localStorage.setItem('social_chat_name', 'profits.co.ke');
+        render(<SocialChat logged_in />);
+        fireEvent.click(screen.getByTestId('dt_social_chat_button'));
+        await flush();
+        expect(screen.getByText(/"profits.co.ke" looks like a web address/)).toBeInTheDocument();
+        const box = screen.getByLabelText('Pick the name others will see');
+        fireEvent.change(box, { target: { value: 'site.com' } });
+        expect(screen.getByRole('button', { name: 'Join the chat' })).toBeDisabled();
+        fireEvent.change(box, { target: { value: 'Profits KE' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Join the chat' }));
+        await flush();
+        expect(screen.getByLabelText('Message')).toBeInTheDocument();
+    });
 });
