@@ -1,4 +1,4 @@
-import type { TChatMessage, TChatReactions } from './types';
+import { MAX_TEXT, type TChatMessage, type TChatReactions } from './types';
 
 /**
  * Trading features of the community chat. Everything is plain message text, so the database rules need no
@@ -30,7 +30,47 @@ export type TCard =
           detail?: string;
       } & TTradeFields)
     | { kind: 'session'; trades: number; won: number; lost: number; rate: number; profit: string; currency: string }
-    | { kind: 'poll'; question: string };
+    | { kind: 'poll'; question: string }
+    | {
+          kind: 'trades';
+          count: number;
+          won: number;
+          lost: number;
+          profit: string;
+          currency: string;
+          /** The latest trades listed (all of them when it equals count). */
+          rows: TTradeRow[];
+      };
+
+/** One trade in a shared list: the market is a symbol (R_75) or a name, to keep the message short. */
+export type TTradeRow = { profit: string; market: string; type?: string; ref?: string };
+
+const TRADES_HEAD = /^📋 Trades · (\d+) · (\d+)W (\d+)L · ([+-]?\d+(?:\.\d+)?) ([A-Za-z]{2,6})(?: · latest \d+)?$/u;
+const ROW_PROFIT = /^[+-]\d+(?:\.\d+)?$/;
+
+const parseTrades = (text: string): TCard | null => {
+    const [head, ...lines] = text.split('\n');
+    const match = TRADES_HEAD.exec(head);
+    if (!match) return null;
+    const rows = lines
+        .map(line => line.split(SEP).map(part => part.trim()))
+        .filter(([profit]) => ROW_PROFIT.test(profit ?? ''))
+        .map(([profit, market = '', type, ref]) => ({
+            profit,
+            market,
+            type: type || undefined,
+            ref: ref || undefined,
+        }));
+    return {
+        kind: 'trades',
+        count: Number(match[1]),
+        won: Number(match[2]),
+        lost: Number(match[3]),
+        profit: match[4],
+        currency: match[5],
+        rows,
+    };
+};
 
 const TRADE_HEAD = /^(🏆 Won|💔 Lost) ([+-]?\d+(?:\.\d+)?) ([A-Za-z]{2,6})$/u;
 /** The receipt lines a shared trade can carry, in the order they are written. */
@@ -70,6 +110,8 @@ export const parseCard = (text: string): TCard | null => {
     }
     const trade = parseTrade(text);
     if (trade) return trade;
+    const list = parseTrades(text);
+    if (list) return list;
     const session = SESSION.exec(text);
     if (session) {
         return {
@@ -191,6 +233,35 @@ export const sessionText = (trades: TTradeLike[]): string | null => {
     const rate = Math.round((won / done.length) * 100);
     const sign = total < 0 ? '-' : '+';
     return `📊 Session${SEP}${done.length} trades${SEP}${won}W ${done.length - won}L${SEP}${rate}%${SEP}${sign}${money(total)} ${currency}`.trim();
+};
+
+/**
+ * One message listing every finished trade: totals for all of them, then a line per trade, newest first, as many
+ * as fit in a message ("latest N" when some are left out), e.g.
+ * "📋 Trades · 6 · 4W 2L · +2.88 USD\n+0.81 · 1HZ25V · Fall · 46022817019\n…".
+ */
+export const tradesText = (trades: TTradeLike[], max = MAX_TEXT): string | null => {
+    const done = trades.filter(t => t.is_completed && Number.isFinite(Number(t.profit)));
+    if (!done.length) return null;
+    const won = done.filter(t => Number(t.profit) > 0).length;
+    const total = done.reduce((sum, t) => sum + Number(t.profit), 0);
+    const currency = plain(done.find(t => t.currency)?.currency);
+    const head = `📋 Trades${SEP}${done.length}${SEP}${won}W ${done.length - won}L${SEP}${total < 0 ? '-' : '+'}${money(total)} ${currency}`;
+    const lines = done.map(t => {
+        const profit = Number(t.profit);
+        return [
+            `${profit > 0 ? '+' : '-'}${money(profit)}`,
+            plain(t.underlying || t.display_name || '?'),
+            plain(tradeType(t)),
+            plain(t.transaction_ids?.buy ?? t.contract_id),
+        ]
+            .filter(Boolean)
+            .join(SEP);
+    });
+    const build = (n: number) => [n < done.length ? `${head}${SEP}latest ${n}` : head, ...lines.slice(0, n)].join('\n');
+    let n = lines.length;
+    while (n > 1 && build(n).length > max) n -= 1;
+    return build(n);
 };
 
 export type TToken = { type: 'text' | 'mention' | 'tag'; value: string; me?: boolean };

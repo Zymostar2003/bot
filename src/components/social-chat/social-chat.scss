@@ -915,6 +915,43 @@
         }
     }
 
+    &__share-all {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.8rem;
+        margin: 0 0.4rem 0.6rem;
+        padding: 1rem;
+        border: 0;
+        border-radius: 1rem;
+        background: #2563eb;
+        color: #fff;
+        font-size: 1.4rem;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    &__trade-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        margin-top: 0.4rem;
+        padding-top: 0.6rem;
+        border-top: 1px dashed #cbd5e1;
+    }
+
+    &__trade-row {
+        display: flex;
+        align-items: center;
+        gap: 0.8rem;
+        padding: 0.3rem 0;
+    }
+
+    &__trade-icon--small {
+        width: 2.4rem;
+        height: 2.4rem;
+    }
+
     // Composer: + menu and @mention suggestions.
     &__plus {
         display: inline-flex;

@@ -27,6 +27,7 @@ import {
     TCard,
     tokenize,
     topChatter,
+    tradesText,
     tradeText,
     tradeType,
     TTradeLike,
@@ -76,6 +77,12 @@ const SWIPE_MAX = 80;
 const HOLD_MS = 450;
 const HOLD_SLOP = 10;
 const COPIED_MS = 1500;
+let market_names: Record<string, string> | null = null;
+/** Market names by symbol (R_75 → Volatility 75 Index), made once. */
+const marketNames = () => {
+    market_names = market_names ?? (getMarketNamesMap() as Record<string, string>);
+    return market_names;
+};
 /** The trade picker lists at most this many recent trades. */
 const MAX_PICK = 30;
 const TIP_KEY = 'social_chat_tip_seen';
@@ -258,6 +265,65 @@ const Card = ({ card, message, state }: TCardProps) => {
                                 <b>{value}</b>
                             </span>
                         ))}
+                    </span>
+                )}
+            </span>
+        );
+    }
+    if (card.kind === 'trades') {
+        const names = marketNames();
+        const loss = card.profit.startsWith('-');
+        const rate = card.count ? Math.round((card.won / card.count) * 100) : 0;
+        return (
+            <span className='social-chat__card social-chat__card--session'>
+                <span className='social-chat__card-head'>
+                    <span className='social-chat__card-badge'>
+                        <ReceiptIcon size={14} />
+                        {localize('{{n}} trades', { n: card.count })}
+                    </span>
+                    <span className='social-chat__card-note'>
+                        {localize('{{won}} won · {{lost}} lost', { won: card.won, lost: card.lost })}
+                    </span>
+                </span>
+                <b className={classNames('social-chat__card-amount', { 'social-chat__card-amount--loss': loss })}>
+                    {card.profit} {card.currency}
+                </b>
+                <span className='social-chat__meter' aria-hidden='true'>
+                    <i style={{ width: `${rate}%` }} />
+                </span>
+                <span className='social-chat__trade-list'>
+                    {card.rows.map((row, i) => {
+                        const lost = row.profit.startsWith('-');
+                        return (
+                            <span key={`${row.ref ?? ''}-${i}`} className='social-chat__trade-row'>
+                                <span
+                                    className={classNames('social-chat__trade-icon', 'social-chat__trade-icon--small', {
+                                        'social-chat__trade-icon--loss': lost,
+                                    })}
+                                >
+                                    {lost ? <FallIcon size={12} /> : <RiseIcon size={12} />}
+                                </span>
+                                <span className='social-chat__trade-name'>
+                                    <b>{names[row.market.toUpperCase()] ?? row.market}</b>
+                                    <span>{[row.type, row.ref && `#${row.ref}`].filter(Boolean).join(' · ')}</span>
+                                </span>
+                                <b
+                                    className={classNames('social-chat__trade-profit', {
+                                        'social-chat__trade-profit--loss': lost,
+                                    })}
+                                >
+                                    {row.profit}
+                                </b>
+                            </span>
+                        );
+                    })}
+                </span>
+                {card.rows.length < card.count && (
+                    <span className='social-chat__card-note'>
+                        {localize('Latest {{n}} of {{total}} shown; the totals count them all.', {
+                            n: card.rows.length,
+                            total: card.count,
+                        })}
                     </span>
                 )}
             </span>
@@ -746,11 +812,12 @@ type TTradePickerProps = {
     trades: TTradeLike[];
     names: Record<string, string>;
     onPick: (trade: TTradeLike) => void;
+    onPickAll: () => void;
     onClose: () => void;
 };
 
 /** This account's finished bot trades, newest first: pick one to post its receipt. */
-const TradePicker = ({ trades, names, onPick, onClose }: TTradePickerProps) => (
+const TradePicker = ({ trades, names, onPick, onPickAll, onClose }: TTradePickerProps) => (
     <div className='social-chat__menu-layer'>
         <button
             type='button'
@@ -761,6 +828,12 @@ const TradePicker = ({ trades, names, onPick, onClose }: TTradePickerProps) => (
         />
         <div className='social-chat__menu social-chat__picker' role='dialog' aria-label={localize('Share a trade')}>
             <p className='social-chat__menu-title'>{localize('Share a trade')}</p>
+            {trades.length > 1 && (
+                <button type='button' className='social-chat__share-all' onClick={onPickAll}>
+                    <ReceiptIcon />
+                    {localize('Share all {{n}} trades', { n: trades.length })}
+                </button>
+            )}
             <ul className='social-chat__trades'>
                 {trades.slice(0, MAX_PICK).map((trade, i) => {
                     const profit = Number(trade.profit) || 0;
@@ -841,7 +914,7 @@ const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
         }
     };
     const [picking, setPicking] = React.useState(false);
-    const market_names = React.useMemo(() => getMarketNamesMap() as Record<string, string>, []);
+    const market_names = marketNames();
     const done = trades.filter(t => t.is_completed);
     const session_text = sessionText(trades);
     const share = async (body: string | null) => {
@@ -961,6 +1034,10 @@ const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
                     onPick={trade => {
                         setPicking(false);
                         share(tradeText(trade, market_names));
+                    }}
+                    onPickAll={() => {
+                        setPicking(false);
+                        share(tradesText(done));
                     }}
                 />
             )}
