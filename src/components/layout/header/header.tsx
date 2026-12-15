@@ -4,6 +4,7 @@ import { observer } from 'mobx-react-lite';
 import PWAInstallButton from '@/components/pwa-install-button';
 import { standalone_routes } from '@/components/shared';
 import Button from '@/components/shared_ui/button';
+import SocialChat from '@/components/social-chat/social-chat';
 import useActiveAccount from '@/hooks/api/account/useActiveAccount';
 import { useOauth2 } from '@/hooks/auth/useOauth2';
 import { useFirebaseCountriesConfig } from '@/hooks/firebase/useFirebaseCountriesConfig';
@@ -207,6 +208,8 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
             </Wrapper>
             <Wrapper variant='right'>
                 {!isDesktop && <PWAInstallButton variant='primary' size='medium' />}
+                {/* The community chat: its icon shows only while an account is logged in. */}
+                <SocialChat logged_in={!!activeLoginid} />
                 {renderAccountSection()}
             </Wrapper>
             {/* <PWAInstallModalTest /> */}
