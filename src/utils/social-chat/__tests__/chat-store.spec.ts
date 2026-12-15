@@ -347,4 +347,55 @@ describe('chat helpers', () => {
         expect(refusedSavedName()).toBe('');
         expect(await chat.send('Yes')).toBe(true);
     });
+
+    it('sounds for new messages while the chat is closed, louder for a mention, never when muted', async () => {
+        localStorage.clear();
+        localStorage.setItem('social_chat_name', 'Ann');
+        const { backend, push } = fakeBackend();
+        const alert = jest.fn();
+        const chat = new SocialChat(async () => backend, undefined, alert);
+        chat.setLoggedIn(true);
+        await chat.connect();
+        // The history that arrives first is not news.
+        push([msg('a', 'bob', 1)]);
+        expect(alert).not.toHaveBeenCalled();
+        push([msg('a', 'bob', 1), msg('b', 'bob', 2, 'hey @Ann look')]);
+        expect(alert).toHaveBeenLastCalledWith(true);
+        expect(chat.get()).toMatchObject({ unread: 2, mentions: 1 });
+        // Own messages make no sound.
+        push([msg('a', 'bob', 1), msg('b', 'bob', 2), msg('c', 'me', 3)]);
+        expect(alert).toHaveBeenCalledTimes(1);
+        chat.toggleMute();
+        expect(localStorage.getItem('social_chat_muted')).toBe('1');
+        push([msg('d', 'bob', 4)]);
+        expect(alert).toHaveBeenCalledTimes(1);
+        chat.toggleMute();
+        push([msg('d', 'bob', 4), msg('e', 'bob', 5)]);
+        expect(alert).toHaveBeenLastCalledWith(false);
+        // Open: no sound, and the badge clears.
+        chat.openChat();
+        push([msg('e', 'bob', 5), msg('f', 'bob', 6)]);
+        expect(alert).toHaveBeenCalledTimes(2);
+        expect(chat.get()).toMatchObject({ unread: 0, mentions: 0 });
+    });
+
+    it('lets each user vote once on a poll: 📈 or 📉', async () => {
+        localStorage.clear();
+        const { backend, push, reacts, handlers } = fakeBackend();
+        const chat = new SocialChat(async () => backend);
+        chat.setLoggedIn(true);
+        await chat.connect();
+        push([msg('p', 'bob', 1, '🗳️ Poll: V75?')]);
+        await chat.vote('p', 'up');
+        expect(reacts).toEqual([['p', 'up', true]]);
+        handlers[0].onReactions?.({ p: { up: ['me'] } });
+        await chat.vote('p', 'down');
+        expect(reacts.slice(1)).toEqual([
+            ['p', 'up', false],
+            ['p', 'down', true],
+        ]);
+        handlers[0].onReactions?.({ p: { down: ['me'] } });
+        await chat.vote('p', 'down');
+        expect(reacts.at(-1)).toEqual(['p', 'down', false]);
+    });
 });

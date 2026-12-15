@@ -2,6 +2,7 @@
 // users get the chat. The database connection (and the Firebase SDK) is loaded the first time someone opens it;
 // after that it reconnects by itself on later visits so the unread badge works.
 
+import { mentions } from './features';
 import {
     AVATAR_COLORS,
     EDIT_WINDOW_MS,
@@ -53,6 +54,10 @@ export type TSocialChatState = {
     typing: string[];
     /** This user's profile, once loaded or made. */
     profile: TChatProfile | null;
+    /** Unread messages that @mention this user. */
+    mentions: number;
+    /** No sound or vibration for new messages. */
+    muted: boolean;
 };
 
 const KEY = {
@@ -60,6 +65,7 @@ const KEY = {
     seen: 'social_chat_seen',
     joined: 'social_chat_joined',
     hidden: 'social_chat_hidden',
+    muted: 'social_chat_muted',
 };
 
 const storage = {
@@ -189,7 +195,35 @@ const initial = (): TSocialChatState => ({
     reactions: {},
     typing: [],
     profile: null,
+    mentions: 0,
+    muted: storage.get(KEY.muted) === '1',
 });
+
+let audio: AudioContext | null = null;
+
+/** A short tone for a new message (higher for an @mention), and a buzz on phones for a mention. */
+export const chime = (mention: boolean) => {
+    try {
+        if (mention) navigator.vibrate?.([30, 60, 30]);
+        const Context =
+            window.AudioContext ??
+            (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Context) return;
+        audio = audio ?? new Context();
+        const t = audio.currentTime;
+        const osc = audio.createOscillator();
+        const gain = audio.createGain();
+        osc.frequency.value = mention ? 880 : 660;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + 0.32);
+    } catch {
+        // No sound allowed yet (the page needs a tap first) or no audio: the badge still shows.
+    }
+};
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -202,6 +236,8 @@ export class SocialChat {
     /** Every message the room sent, before "Delete for me" hides some on this device. */
     private all: TChatMessage[] = [];
     private hidden = new Set(loadHidden());
+    /** The newest message time already known, so only later ones sound (0: the first list is not in yet). */
+    private newest = 0;
     /** Others typing: when each was last seen typing (this device's clock, so clocks need not agree). */
     private typing_seen = new Map<string, { name: string; ts: number; at: number }>();
     private typing_timer: ReturnType<typeof setTimeout> | null = null;
@@ -211,7 +247,8 @@ export class SocialChat {
 
     constructor(
         private readonly loadBackend: () => Promise<TChatBackend>,
-        private readonly now: () => number = () => Date.now()
+        private readonly now: () => number = () => Date.now(),
+        private readonly alert: (mention: boolean) => void = chime
     ) {}
 
     subscribe = (fn: () => void) => {
@@ -245,8 +282,9 @@ export class SocialChat {
             this.backend = null;
             this.connecting = null;
             this.last_sent = 0;
+            this.newest = 0;
             this.clearTimers();
-            this.state = { ...initial(), name: this.state.name };
+            this.state = { ...initial(), name: this.state.name, muted: this.state.muted };
             this.listeners.forEach(fn => fn());
             return;
         }
@@ -334,20 +372,42 @@ export class SocialChat {
             .sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id))
             .slice(-HISTORY);
         this.set({ messages });
+        this.announce(messages);
         if (this.state.open) this.markSeen();
         else this.countUnread();
+    }
+
+    /** Sounds for messages from others that arrive while the chat is closed or the page is in the background. */
+    private announce(messages: TChatMessage[]) {
+        const latest = messages.reduce((max, m) => Math.max(max, m.ts), 0);
+        const known = this.newest;
+        this.newest = Math.max(known, latest, 1);
+        if (!known) return;
+        const fresh = messages.filter(m => m.ts > known && m.uid !== this.state.uid);
+        if (!fresh.length || this.state.muted) return;
+        const away = !this.state.open || (typeof document !== 'undefined' && document.hidden);
+        if (away) this.alert(fresh.some(m => mentions(m.text, this.state.name)));
+    }
+
+    toggleMute() {
+        const muted = !this.state.muted;
+        storage.set(KEY.muted, muted ? '1' : '');
+        this.set({ muted });
     }
 
     private markSeen() {
         const latest = this.state.messages[this.state.messages.length - 1]?.ts ?? 0;
         if (latest > Number(storage.get(KEY.seen) || 0)) storage.set(KEY.seen, String(latest));
-        if (this.state.unread) this.set({ unread: 0 });
+        if (this.state.unread || this.state.mentions) this.set({ unread: 0, mentions: 0 });
     }
 
     private countUnread() {
         const seen = Number(storage.get(KEY.seen) || 0);
-        const unread = this.state.messages.filter(m => m.ts > seen && m.uid !== this.state.uid).length;
-        if (unread !== this.state.unread) this.set({ unread });
+        const fresh = this.state.messages.filter(m => m.ts > seen && m.uid !== this.state.uid);
+        const unread = fresh.length;
+        const mentioned = fresh.filter(m => mentions(m.text, this.state.name)).length;
+        if (unread !== this.state.unread || mentioned !== this.state.mentions)
+            this.set({ unread, mentions: mentioned });
     }
 
     /** The avatar colour index this user posts with. */
@@ -442,6 +502,20 @@ export class SocialChat {
         this.hidden = new Set(ids);
         storage.set(KEY.hidden, JSON.stringify(ids));
         this.receive(this.all);
+    }
+
+    /** A poll vote: 📈 or 📉, and taking back the other one (or this one, voted again). */
+    async vote(id: string, kind: 'up' | 'down') {
+        const { uid, reactions, status } = this.state;
+        if (!this.backend || status !== 'ready' || !this.state.messages.some(m => m.id === id)) return;
+        const other = kind === 'up' ? 'down' : 'up';
+        const on = !(reactions[id]?.[kind] ?? []).includes(uid);
+        try {
+            if (on && (reactions[id]?.[other] ?? []).includes(uid)) await this.backend.react(id, other, false);
+            await this.backend.react(id, kind, on);
+        } catch (error) {
+            this.set({ error: describeError(error) });
+        }
     }
 
     /** Adds this user's reaction to a message, or takes it back if they already gave it. */

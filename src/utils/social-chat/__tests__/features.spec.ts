@@ -1,0 +1,129 @@
+import {
+    mentionQuery,
+    mentions,
+    parseCard,
+    POLL_PREFIX,
+    roomMood,
+    roomNames,
+    searchMessages,
+    sessionText,
+    tokenize,
+    topChatter,
+    tradeText,
+} from '../features';
+import { hasLink, TChatMessage } from '../types';
+
+const msg = (id: string, uid: string, name: string, text: string, ts: number): TChatMessage => ({
+    id,
+    uid,
+    name,
+    text,
+    ts,
+});
+
+describe('social chat features', () => {
+    it('writes trade results as cards and reads them back', () => {
+        const won = tradeText({
+            is_completed: true,
+            profit: '0.95',
+            currency: 'USD',
+            display_name: 'Volatility 75 (1s) Index',
+            contract_type: 'DIGITOVER',
+            barrier: 3,
+        });
+        expect(won).toBe('🏆 Won +0.95 USD · Volatility 75 (1s) Index · Over 3');
+        expect(parseCard(won as string)).toEqual({
+            kind: 'trade',
+            won: true,
+            amount: '+0.95',
+            currency: 'USD',
+            market: 'Volatility 75 (1s) Index',
+            detail: 'Over 3',
+        });
+        const lost = tradeText({
+            is_completed: true,
+            profit: -1,
+            currency: 'USD',
+            display_name: 'Step Index',
+            contract_type: 'PUT',
+        });
+        expect(lost).toBe('💔 Lost -1.00 USD · Step Index · Fall');
+        expect(parseCard(lost as string)).toMatchObject({ kind: 'trade', won: false, amount: '-1.00', detail: 'Fall' });
+        expect(tradeText({ is_completed: false, profit: 1 })).toBeNull();
+        // The rules refuse links: shared cards must never look like one.
+        expect(hasLink(won as string)).toBe(false);
+    });
+
+    it('sums up a session', () => {
+        const text = sessionText([
+            { is_completed: true, profit: 0.95, currency: 'USD' },
+            { is_completed: true, profit: '-1', currency: 'USD' },
+            { is_completed: true, profit: 0.95, currency: 'USD' },
+            { is_completed: false, profit: 0 },
+        ]);
+        expect(text).toBe('📊 Session · 3 trades · 2W 1L · 67% · +0.90 USD');
+        expect(parseCard(text as string)).toEqual({
+            kind: 'session',
+            trades: 3,
+            won: 2,
+            lost: 1,
+            rate: 67,
+            profit: '+0.90',
+            currency: 'USD',
+        });
+        expect(sessionText([])).toBeNull();
+    });
+
+    it('reads polls, and plain messages as no card', () => {
+        expect(parseCard(`${POLL_PREFIX}V75 next 5 ticks?`)).toEqual({ kind: 'poll', question: 'V75 next 5 ticks?' });
+        expect(parseCard(POLL_PREFIX)).toBeNull();
+        expect(parseCard('I won 5 USD today')).toBeNull();
+    });
+
+    it('finds @mentions of people in the room and #tags', () => {
+        const tokens = tokenize('@kevin m try #V75 now, mail@x no #a', ['Kevin M', 'Amina'], 'Kevin M');
+        expect(tokens).toEqual([
+            { type: 'mention', value: '@kevin m', me: true },
+            { type: 'text', value: ' try ' },
+            { type: 'tag', value: '#V75' },
+            { type: 'text', value: ' now, mail@x no #a' },
+        ]);
+        expect(mentions('thanks @Amina!', 'Amina')).toBe(true);
+        expect(mentions('thanks @Aminata', 'Amina')).toBe(false);
+        expect(mentions('no mention', '')).toBe(false);
+    });
+
+    it('suggests names for the @ being typed', () => {
+        expect(mentionQuery('hi @Ki')).toBe('Ki');
+        expect(mentionQuery('@')).toBe('');
+        expect(mentionQuery('hi @Kevin ')).toBe('Kevin ');
+        expect(mentionQuery('mail@x')).toBeNull();
+        expect(
+            roomNames([msg('1', 'a', 'Amina', 'x', 1), msg('2', 'b', 'Kevin', 'x', 2), msg('3', 'a', 'Amina', 'x', 3)])
+        ).toEqual(['Amina', 'Kevin']);
+    });
+
+    it('measures the room mood from recent 📈 and 📉 votes', () => {
+        const now = 10 * 60 * 60 * 1000;
+        const messages = [msg('old', 'a', 'A', 'x', 0), msg('new', 'b', 'B', 'x', now - 1000)];
+        expect(roomMood(messages, {}, now)).toBeNull();
+        expect(
+            roomMood(messages, { old: { up: ['a', 'b', 'c'] }, new: { up: ['a'], down: ['b', 'c', 'd'] } }, now)
+        ).toEqual({ up: 1, down: 3, bullish: 25 });
+    });
+
+    it('names the most active poster of the day, from 3 messages', () => {
+        const now = 2 * 24 * 60 * 60 * 1000;
+        const day = [msg('1', 'a', 'A', 'x', now), msg('2', 'a', 'A', 'x', now), msg('3', 'b', 'B', 'x', now)];
+        expect(topChatter(day, now)).toBeNull();
+        expect(topChatter([...day, msg('4', 'a', 'A', 'x', now)], now)).toBe('a');
+        expect(topChatter([...day, msg('4', 'a', 'A', 'x', 0)], now)).toBeNull();
+    });
+
+    it('searches text and names', () => {
+        const list = [msg('1', 'a', 'Amina', 'Over 3 on #V75', 1), msg('2', 'b', 'Kevin', 'hello', 2)];
+        expect(searchMessages(list, '#v75').map(m => m.id)).toEqual(['1']);
+        expect(searchMessages(list, 'kev').map(m => m.id)).toEqual(['2']);
+        expect(searchMessages(list, '  ')).toBe(list);
+    });
+});
