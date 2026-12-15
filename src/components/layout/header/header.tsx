@@ -208,8 +208,9 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
             </Wrapper>
             <Wrapper variant='right'>
                 {!isDesktop && <PWAInstallButton variant='primary' size='medium' />}
-                {/* The community chat: its icon shows only while an account is logged in. */}
-                <SocialChat logged_in={!!activeLoginid} />
+                {/* The community chat, only while an account is logged in: a header icon on desktop, a floating
+                    bubble on phones (the header slides off the top there). */}
+                <SocialChat logged_in={!!activeLoginid} floating={!isDesktop} />
                 {renderAccountSection()}
             </Wrapper>
             {/* <PWAInstallModalTest /> */}
