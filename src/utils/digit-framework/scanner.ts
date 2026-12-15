@@ -4,7 +4,14 @@
 // framework doesn't cover, keeps the sequential engine.
 
 import type { TBotContract } from '@/utils/agent/even-odd-bot';
-import type { TScanQuality } from '@/utils/scanner/types';
+import type { TScanFacts, TScanQuality } from '@/utils/scanner/types';
+import {
+    MIN_Z_LONG,
+    PATTERN_NAME,
+    SEQ_WINDOWS,
+    SIGNAL_CONFIDENCE,
+    TSeqResult,
+} from '@/utils/sequential-analysis/engine';
 import { scanTicks as scanRiseFall } from '@/utils/sequential-analysis/scanner';
 import { analyzeDigits, ci95, MOMENTUM_SPAN, TDigitFeatures } from './analysis';
 import { composite, FULL_CONFIDENCE_TICKS, PICKS, REGIME_TEXT, SIGNAL_Z, TComposite, TPickScore } from './composite';
@@ -44,6 +51,8 @@ export type TAssetScan = {
     validated: boolean;
     quality: TScanQuality;
     reasons: string[];
+    /** The numbers behind the pick, for the Scanner's advice. */
+    facts: TScanFacts;
 };
 
 const DIGIT_CONTRACTS = new Set<TBotContract>([
@@ -76,8 +85,10 @@ export const meetsSignal = (p: TPickScore, c: TComposite) =>
 /** Watch: close to the Signal bar (score and z each a step below it). */
 export const meetsWatch = (p: TPickScore) => p.score >= WATCH_SCORE && p.z >= SIGNAL_Z[p.family] - WATCH_Z_MARGIN;
 
-/** What each stage found, in order, for the result card. */
-export const stageFindings = (p: TPickScore, f: TDigitFeatures, c: TComposite, validated: boolean): string[] => {
+export type TStageDetails = Record<'distribution' | 'balance' | 'shift' | 'hotcold' | 'confluence', string>;
+
+/** What each analysis stage found for one pick (shared by the Scanner's card and the Agent's analyst). */
+export const stageDetails = (p: TPickScore, f: TDigitFeatures, c: TComposite): TStageDetails => {
     const n = f.long.n;
     const z_class =
         Math.abs(p.z) < 1 ? 'balanced' : Math.abs(p.z) < 2 ? 'leaning' : Math.abs(p.z) < 3 ? 'strong' : 'extreme';
@@ -86,24 +97,37 @@ export const stageFindings = (p: TPickScore, f: TDigitFeatures, c: TComposite, v
         .map(w => `${w.window}→${f1(p.wins.reduce((s, d) => s + w.pct[d], 0))}%`)
         .join(' ');
     const cold = f.long.cold;
-    return [
-        `Distribution: ${p.label} ${f1(p.long_pct)}% ±${f1(ci95(p.long_pct, n))} in ${n} ticks (fair ${Math.round(
+    return {
+        distribution: `${p.label} ${f1(p.long_pct)}% ±${f1(ci95(p.long_pct, n))} in ${n} ticks (fair ${Math.round(
             p.fair * 100
         )}%) · ${windows}`,
-        `Balance: z ${pp(p.z)} → ${CLASS_NAME[z_class]} · Even ${f1(f.long.even_pct)}% (z ${pp(f.long.even_z)}), Over ${f1(
+        balance: `z ${pp(p.z)} → ${CLASS_NAME[z_class]} · Even ${f1(f.long.even_pct)}% (z ${pp(f.long.even_z)}), Over ${f1(
             f.long.over_pct
         )}% (z ${pp(f.long.over_z)})`,
-        `Shift: last ${f.short.window} ${pp(p.shift)} pp vs ${n}, momentum ${pp(p.momentum)} pp over ${MOMENTUM_SPAN} ticks · streak ${
+        shift: `last ${f.short.window} ${pp(p.shift)} pp vs ${n}, momentum ${pp(p.momentum)} pp over ${MOMENTUM_SPAN} ticks · streak ${
             f.parity_streak.length
         } ${f.parity_streak.side}`,
-        `Hot/cold: hottest ${f.long.hot} (${f1(f.long.pct[f.long.hot])}%), coldest ${cold} (${f1(
+        hotcold: `hottest ${f.long.hot} (${f1(f.long.pct[f.long.hot])}%), coldest ${cold} (${f1(
             f.long.pct[cold]
-        )}%, gap ${f.gaps[cold]}) · entropy ${f.entropy.long.toFixed(3)}/2.303 ${
-            f.entropy.trend > 0.02 ? 'tightening' : f.entropy.trend < -0.02 ? 'loosening' : 'steady'
-        }`,
-        `Confluence: score ${pp2(p.score)} (base ${pp2(p.base)}) · regime ${REGIME_TEXT[c.regime]}${
+        )}%, gap ${f.gaps[cold]}) · entropy ${f.entropy.long.toFixed(3)}/2.303 ${entropyTrend(f)}`,
+        confluence: `score ${pp2(p.score)} (base ${pp2(p.base)}) · regime ${REGIME_TEXT[c.regime]}${
             p.notes.length ? ` · ${p.notes.join('; ')}` : ''
         }`,
+    };
+};
+
+export const entropyTrend = (f: TDigitFeatures) =>
+    f.entropy.trend > 0.02 ? 'tightening' : f.entropy.trend < -0.02 ? 'loosening' : 'steady';
+
+/** What each stage found, in order, for the result card. */
+export const stageFindings = (p: TPickScore, f: TDigitFeatures, c: TComposite, validated: boolean): string[] => {
+    const d = stageDetails(p, f, c);
+    return [
+        `Distribution: ${d.distribution}`,
+        `Balance: ${d.balance}`,
+        `Shift: ${d.shift}`,
+        `Hot/cold: ${d.hotcold}`,
+        `Confluence: ${d.confluence}`,
         `Validation: ${
             meetsSignal(p, c)
                 ? validated
@@ -113,6 +137,49 @@ export const stageFindings = (p: TPickScore, f: TDigitFeatures, c: TComposite, v
         }`,
     ];
 };
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const digitFacts = (p: TPickScore, f: TDigitFeatures, c: TComposite, validated: boolean): TScanFacts => ({
+    family: p.family,
+    label: p.label,
+    long_pct: round1(p.long_pct),
+    short_pct: round1(p.short_pct),
+    short_window: f.short.window,
+    fair_pct: Math.round(p.fair * 100),
+    ticks: f.long.n,
+    z: round2(p.z),
+    z_bar: SIGNAL_Z[p.family],
+    shift: round1(p.shift),
+    momentum: round1(p.momentum),
+    score: round2(p.score),
+    score_bar: SIGNAL_SCORE,
+    regime: c.regime,
+    entropy: entropyTrend(f),
+    gap: p.family === 'matchesdiffers' && p.barrier !== null ? f.gaps[p.barrier] : undefined,
+    passes: meetsSignal(p, c),
+    validated,
+});
+
+const SHORT_INDEX = SEQ_WINDOWS.indexOf(100);
+
+const riseFallFacts = (r: TSeqResult, validated: boolean): TScanFacts => ({
+    family: 'risefall',
+    label: r.label,
+    long_pct: r.shares[0],
+    short_pct: r.shares[SHORT_INDEX],
+    short_window: SEQ_WINDOWS[SHORT_INDEX],
+    fair_pct: Math.round(r.fair * 100),
+    ticks: SEQ_WINDOWS[0],
+    z: r.z[0],
+    z_bar: MIN_Z_LONG,
+    shift: round1(r.shares[SHORT_INDEX] - r.shares[0]),
+    pattern: PATTERN_NAME[r.pattern],
+    confidence_bar: SIGNAL_CONFIDENCE,
+    passes: r.passes,
+    validated,
+});
 
 const scanDigitTicks = (digits: number[], contracts: TBotContract[]): TAssetScan | null => {
     const allowed = PICKS.filter(p => contracts.includes(p.contract));
@@ -142,6 +209,7 @@ const scanDigitTicks = (digits: number[], contracts: TBotContract[]): TAssetScan
         validated,
         quality,
         reasons: stageFindings(best, f, c, validated),
+        facts: digitFacts(best, f, c, validated),
     };
 };
 
@@ -159,7 +227,14 @@ export const scanAsset = (ticks: { price: number; digit: number }[], contracts: 
     }
     if (rise_fall.length) {
         const r = scanRiseFall(ticks, rise_fall);
-        if (r) found.push({ best: r.best, validated: r.validated, quality: r.quality, reasons: r.reasons });
+        if (r)
+            found.push({
+                best: r.best,
+                validated: r.validated,
+                quality: r.quality,
+                reasons: r.reasons,
+                facts: riseFallFacts(r.best, r.validated),
+            });
     }
     found.sort((a, b) => QUALITY_RANK[b.quality] - QUALITY_RANK[a.quality] || b.best.confidence - a.best.confidence);
     return found[0] ?? null;
@@ -183,5 +258,6 @@ export const combineRounds = (rounds: (TAssetScan | null)[]): (TAssetScan & { he
         quality,
         held,
         reasons: [...final.reasons, `Consistency: ${label} passed in ${held}/${rounds.length} rounds`],
+        facts: { ...final.facts, held, rounds: rounds.length },
     };
 };

@@ -1,5 +1,8 @@
 import React from 'react';
 import classNames from 'classnames';
+import { SHIFT_WINDOW } from '@/utils/digit-framework/analysis';
+import type { TMarketReport, TMarketResult } from '@/utils/digit-framework/market-report';
+import { SIGNAL_SCORE, stageDetails } from '@/utils/digit-framework/scanner';
 import {
     ANALYST_STEPS,
     pullbackTarget,
@@ -36,73 +39,94 @@ export const signalTone = (c: Pick<TSeqCandidate, 'contract'> | null) => {
     return 'ai';
 };
 
-const STEP_TITLE: Record<TAnalystStep | 'pullback' | 'entry', () => string> = {
-    distribution: () => localize('Distribution analysis'),
-    momentum: () => localize('Inter-window momentum'),
-    correlation: () => localize('Correlation analysis'),
-    pattern: () => localize('Pattern recognition'),
+type TStepId = TAnalystStep | 'pullback' | 'entry';
+
+// The framework's stages for digit picks; Rise/Fall keeps the sequential engine's names for the same slots.
+const STEP_TITLE: Record<TStepId, () => string> = {
+    distribution: () => localize('Digit distribution'),
+    balance: () => localize('Balance (z-scores)'),
+    shift: () => localize('Shift & momentum'),
+    hotcold: () => localize('Hot/cold & entropy'),
+    confluence: () => localize('Confluence score'),
     validation: () => localize('Signal validation'),
     pullback: () => localize('Pullback confirmation'),
     entry: () => localize('Entry window'),
 };
+const RISE_FALL_TITLE: Partial<Record<TStepId, () => string>> = {
+    distribution: () => localize('Distribution analysis'),
+    shift: () => localize('Inter-window momentum'),
+    hotcold: () => localize('Correlation analysis'),
+    confluence: () => localize('Pattern recognition'),
+};
+const stepTitle = (id: TStepId, lead?: TMarketResult) => (lead?.seq && RISE_FALL_TITLE[id]?.()) || STEP_TITLE[id]();
 
 const pp = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}`;
 
-/** What a finished step found, for the outcome the pass ranks first. */
-const stepDetail = (step: TAnalystStep, state: TAnalystState, lead: TSeqResult, count: number): string => {
+/** Rise/Fall: what the sequential engine found at each slot. */
+const riseFallDetail = (step: Exclude<TAnalystStep, 'validation'>, r: TSeqResult): string => {
     switch (step) {
         case 'distribution':
-            return localize(
-                '{{count}} outcomes across {{windows}} windows. Leading: {{label}}, {{shares}} (fair {{fair}}%)',
-                {
-                    count,
-                    windows: SEQ_WINDOWS.length,
-                    label: lead.label,
-                    shares: SEQ_WINDOWS.map((w, i) => `${w}: ${lead.shares[i].toFixed(1)}%`).join(' · '),
-                    fair: Math.round(lead.fair * 100),
-                }
-            );
-        case 'momentum':
-            return localize('{{label}} shift window to window: {{deltas}} pp. {{rising}} of {{total}} rising', {
-                label: lead.label,
-                deltas: lead.deltas.map(pp).join(' · '),
-                rising: lead.rising_steps,
-                total: lead.deltas.length,
+            return localize('{{label}}: {{shares}} (fair {{fair}}%)', {
+                label: r.label,
+                shares: SEQ_WINDOWS.map((w, i) => `${w}: ${r.shares[i].toFixed(1)}%`).join(' · '),
+                fair: Math.round(r.fair * 100),
             });
-        case 'correlation':
+        case 'balance':
+            return localize('z by window: {{z}}', {
+                z: SEQ_WINDOWS.map((w, i) => `${w} ${pp(r.z[i])}`).join(' · '),
+            });
+        case 'shift':
+            return localize('{{label}} shift window to window: {{deltas}} pp. {{rising}} of {{total}} rising', {
+                label: r.label,
+                deltas: r.deltas.map(pp).join(' · '),
+                rising: r.rising_steps,
+                total: r.deltas.length,
+            });
+        case 'hotcold':
             return localize(
                 'Above fair in {{edge}}/{{total}} windows · edge vs recency r = {{r}} · long-window edge {{long}} pp · recent edge {{recent}} pp',
                 {
-                    edge: lead.edge_windows,
+                    edge: r.edge_windows,
                     total: SEQ_WINDOWS.length,
-                    r: lead.correlation.toFixed(2),
-                    long: pp(lead.long_edge),
-                    recent: pp(lead.recent_edge),
+                    r: r.correlation.toFixed(2),
+                    long: pp(r.long_edge),
+                    recent: pp(r.recent_edge),
                 }
             );
-        case 'pattern':
+        default:
             return localize('{{pattern}} on {{label}} · confidence {{confidence}}% (signal at {{min}}%)', {
-                pattern: PATTERN_NAME[lead.pattern],
-                label: lead.label,
-                confidence: lead.confidence,
+                pattern: PATTERN_NAME[r.pattern],
+                label: r.label,
+                confidence: r.confidence,
                 min: SIGNAL_CONFIDENCE,
             });
-        case 'validation':
-            if (state.validating)
-                return localize('{{label}} passed {{n}}/{{total}}. Confirming on the next pass', {
-                    label: state.validating.label,
-                    n: state.validating.passes,
-                    total: VALIDATION_PASSES,
-                });
-            if (state.signal)
-                return localize('{{label}} confirmed on {{total}} passes in a row', {
-                    label: state.signal.label,
-                    total: VALIDATION_PASSES,
-                });
-            return localize('No outcome meets every criterion yet. Rescanning');
-        default:
-            return '';
     }
+};
+
+/** What a finished step found, for the outcome the pass ranks first. */
+const stepDetail = (step: TAnalystStep, state: TAnalystState, lead: TMarketResult, report: TMarketReport): string => {
+    if (step === 'validation') {
+        if (state.validating)
+            return localize('{{label}} passed {{n}}/{{total}}. Confirming on the next pass', {
+                label: state.validating.label,
+                n: state.validating.passes,
+                total: VALIDATION_PASSES,
+            });
+        if (state.signal)
+            return localize('{{label}} confirmed on {{total}} passes in a row', {
+                label: state.signal.label,
+                total: VALIDATION_PASSES,
+            });
+        return lead.frame
+            ? localize(
+                  'No pick meets the Signal rule yet (score ≥ {{score}}, z over its family bar, last {{window}} not against it). Rescanning',
+                  { score: SIGNAL_SCORE, window: SHIFT_WINDOW }
+              )
+            : localize('No outcome meets every criterion yet. Rescanning');
+    }
+    if (lead.frame && report.features && report.composite)
+        return stageDetails(lead.frame, report.features, report.composite)[step];
+    return lead.seq ? riseFallDetail(step, lead.seq) : '';
 };
 
 type TStepRow = { id: string; title: string; detail: string; status: 'done' | 'running' | 'pending' };
@@ -115,8 +139,8 @@ const buildSteps = (state: TAnalystState): TStepRow[] => {
         const status = phase !== 'analysing' || i < step ? 'done' : i === step ? 'running' : 'pending';
         return {
             id,
-            title: STEP_TITLE[id](),
-            detail: status === 'done' && lead && report ? stepDetail(id, state, lead, report.ranked.length) : '',
+            title: stepTitle(id, lead),
+            detail: status === 'done' && lead && report ? stepDetail(id, state, lead, report) : '',
             status,
         };
     });
@@ -171,7 +195,10 @@ export const phaseLine = (state: TAnalystState) => {
         });
     const running = ANALYST_STEPS[Math.min(step, ANALYST_STEPS.length - 1)];
     return step < ANALYST_STEPS.length
-        ? localize('Pass {{cycle}} · {{step}}…', { cycle: state.cycle, step: STEP_TITLE[running]() })
+        ? localize('Pass {{cycle}} · {{step}}…', {
+              cycle: state.cycle,
+              step: stepTitle(running, state.report?.ranked[0]),
+          })
         : localize('Pass {{cycle}} complete · {{result}}', {
               cycle: state.cycle,
               result: state.validating
@@ -205,13 +232,13 @@ export const AnalystPanel = ({ state, can_trade, onClose, actions }: TAnalystPan
         <div
             className='agent-av agent-analyst'
             role='dialog'
-            aria-label={localize('Sequential analyst')}
+            aria-label={localize('Market analyst')}
             data-testid='dt_agent_analyst'
         >
             <div className='agent-av__head'>
                 <span className='agent-av__live' aria-hidden='true' />
                 <b className='agent-av__title'>
-                    <Localize i18n_default_text='Sequential analyst' />
+                    <Localize i18n_default_text='Market analyst' />
                 </b>
                 <span className='agent-av__sub'>
                     {state.phase === 'warming' ? phaseLine(state) : localize('Pass {{cycle}}', { cycle: state.cycle })}
@@ -239,9 +266,9 @@ export const AnalystPanel = ({ state, can_trade, onClose, actions }: TAnalystPan
                     <thead>
                         <tr>
                             <th>{localize('Outcome')}</th>
-                            <th>{localize('1000')}</th>
-                            <th>{localize('25')}</th>
-                            <th>{localize('Pattern')}</th>
+                            <th>{localize('Long')}</th>
+                            <th>{localize('Last {{n}}', { n: SHIFT_WINDOW })}</th>
+                            <th>{localize('z')}</th>
                             <th>{localize('Conf.')}</th>
                         </tr>
                     </thead>
@@ -249,9 +276,9 @@ export const AnalystPanel = ({ state, can_trade, onClose, actions }: TAnalystPan
                         {top.map(r => (
                             <tr key={r.label} className={classNames({ 'agent-analyst__pass': r.passes })}>
                                 <td>{r.label}</td>
-                                <td>{r.shares[0].toFixed(1)}%</td>
-                                <td>{r.shares[r.shares.length - 1].toFixed(1)}%</td>
-                                <td>{PATTERN_NAME[r.pattern]}</td>
+                                <td>{r.long_pct.toFixed(1)}%</td>
+                                <td>{r.short_pct.toFixed(1)}%</td>
+                                <td>{pp(r.z)}</td>
                                 <td>{r.confidence}%</td>
                             </tr>
                         ))}

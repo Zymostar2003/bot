@@ -7,7 +7,7 @@ type TScannerWhyProps = {
     result: TScanResult;
 };
 
-// The scoring reasons and the analyst notes (_scAIAnalyse port, utils/scanner/ai-analysis.ts),
+// The stage findings and the advice built from the same numbers (utils/scanner/ai-analysis.ts),
 // folded into one closed "Why?" section under a result so the card itself stays short.
 const ScannerWhy = ({ result }: TScannerWhyProps) => {
     const { decision, watch, entryTrigger, reversalWarning } = buildAiAnalysis(result);

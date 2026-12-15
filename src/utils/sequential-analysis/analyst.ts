@@ -1,32 +1,30 @@
-// The sequential analyst: runs the engine (engine.ts) one stage at a time, in the open, on every new tick,
-// and walks a signal through its lifecycle:
+// The Agent's analyst: runs one pass of the analysis (utils/digit-framework/market-report.ts: the digit framework for
+// digit contracts, the sequential engine for Rise/Fall) one stage at a time, in the open, on every new tick, and walks
+// a signal through its lifecycle:
 //
 //   warming     collecting the first 1000 ticks
-//   analysing   repeated passes: distribution → momentum → correlation → pattern → validation
+//   analysing   repeated passes: distribution → balance → shift → hot/cold → confluence → validation
 //   pullback    a validated signal waits for its double pullback (see pullbackStep): 2-3 ticks in a row against
 //               it, 2 on its side, then 2 against again. Matches/Differs skip it and go straight to ready.
 //   ready       entry window: the pullback is in, enter now; expires after READY_TICKS ticks
 //
 // The session is an external store (subscribe / get) so React reads it with useSyncExternalStore.
 
+import { analyseMarket, stillHolds, TMarketReport } from '@/utils/digit-framework/market-report';
 import {
-    analyse,
     PULLBACK_START,
     pullbackLength,
     pullbackStep,
-    SIGNAL_CONFIDENCE,
     TPullback,
     TSeqCandidate,
     TSeqFamily,
-    TSeqReport,
-    TSeqResult,
     winsSample,
 } from './engine';
 
 export type TAnalystPhase = 'warming' | 'analysing' | 'pullback' | 'ready';
 
 /** The visible steps of one pass, in order. */
-export const ANALYST_STEPS = ['distribution', 'momentum', 'correlation', 'pattern', 'validation'] as const;
+export const ANALYST_STEPS = ['distribution', 'balance', 'shift', 'hotcold', 'confluence', 'validation'] as const;
 export type TAnalystStep = (typeof ANALYST_STEPS)[number];
 
 export const VALIDATION_PASSES = 2; // consecutive passes the same pick needs before it is a signal
@@ -36,7 +34,8 @@ export const STEP_MS = 450; // pace of the visible steps
 
 export type TAnalystSignal = TSeqCandidate & {
     confidence: number;
-    pattern: TSeqResult['pattern'];
+    /** z-score of its long-window share. */
+    z: number;
 };
 
 export type TAnalystState = {
@@ -45,9 +44,9 @@ export type TAnalystState = {
     samples: number;
     /** Pass number since the asset was picked. */
     cycle: number;
-    /** How many steps of the current pass are done (0-5); the step at this index is running. */
+    /** How many steps of the current pass are done (0-6); the step at this index is running. */
     step: number;
-    report: TSeqReport | null;
+    report: TMarketReport | null;
     /** The pick under validation and how many passes in a row it has held. */
     validating: { label: string; passes: number } | null;
     signal: TAnalystSignal | null;
@@ -138,7 +137,7 @@ export class SequentialAnalyst {
     }
 
     private evaluate() {
-        return analyse({
+        return analyseMarket({
             digits: this.digits,
             prices: this.prices.length ? this.prices : undefined,
             families: this.families,
@@ -196,8 +195,8 @@ export class SequentialAnalyst {
         this.timer = setTimeout(advance, this.step_ms);
     }
 
-    /** Stage 5: the same pick has to pass on VALIDATION_PASSES passes in a row. */
-    private validate(report: TSeqReport) {
+    /** Last stage: the same pick has to meet the Signal rule on VALIDATION_PASSES passes in a row. */
+    private validate(report: TMarketReport) {
         const best = report.best;
         if (!best?.passes) {
             this.set({ validating: null });
@@ -208,8 +207,8 @@ export class SequentialAnalyst {
             this.set({ validating: { label: best.label, passes } });
             return;
         }
-        const { contract, barrier, family, label, fair, confidence, pattern } = best;
-        const signal = { contract, barrier, family, label, fair, confidence, pattern };
+        const { contract, barrier, family, label, fair, confidence, z } = best;
+        const signal = { contract, barrier, family, label, fair, confidence, z };
         // Matches/Differs have no pullback: the entry window opens at once.
         const no_pullback = !pullbackLength(signal);
         this.set({
@@ -223,12 +222,12 @@ export class SequentialAnalyst {
         if (no_pullback) this.scoring = signal;
     }
 
-    /** Waits for the signal's pullback (pullbackLength); drops it if the edge fades or none comes. */
+    /** Waits for the signal's pullback (pullbackLength); drops it if the edge fades (stillHolds) or none comes. */
     private watchPullback(samples: number) {
         const signal = this.state.signal!;
         const report = this.evaluate();
         const now = report.ranked.find(r => r.label === signal.label);
-        if (!now || now.pattern === 'exhaustion' || now.confidence < SIGNAL_CONFIDENCE - 10) {
+        if (!now || !stillHolds(now)) {
             this.end('invalidated', samples, report);
             return;
         }
@@ -239,7 +238,7 @@ export class SequentialAnalyst {
                 phase: 'ready',
                 samples,
                 report,
-                signal: { ...signal, confidence: now.confidence, pattern: now.pattern },
+                signal: { ...signal, confidence: now.confidence, z: now.z },
                 pullback: { ...step, waited },
                 ready_left: READY_TICKS,
             });
@@ -259,7 +258,7 @@ export class SequentialAnalyst {
         else this.set({ samples, ready_left });
     }
 
-    private end(reason: TAnalystState['last_end'], samples: number, report: TSeqReport | null) {
+    private end(reason: TAnalystState['last_end'], samples: number, report: TMarketReport | null) {
         this.set({
             phase: 'analysing',
             samples,

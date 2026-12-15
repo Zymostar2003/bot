@@ -74,6 +74,48 @@ export type TScanResult = {
     trend?: TScanTrend;
     /** What the AI node (utils/signal-brain) made of this result; digit contracts only. */
     brain?: TScanBrain;
+    /** The numbers behind the pick, for its advice (utils/scanner/ai-analysis.ts). */
+    facts?: TScanFacts;
+};
+
+/**
+ * The numbers behind a Scanner pick: the digit framework's reading (utils/digit-framework) for digit contracts, the
+ * sequential engine's for Rise/Fall.
+ */
+export type TScanFacts = {
+    family: 'evenodd' | 'overunder' | 'matchesdiffers' | 'risefall';
+    /** "EVEN", "OVER 3", "DIFFERS 7", "RISE". */
+    label: string;
+    /** Win share (%) over the long window (`ticks` of them) and the last `short_window`; fair chance (%). */
+    long_pct: number;
+    short_pct: number;
+    short_window: number;
+    fair_pct: number;
+    ticks: number;
+    /** z-score of long_pct, and the z the Signal rule needs for this family. */
+    z: number;
+    z_bar: number;
+    /** short_pct − long_pct (pp). */
+    shift: number;
+    /** Digit picks: that shift now minus a few ticks ago (pp). */
+    momentum?: number;
+    /** Digit picks: the composite score and the score a Signal needs. */
+    score?: number;
+    score_bar?: number;
+    /** Digit picks: the market's regime (composite.ts) and where its entropy is heading. */
+    regime?: 'concentrated' | 'random' | 'trending' | 'normal';
+    entropy?: 'tightening' | 'loosening' | 'steady';
+    /** Matches/Differs: ticks since the target digit last appeared (expected about 9). */
+    gap?: number;
+    /** Rise/Fall: the sequential engine's pattern name and the confidence a Signal needs. */
+    pattern?: string;
+    confidence_bar?: number;
+    /** Meets the Signal rule on the last round, and held VALIDATION_LAG ticks earlier too. */
+    passes: boolean;
+    validated: boolean;
+    /** Rounds of the scan the pick passed in, of `rounds` (set by combineRounds). */
+    held?: number;
+    rounds?: number;
 };
 
 // The AI node's view of a Scanner digit result (see utils/signal-brain/scanner-bridge.ts).

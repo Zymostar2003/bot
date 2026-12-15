@@ -320,7 +320,7 @@ const Agent = observer(() => {
     // The Copilot's Watch mode: checks each new row and posts alerts to the chat (utils/copilot/watch.ts).
     const watcher_ref = React.useRef(new CopilotWatcher());
     const [report, setReport] = React.useState<TBrainReport | null>(null);
-    // The sequential analyst: the signals the Agent gives (utils/sequential-analysis).
+    // The analyst: the signals the Agent gives (utils/sequential-analysis/analyst.ts, on the digit framework).
     const analyst_ref = React.useRef<SequentialAnalyst>(new SequentialAnalyst(symbol));
     React.useEffect(() => () => analyst_ref.current.destroy(), []);
     const analyst = useAnalyst(analyst_ref.current);
@@ -454,7 +454,7 @@ const Agent = observer(() => {
             id: 'analyst',
             label: entry_ready
                 ? localize('Analyst: {{label}} entry is ready. Open the details', { label: entry_ready.label })
-                : localize('Sequential analyst: every step of the analysis'),
+                : localize('Market analyst: every step of the analysis'),
             icon: null,
             badge: signal ? shortLabel(signal) : 'AI',
             // The coloured signal badge only while the panel is closed; open, the button shows as active.
