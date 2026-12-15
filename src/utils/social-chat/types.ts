@@ -59,7 +59,14 @@ export type TChatBackend = {
         onTyping?: (typing: TChatTyping) => void;
         onError: (error: unknown) => void;
     }) => Promise<string>;
-    send: (message: { uid: string; name: string; text: string; color?: number; reply?: TChatReply }) => Promise<void>;
+    /**
+     * Posts a message. `onId` gets the new message's id as soon as the write is queued (it shows at once);
+     * the promise settles when the server has it.
+     */
+    send: (
+        message: { uid: string; name: string; text: string; color?: number; reply?: TChatReply },
+        onId?: (id: string) => void
+    ) => Promise<void>;
     edit: (id: string, text: string) => Promise<void>;
     remove: (id: string) => Promise<void>;
     react: (id: string, kind: TReactionKind, on: boolean) => Promise<void>;

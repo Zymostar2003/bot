@@ -2,6 +2,7 @@ import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { createPortal } from 'react-dom';
+import { getMarketNamesMap } from '@/components/shared/utils/constants/contract';
 import { transaction_elements } from '@/constants/transactions';
 import { useStore } from '@/hooks/useStore';
 import {
@@ -14,6 +15,7 @@ import {
     TSocialChatState,
 } from '@/utils/social-chat/chat-store';
 import {
+    marketName,
     mentionQuery,
     mentions,
     parseCard,
@@ -26,6 +28,7 @@ import {
     tokenize,
     topChatter,
     tradeText,
+    tradeType,
     TTradeLike,
 } from '@/utils/social-chat/features';
 import {
@@ -40,6 +43,27 @@ import {
     TChatProfile,
 } from '@/utils/social-chat/types';
 import { Localize, localize } from '@deriv-com/translations';
+import {
+    ArrowDownIcon,
+    BellIcon,
+    BellOffIcon,
+    ChartIcon,
+    CheckIcon,
+    ClockIcon,
+    CloseIcon,
+    CopyIcon,
+    EditIcon,
+    FallIcon,
+    FlameIcon,
+    PlusIcon,
+    PollIcon,
+    ReceiptIcon,
+    ReplyIcon,
+    RiseIcon,
+    SearchIcon,
+    TrashIcon,
+    TrophyIcon,
+} from './icons';
 import './social-chat.scss';
 
 export const useSocialChat = () => React.useSyncExternalStore(socialChat.subscribe, socialChat.get);
@@ -52,6 +76,8 @@ const SWIPE_MAX = 80;
 const HOLD_MS = 450;
 const HOLD_SLOP = 10;
 const COPIED_MS = 1500;
+/** The trade picker lists at most this many recent trades. */
+const MAX_PICK = 30;
 const TIP_KEY = 'social_chat_tip_seen';
 
 const timeOf = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -188,9 +214,19 @@ const RichText = ({ text, names, me, onTag }: TRichTextProps) => (
 
 type TCardProps = { card: TCard; message: TChatMessage; state: TSocialChatState };
 
-/** Trade results, session results and Rise/Fall polls, drawn as cards. */
+/** Shared trades as receipts, session results and Rise/Fall polls, drawn as cards. */
 const Card = ({ card, message, state }: TCardProps) => {
     if (card.kind === 'trade') {
+        const rows: [string, string | undefined][] = [
+            [localize('Stake'), card.stake && `${card.stake} ${card.currency}`],
+            [localize('Payout'), card.payout && `${card.payout} ${card.currency}`],
+            [localize('Ticks'), card.ticks],
+            [localize('Entry spot'), card.entry],
+            [localize('Exit spot'), card.exit],
+            [localize('Time'), card.time],
+            [localize('Reference'), card.ref],
+        ];
+        const shown = rows.filter(([, value]) => value);
         return (
             <span
                 className={classNames(
@@ -198,7 +234,13 @@ const Card = ({ card, message, state }: TCardProps) => {
                     card.won ? 'social-chat__card--won' : 'social-chat__card--lost'
                 )}
             >
-                <span className='social-chat__card-title'>{card.won ? localize('🏆 Won') : localize('💔 Lost')}</span>
+                <span className='social-chat__card-head'>
+                    <span className='social-chat__card-badge'>
+                        {card.won ? <TrophyIcon size={14} /> : <FallIcon size={14} />}
+                        {card.won ? localize('Won') : localize('Lost')}
+                    </span>
+                    <ReceiptIcon size={16} className='social-chat__card-mark' />
+                </span>
                 <b className='social-chat__card-amount'>
                     {card.amount} {card.currency}
                 </b>
@@ -208,6 +250,16 @@ const Card = ({ card, message, state }: TCardProps) => {
                         {card.detail ? ` · ${card.detail}` : ''}
                     </span>
                 )}
+                {shown.length > 0 && (
+                    <span className='social-chat__receipt'>
+                        {shown.map(([label, value]) => (
+                            <span key={label} className='social-chat__receipt-row'>
+                                <span>{label}</span>
+                                <b>{value}</b>
+                            </span>
+                        ))}
+                    </span>
+                )}
             </span>
         );
     }
@@ -215,64 +267,83 @@ const Card = ({ card, message, state }: TCardProps) => {
         const loss = card.profit.startsWith('-');
         return (
             <span className='social-chat__card social-chat__card--session'>
-                <span className='social-chat__card-title'>{localize('📊 Session results')}</span>
-                <span className='social-chat__stats'>
-                    <span>
-                        <b>{card.trades}</b>
-                        {localize('trades')}
+                <span className='social-chat__card-head'>
+                    <span className='social-chat__card-badge'>
+                        <ChartIcon size={14} />
+                        {localize('Session results')}
                     </span>
-                    <span>
-                        <b>
-                            {card.won}W · {card.lost}L
-                        </b>
-                        {localize('won · lost')}
-                    </span>
-                    <span>
-                        <b>{card.rate}%</b>
-                        {localize('win rate')}
-                    </span>
-                </span>
-                <span className='social-chat__meter' aria-hidden='true'>
-                    <i style={{ width: `${card.rate}%` }} />
                 </span>
                 <b className={classNames('social-chat__card-amount', { 'social-chat__card-amount--loss': loss })}>
                     {card.profit} {card.currency}
                 </b>
+                <span className='social-chat__meter' aria-hidden='true'>
+                    <i style={{ width: `${card.rate}%` }} />
+                </span>
+                <span className='social-chat__card-note'>
+                    {localize('{{trades}} trades · {{won}} won · {{lost}} lost · {{rate}}% win rate', {
+                        trades: card.trades,
+                        won: card.won,
+                        lost: card.lost,
+                        rate: card.rate,
+                    })}
+                </span>
             </span>
         );
     }
     const votes = state.reactions[message.id] ?? {};
-    const total = (votes.up?.length ?? 0) + (votes.down?.length ?? 0);
+    const up = votes.up?.length ?? 0;
+    const down = votes.down?.length ?? 0;
+    const total = up + down;
+    const up_pct = total ? Math.round((up / total) * 100) : 50;
     return (
         <span className='social-chat__card social-chat__card--poll'>
-            <span className='social-chat__card-title'>{localize('🗳️ Rise or fall?')}</span>
+            <span className='social-chat__card-head'>
+                <span className='social-chat__card-badge'>
+                    <PollIcon size={14} />
+                    {localize('Poll')}
+                </span>
+            </span>
             <b className='social-chat__poll-question'>{card.question}</b>
-            {(['up', 'down'] as const).map(kind => {
-                const uids = votes[kind] ?? [];
-                const pct = total ? Math.round((uids.length / total) * 100) : 0;
-                const mine = uids.includes(state.uid);
-                return (
-                    <button
-                        key={kind}
-                        type='button'
-                        className={classNames('social-chat__vote', `social-chat__vote--${kind}`, {
-                            'social-chat__vote--mine': mine,
-                        })}
-                        aria-pressed={mine}
-                        disabled={state.status !== 'ready'}
-                        onClick={e => {
-                            e.stopPropagation();
-                            socialChat.vote(message.id, kind);
-                        }}
-                    >
-                        <i style={{ width: `${pct}%` }} aria-hidden='true' />
-                        <span>{kind === 'up' ? localize('📈 Rise') : localize('📉 Fall')}</span>
-                        {total > 0 && <span>{`${pct}% · ${uids.length}`}</span>}
-                    </button>
-                );
-            })}
+            <span className='social-chat__votes'>
+                {(['up', 'down'] as const).map(kind => {
+                    const mine = (votes[kind] ?? []).includes(state.uid);
+                    const count = kind === 'up' ? up : down;
+                    return (
+                        <button
+                            key={kind}
+                            type='button'
+                            className={classNames('social-chat__vote', `social-chat__vote--${kind}`, {
+                                'social-chat__vote--mine': mine,
+                            })}
+                            aria-pressed={mine}
+                            aria-label={
+                                kind === 'up'
+                                    ? localize('Vote Rise ({{n}})', { n: count })
+                                    : localize('Vote Fall ({{n}})', { n: count })
+                            }
+                            disabled={state.status !== 'ready'}
+                            onClick={e => {
+                                e.stopPropagation();
+                                socialChat.vote(message.id, kind);
+                            }}
+                        >
+                            {kind === 'up' ? <RiseIcon size={16} /> : <FallIcon size={16} />}
+                            {kind === 'up' ? localize('Rise') : localize('Fall')}
+                            <b>{count}</b>
+                        </button>
+                    );
+                })}
+            </span>
+            <span
+                className={classNames('social-chat__split', { 'social-chat__split--empty': !total })}
+                aria-hidden='true'
+            >
+                <i style={{ width: `${up_pct}%` }} />
+            </span>
             <span className='social-chat__card-note'>
-                {total === 1 ? localize('1 vote') : localize('{{n}} votes', { n: total })}
+                {total
+                    ? localize('{{n}} votes · {{pct}}% say Rise', { n: total, pct: up_pct })
+                    : localize('No votes yet. Tap Rise or Fall.')}
             </span>
         </span>
     );
@@ -405,7 +476,7 @@ const Message = ({ message, state, first, active, onMenu, onMode, onProfile, nam
                         style={{ opacity: Math.min(1, shift / SWIPE_REPLY) }}
                         aria-hidden='true'
                     >
-                        ↩
+                        <ReplyIcon size={16} />
                     </span>
                 )}
                 {first && !own && (
@@ -418,8 +489,7 @@ const Message = ({ message, state, first, active, onMenu, onMode, onProfile, nam
                         {message.name}
                         {top && (
                             <span className='social-chat__top' title={localize('Most active today')}>
-                                {' '}
-                                🔥
+                                <FlameIcon size={12} />
                             </span>
                         )}
                     </button>
@@ -480,6 +550,16 @@ const Message = ({ message, state, first, active, onMenu, onMode, onProfile, nam
                     <span className='social-chat__stamp'>
                         {message.edited && <i>{localize('edited')} · </i>}
                         {timeOf(message.ts)}
+                        {own &&
+                            (state.pending.includes(message.id) ? (
+                                <span className='social-chat__tick' title={localize('Sending…')}>
+                                    <ClockIcon size={12} />
+                                </span>
+                            ) : (
+                                <span className='social-chat__tick' title={localize('Sent')}>
+                                    <CheckIcon size={13} />
+                                </span>
+                            ))}
                     </span>
                 </div>
                 {given.length > 0 && (
@@ -625,7 +705,7 @@ const MessageMenu = ({ message, state, onClose, onMode, onCopied }: TMessageMenu
                             className='social-chat__menu-item'
                             onClick={act(() => onMode({ kind: 'reply', message }))}
                         >
-                            <span aria-hidden='true'>↩</span> {localize('Reply')}
+                            <ReplyIcon /> {localize('Reply')}
                         </button>
                         <button
                             type='button'
@@ -635,7 +715,7 @@ const MessageMenu = ({ message, state, onClose, onMode, onCopied }: TMessageMenu
                                 copyText(message.text).then(ok => ok && onCopied());
                             })}
                         >
-                            <span aria-hidden='true'>⧉</span> {localize('Copy')}
+                            <CopyIcon /> {localize('Copy')}
                         </button>
                         {own && canEdit(message, state.uid) && (
                             <button
@@ -644,7 +724,7 @@ const MessageMenu = ({ message, state, onClose, onMode, onCopied }: TMessageMenu
                                 className='social-chat__menu-item'
                                 onClick={act(() => onMode({ kind: 'edit', message }))}
                             >
-                                <span aria-hidden='true'>✎</span> {localize('Edit')}
+                                <EditIcon /> {localize('Edit')}
                             </button>
                         )}
                         <button
@@ -653,7 +733,7 @@ const MessageMenu = ({ message, state, onClose, onMode, onCopied }: TMessageMenu
                             className='social-chat__menu-item social-chat__menu-item--danger'
                             onClick={() => setDeleting(true)}
                         >
-                            <span aria-hidden='true'>🗑</span> {localize('Delete')}
+                            <TrashIcon /> {localize('Delete')}
                         </button>
                     </>
                 )}
@@ -661,6 +741,67 @@ const MessageMenu = ({ message, state, onClose, onMode, onCopied }: TMessageMenu
         </div>
     );
 };
+
+type TTradePickerProps = {
+    trades: TTradeLike[];
+    names: Record<string, string>;
+    onPick: (trade: TTradeLike) => void;
+    onClose: () => void;
+};
+
+/** This account's finished bot trades, newest first: pick one to post its receipt. */
+const TradePicker = ({ trades, names, onPick, onClose }: TTradePickerProps) => (
+    <div className='social-chat__menu-layer'>
+        <button
+            type='button'
+            className='social-chat__menu-backdrop'
+            aria-label={localize('Close')}
+            tabIndex={-1}
+            onClick={onClose}
+        />
+        <div className='social-chat__menu social-chat__picker' role='dialog' aria-label={localize('Share a trade')}>
+            <p className='social-chat__menu-title'>{localize('Share a trade')}</p>
+            <ul className='social-chat__trades'>
+                {trades.slice(0, MAX_PICK).map((trade, i) => {
+                    const profit = Number(trade.profit) || 0;
+                    const ref = trade.transaction_ids?.buy ?? trade.contract_id ?? i;
+                    return (
+                        <li key={String(ref)}>
+                            <button type='button' className='social-chat__trade' onClick={() => onPick(trade)}>
+                                <span
+                                    className={classNames('social-chat__trade-icon', {
+                                        'social-chat__trade-icon--loss': profit <= 0,
+                                    })}
+                                >
+                                    {profit > 0 ? <RiseIcon size={16} /> : <FallIcon size={16} />}
+                                </span>
+                                <span className='social-chat__trade-name'>
+                                    <b>{marketName(trade, names) || localize('Trade')}</b>
+                                    <span>
+                                        {[
+                                            tradeType(trade),
+                                            trade.transaction_ids?.buy && `#${trade.transaction_ids.buy}`,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </span>
+                                </span>
+                                <b
+                                    className={classNames('social-chat__trade-profit', {
+                                        'social-chat__trade-profit--loss': profit <= 0,
+                                    })}
+                                >
+                                    {profit > 0 ? '+' : '-'}
+                                    {Math.abs(profit).toFixed(2)} {trade.currency}
+                                </b>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
+    </div>
+);
 
 type TComposerProps = {
     state: TSocialChatState;
@@ -699,8 +840,9 @@ const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
             onMode(null);
         }
     };
-    const last_trade = trades.find(t => t.is_completed);
-    const trade_text = last_trade ? tradeText(last_trade) : null;
+    const [picking, setPicking] = React.useState(false);
+    const market_names = React.useMemo(() => getMarketNamesMap() as Record<string, string>, []);
+    const done = trades.filter(t => t.is_completed);
     const session_text = sessionText(trades);
     const share = async (body: string | null) => {
         setMore(false);
@@ -752,7 +894,7 @@ const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
                     <span>
                         <b>
                             {mode.kind === 'edit' && localize('Editing your message')}
-                            {mode.kind === 'poll' && localize('New Rise/Fall poll: the room votes 📈 or 📉')}
+                            {mode.kind === 'poll' && localize('New poll: the room votes Rise or Fall')}
                             {mode.kind === 'reply' &&
                                 localize('Replying to {{name}}', {
                                     name: mode.message.uid === state.uid ? localize('yourself') : mode.message.name,
@@ -768,7 +910,7 @@ const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
                             onMode(null);
                         }}
                     >
-                        ✕
+                        <CloseIcon />
                     </button>
                 </div>
             )}
@@ -783,16 +925,19 @@ const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
                             onMode({ kind: 'poll' });
                         }}
                     >
-                        <span aria-hidden='true'>🗳️</span> {localize('Rise/Fall poll')}
+                        <PollIcon /> {localize('Rise/Fall poll')}
                     </button>
                     <button
                         type='button'
                         role='menuitem'
                         className='social-chat__menu-item'
-                        disabled={!trade_text || state.sending}
-                        onClick={() => share(trade_text)}
+                        disabled={!done.length}
+                        onClick={() => {
+                            setMore(false);
+                            setPicking(true);
+                        }}
                     >
-                        <span aria-hidden='true'>🏆</span> {localize('Share my last trade')}
+                        <ReceiptIcon /> {localize('Share a trade')}
                     </button>
                     <button
                         type='button'
@@ -801,12 +946,23 @@ const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
                         disabled={!session_text || state.sending}
                         onClick={() => share(session_text)}
                     >
-                        <span aria-hidden='true'>📊</span> {localize('Share my session results')}
+                        <ChartIcon /> {localize('Share my session results')}
                     </button>
-                    {!trade_text && (
+                    {!done.length && (
                         <p className='social-chat__hint'>{localize('Run a bot to share your trade results here.')}</p>
                     )}
                 </div>
+            )}
+            {picking && (
+                <TradePicker
+                    trades={done}
+                    names={market_names}
+                    onClose={() => setPicking(false)}
+                    onPick={trade => {
+                        setPicking(false);
+                        share(tradeText(trade, market_names));
+                    }}
+                />
             )}
             <form
                 className='social-chat__composer'
@@ -824,7 +980,7 @@ const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
                         disabled={!ready}
                         onClick={() => setMore(m => !m)}
                     >
-                        +
+                        <PlusIcon size={20} />
                     </button>
                 )}
                 <textarea
@@ -1006,7 +1162,7 @@ const ProfileSheet = ({
             <header className='social-chat__sheet-head'>
                 <b>{mine ? localize('Your profile') : localize('Profile')}</b>
                 <button type='button' className='social-chat__close' aria-label={localize('Back')} onClick={onClose}>
-                    ✕
+                    <CloseIcon />
                 </button>
             </header>
             {mine ? <MyProfile state={state} onClose={onClose} /> : <TheirProfile state={state} viewed={viewed} />}
@@ -1120,10 +1276,13 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
                                     className={classNames('social-chat__mood', {
                                         'social-chat__mood--bear': mood.bullish < 50,
                                     })}
-                                    title={localize('Room mood: {{up}} 📈 and {{down}} 📉 votes in the last 3 hours', {
-                                        up: mood.up,
-                                        down: mood.down,
-                                    })}
+                                    title={localize(
+                                        'Room mood: {{up}} Rise and {{down}} Fall votes in the last 3 hours',
+                                        {
+                                            up: mood.up,
+                                            down: mood.down,
+                                        }
+                                    )}
                                 >
                                     <span className='social-chat__mood-bar' aria-hidden='true'>
                                         <i style={{ width: `${mood.bullish}%` }} />
@@ -1147,7 +1306,7 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
                             aria-pressed={search !== null}
                             onClick={() => setSearch(q => (q === null ? '' : null))}
                         >
-                            🔍
+                            <SearchIcon />
                         </button>
                         <button
                             type='button'
@@ -1156,7 +1315,7 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
                             aria-pressed={state.muted}
                             onClick={() => socialChat.toggleMute()}
                         >
-                            {state.muted ? '🔕' : '🔔'}
+                            {state.muted ? <BellOffIcon /> : <BellIcon />}
                         </button>
                     </>
                 )}
@@ -1166,7 +1325,7 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
                     aria-label={localize('Close')}
                     onClick={() => socialChat.closeChat()}
                 >
-                    ✕
+                    <CloseIcon />
                 </button>
             </header>
             {state.error && (
@@ -1195,7 +1354,7 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
                                 onChange={e => setSearch(e.target.value)}
                             />
                             <button type='button' aria-label={localize('Close search')} onClick={() => setSearch(null)}>
-                                ✕
+                                <CloseIcon />
                             </button>
                         </div>
                     )}
@@ -1260,7 +1419,7 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
                     </ul>
                     {new_below > 0 && (
                         <button type='button' className='social-chat__jump' onClick={toBottom}>
-                            {localize('{{n}} new ↓', { n: new_below })}
+                            {localize('{{n}} new', { n: new_below })} <ArrowDownIcon size={14} />
                         </button>
                     )}
                     <Composer state={state} mode={mode} onMode={setMode} names={names} trades={trades} />

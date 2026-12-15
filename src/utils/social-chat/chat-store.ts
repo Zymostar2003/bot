@@ -58,6 +58,8 @@ export type TSocialChatState = {
     mentions: number;
     /** No sound or vibration for new messages. */
     muted: boolean;
+    /** This user's messages the server has not confirmed yet (a clock instead of a tick). */
+    pending: string[];
 };
 
 const KEY = {
@@ -197,6 +199,7 @@ const initial = (): TSocialChatState => ({
     profile: null,
     mentions: 0,
     muted: storage.get(KEY.muted) === '1',
+    pending: [],
 });
 
 let audio: AudioContext | null = null;
@@ -441,12 +444,32 @@ export class SocialChat {
             ? { id: reply_to.id, name: reply_to.name, text: reply_to.text.slice(0, MAX_QUOTE) }
             : undefined;
         this.set({ sending: true, error: null });
-        try {
-            await this.backend.send({ uid, name, text, color: this.color, ...(reply ? { reply } : {}) });
+        const sent = () => {
             this.last_sent = this.now();
             // The send also cleared "typing" in the database.
             this.typing_sent_at = 0;
             if (this.typing_idle) clearTimeout(this.typing_idle);
+        };
+        let queued = '';
+        const write = this.backend.send({ uid, name, text, color: this.color, ...(reply ? { reply } : {}) }, id => {
+            queued = id;
+        });
+        if (queued) {
+            // Shown at once with a clock, like WhatsApp; the tick comes when the server confirms it.
+            const id = queued;
+            sent();
+            this.set({ sending: false, pending: [...this.state.pending, id] });
+            write
+                .then(() => this.set({ pending: this.state.pending.filter(p => p !== id) }))
+                .catch(error =>
+                    // Firebase takes a refused message back out of the list by itself.
+                    this.set({ pending: this.state.pending.filter(p => p !== id), error: describeError(error) })
+                );
+            return true;
+        }
+        try {
+            await write;
+            sent();
             this.set({ sending: false });
             return true;
         } catch (error) {

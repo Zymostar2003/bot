@@ -398,4 +398,42 @@ describe('chat helpers', () => {
         await chat.vote('p', 'down');
         expect(reacts.at(-1)).toEqual(['p', 'down', false]);
     });
+
+    it('shows a sent message at once with a clock, then a tick when the server has it', async () => {
+        localStorage.clear();
+        localStorage.setItem('social_chat_name', 'Ann');
+        const { backend } = fakeBackend();
+        let confirm: () => void = () => undefined;
+        backend.send = jest.fn((_message, onId) => {
+            onId?.('m1');
+            return new Promise<void>(resolve => {
+                confirm = resolve;
+            });
+        });
+        const chat = new SocialChat(async () => backend);
+        chat.setLoggedIn(true);
+        await chat.connect();
+        expect(await chat.send('Rise on V75')).toBe(true);
+        expect(chat.get()).toMatchObject({ pending: ['m1'], sending: false });
+        confirm();
+        await flush();
+        expect(chat.get().pending).toEqual([]);
+    });
+
+    it('takes the clock away and explains when the server refuses a message', async () => {
+        localStorage.clear();
+        localStorage.setItem('social_chat_name', 'Ann');
+        const { backend } = fakeBackend();
+        backend.send = jest.fn((_message, onId) => {
+            onId?.('m1');
+            return Promise.reject(Object.assign(new Error('denied'), { code: 'PERMISSION_DENIED' }));
+        });
+        const chat = new SocialChat(async () => backend);
+        chat.setLoggedIn(true);
+        await chat.connect();
+        await chat.send('Rise on V75');
+        await flush();
+        expect(chat.get().pending).toEqual([]);
+        expect(chat.get().error).toBeTruthy();
+    });
 });
