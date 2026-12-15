@@ -59,7 +59,7 @@ export type TSeqReport = {
 };
 
 export const SIGNAL_CONFIDENCE = 65;
-const MIN_Z_LONG = 2.7;
+export const MIN_Z_LONG = 2.7;
 const MIN_Z_MID = 1.8;
 const MIN_SAMPLES = SEQ_WINDOWS[0];
 

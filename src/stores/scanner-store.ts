@@ -405,7 +405,7 @@ export default class ScannerStore {
 
             const found = combineRounds(rounds.get(asset.v) ?? []);
             if (!found) continue;
-            const { best, quality, reasons } = found;
+            const { best, quality, reasons, facts } = found;
             const prev_score = this._previous_scores[asset.v];
             let trend: TScanTrend | undefined;
             if (prev_score !== undefined) {
@@ -427,6 +427,7 @@ export default class ScannerStore {
                 barrier: best.barrier,
                 quality,
                 trend,
+                facts,
             };
             // Same object reference in both arrays on purpose — dismissResult/
             // confirmApply filter by identity, so acting on an entry removes it from

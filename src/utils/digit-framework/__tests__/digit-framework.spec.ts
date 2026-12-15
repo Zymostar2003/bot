@@ -197,6 +197,20 @@ describe('Digit framework: rounds', () => {
         validated: passes,
         quality,
         reasons: ['x'],
+        facts: {
+            family: 'evenodd',
+            label,
+            long_pct: 55,
+            short_pct: 56,
+            short_window: 100,
+            fair_pct: 50,
+            ticks: 1000,
+            z: 3,
+            z_bar: 2,
+            shift: 1,
+            passes,
+            validated: passes,
+        },
     });
 
     it('keeps a Signal that held in 2 of 3 rounds, and makes a one-round Signal a Watch', () => {
