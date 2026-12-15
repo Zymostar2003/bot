@@ -208,9 +208,9 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
             </Wrapper>
             <Wrapper variant='right'>
                 {!isDesktop && <PWAInstallButton variant='primary' size='medium' />}
-                {/* The community chat, only while an account is logged in: a header icon on desktop, a floating
-                    bubble on phones (the header slides off the top there). */}
-                <SocialChat logged_in={!!activeLoginid} floating={!isDesktop} />
+                {/* The community chat, only while an account is logged in (the legacy login or the new Deriv login,
+                    which both set client.is_logged_in): a header icon on desktop, a floating bubble on phones. */}
+                <SocialChat logged_in={!!activeLoginid || !!client?.is_logged_in} floating={!isDesktop} />
                 {renderAccountSection()}
             </Wrapper>
             {/* <PWAInstallModalTest /> */}
