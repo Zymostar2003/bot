@@ -2,9 +2,14 @@
 // adding alerts while the panel is closed, and the conversation is still there when it reopens.
 // Components read it with useCopilotChat() (useSyncExternalStore).
 //
-// Signals: when the AI node calls a pick ready, the Copilot shows it as one plain word (EVEN, ODD,
-// OVER 3, DIFFERS 7…) and holds it for SIGNAL_MS, whatever the node does in between, so there is
-// time to act on it; it counts how the ticks went while it lasted. One signal at a time.
+// Signals: on each tick the Copilot checks the AI node's pick for every contract (Even/Odd, Over/Under,
+// Matches/Differs). A pick the node leans to (watch or ready) that stays the same for CHECK_MS becomes
+// the signal, shown as one plain word (EVEN, ODD, OVER 3, DIFFERS 7…) and held for SIGNAL_MS,
+// whatever the node does in between, so there is time to act on it; it counts how the ticks went
+// while it lasted. One signal at a time; the check starts afresh after each one.
+//
+// Alerts that name a trade (a lean or a swing, see watch.ts) carry it, so the panel can open the bot
+// set to it.
 //
 // Gemini is asked to comment on an alert only for important ones, at most once per COMMENT_EVERY_MS,
 // and never while it is answering a question; everything else is local and free.
@@ -17,7 +22,7 @@ import { isWin, TBrainPick, TMode } from '@/utils/signal-brain/brain';
 import { answerLocally, buildContext, intentOf, TCopilotSnapshot, TIntent } from './analyst';
 import { askRemote } from './client';
 import { speak, stopSpeaking } from './speech';
-import { TAlertTone, TWatchAlert } from './watch';
+import { TAlertPick, TAlertTone, TWatchAlert } from './watch';
 
 export type TChatMessage = {
     id: number;
@@ -30,6 +35,17 @@ export type TChatMessage = {
     comment?: string;
     is_commenting?: boolean;
     epoch?: number;
+    /** For alerts that name a trade: the trade, to open as a bot. */
+    pick?: TAlertPick;
+};
+
+/** The pick being checked before it becomes a signal. */
+export type TCopilotCheck = {
+    symbol: string;
+    group: TDigitGroup;
+    word: string;
+    since: number;
+    ends: number;
 };
 
 export type TCopilotSignal = {
@@ -55,6 +71,8 @@ export type TCopilotSignal = {
 export type TChatState = {
     /** The current signal, or the last one (done) until the next arrives. */
     signal: TCopilotSignal | null;
+    /** The pick closest to becoming a signal, while no signal runs. */
+    checking: TCopilotCheck | null;
     messages: TChatMessage[];
     is_busy: boolean;
     is_open: boolean;
@@ -67,6 +85,8 @@ export type TChatState = {
 export const MAX_MESSAGES = 200;
 export const COMMENT_EVERY_MS = 60_000;
 export const SIGNAL_MS = 15_000;
+/** How long the AI node must keep the same pick before it becomes a signal. */
+export const CHECK_MS = 10_000;
 
 export const signalWord = (p: Pick<TBrainPick, 'contract' | 'barrier'>) => signalText(p).toUpperCase();
 const WATCH_KEY = 'agent_copilot_watch';
@@ -90,11 +110,14 @@ export class CopilotChat {
     private abort: AbortController | null = null;
     private now: () => number;
     private signal_timer: ReturnType<typeof setTimeout> | null = null;
+    /** Per contract group: the pick being checked and since when. */
+    private held = new Map<TDigitGroup, { word: string; since: number }>();
 
-    constructor(now: () => number = Date.now) {
+    constructor(now: () => number = () => Date.now()) {
         this.now = now;
         this.state = {
             signal: null,
+            checking: null,
             messages: [],
             is_busy: false,
             is_open: false,
@@ -138,7 +161,8 @@ export class CopilotChat {
         } catch {
             // Storage blocked: the switch still works for this visit.
         }
-        this.set({ watch_on });
+        if (!watch_on) this.held.clear();
+        this.set(watch_on ? { watch_on } : { watch_on, checking: null });
     }
 
     setVoice(voice_on: boolean) {
@@ -186,6 +210,7 @@ export class CopilotChat {
                 text: a.text,
                 tone: a.tone,
                 epoch: a.epoch,
+                ...(a.pick ? { pick: a.pick } : {}),
             }))
         );
         if (!this.state.is_open) this.set({ unread: this.state.unread + alerts.length });
@@ -228,9 +253,57 @@ export class CopilotChat {
         this.set({ signal: { ...sig, ticks: sig.ticks + 1, wins: sig.wins + (isWin(sig, digit) ? 1 : 0) } });
     }
 
-    /** Each new tick: the AI node's best pick. A ready one becomes the signal unless one is running. */
-    offerSignal(pick: TBrainPick | null, symbol: string, symbol_name: string) {
-        if (!this.state.watch_on || !pick || pick.level !== 'ready' || this.activeSignal()) return;
+    /**
+     * Each new tick: the AI node's pick for every contract. A pick it leans to (watch or ready) that has stayed
+     * the same for CHECK_MS becomes the signal; until then the one closest to it shows as being checked.
+     */
+    observePicks(picks: TBrainPick[], symbol: string, symbol_name: string) {
+        if (!this.state.watch_on || this.activeSignal()) {
+            this.held.clear();
+            if (this.state.checking) this.set({ checking: null });
+            return;
+        }
+        const now = this.now();
+        const live = new Map<TDigitGroup, TBrainPick>();
+        picks.forEach(p => {
+            if (p.level !== 'wait') live.set(p.group, p);
+        });
+        this.held.forEach((_, group) => {
+            if (!live.has(group)) this.held.delete(group);
+        });
+        live.forEach((p, group) => {
+            const word = signalWord(p);
+            if (this.held.get(group)?.word !== word) this.held.set(group, { word, since: now });
+        });
+
+        // The longest-held pick: a signal once it has held CHECK_MS (ties: ready first, then the higher score).
+        const rank = (p: TBrainPick) => (p.level === 'ready' ? 1000 : 0) + p.score;
+        let best: TBrainPick | null = null;
+        live.forEach(p => {
+            const since = this.held.get(p.group)!.since;
+            const best_since = best ? this.held.get(best.group)!.since : Infinity;
+            if (since < best_since || (since === best_since && best && rank(p) > rank(best))) best = p;
+        });
+        const top = best as TBrainPick | null;
+        if (!top) {
+            if (this.state.checking) this.set({ checking: null });
+            return;
+        }
+        const since = this.held.get(top.group)!.since;
+        if (now - since >= CHECK_MS) {
+            this.held.clear();
+            this.set({ checking: null });
+            this.startSignal(top, symbol, symbol_name);
+            return;
+        }
+        const word = signalWord(top);
+        const cur = this.state.checking;
+        if (cur?.word !== word || cur.group !== top.group || cur.since !== since || cur.symbol !== symbol) {
+            this.set({ checking: { symbol, group: top.group, word, since, ends: since + CHECK_MS } });
+        }
+    }
+
+    private startSignal(pick: TBrainPick, symbol: string, symbol_name: string) {
         const now = this.now();
         const sig: TCopilotSignal = {
             id: this.next_id++,
@@ -254,7 +327,8 @@ export class CopilotChat {
             {
                 role: 'alert',
                 tone: 'high',
-                text: `Signal: **${sig.word}** · ${GROUP_NAME[sig.group]} · ${sig.chance.toFixed(1)}% (fair ${sig.fair.toFixed(0)}%) · ${SIGNAL_MS / 1000} s`,
+                text: `Signal: **${sig.word}** · ${GROUP_NAME[sig.group]} · ${sig.chance.toFixed(1)}% (fair ${sig.fair.toFixed(0)}%) · held ${CHECK_MS / 1000} s, now ${SIGNAL_MS / 1000} s to act`,
+                pick: { contract: sig.contract, barrier: sig.barrier, word: sig.word },
             },
         ]);
         if (!this.state.is_open) this.set({ unread: this.state.unread + 1 });
@@ -267,6 +341,10 @@ export class CopilotChat {
     endSignal(reason: 'time' | 'asset' = 'time') {
         if (this.signal_timer) clearTimeout(this.signal_timer);
         this.signal_timer = null;
+        if (reason === 'asset') {
+            this.held.clear();
+            if (this.state.checking) this.set({ checking: null });
+        }
         const sig = this.activeSignal();
         if (!sig) return;
         this.set({ signal: { ...sig, done: true } });
