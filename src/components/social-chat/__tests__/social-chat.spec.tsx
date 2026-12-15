@@ -151,11 +151,75 @@ describe('SocialChat', () => {
         expect(mockCalls).toContain('edit b Trying it now');
 
         fireEvent.click(screen.getByRole('button', { name: /Message from You/ }));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
-        expect(screen.getByText('Delete for everyone?')).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+        expect(screen.getByText('Delete message?')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Delete for everyone' }));
         await flush();
         expect(mockCalls).toContain('remove b');
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('opens the message menu on tap and hold, like WhatsApp, and deletes for me', async () => {
+        await openWith([
+            { id: 'a', uid: 'bob', name: 'Bob', text: 'Over 3 looks good', ts: Date.now() - 1000 },
+            { id: 'b', uid: 'me', name: 'Ann', text: 'Mine', ts: Date.now() },
+        ]);
+        jest.useFakeTimers();
+        try {
+            const bubble = screen.getByRole('button', { name: /Message from Bob/ });
+            // A short touch that moves (scrolling) opens nothing.
+            fireEvent.touchStart(bubble, { touches: [{ clientX: 10, clientY: 100 }] });
+            fireEvent.touchMove(bubble, { touches: [{ clientX: 10, clientY: 140 }] });
+            act(() => jest.advanceTimersByTime(600));
+            fireEvent.touchEnd(bubble);
+            expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+            // Holding still opens the menu; the click as the finger lifts doesn't close it.
+            fireEvent.touchStart(bubble, { touches: [{ clientX: 10, clientY: 100 }] });
+            act(() => jest.advanceTimersByTime(500));
+            fireEvent.touchEnd(bubble);
+            fireEvent.click(bubble);
+            expect(screen.getByRole('menu', { name: 'Message options' })).toBeInTheDocument();
+        } finally {
+            jest.useRealTimers();
+        }
+        // Someone else's message: Reply, Copy and Delete for me, no Edit or Delete for everyone.
+        expect(screen.getByRole('menuitem', { name: /Copy/ })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: /Edit/ })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+        expect(screen.queryByRole('menuitem', { name: 'Delete for everyone' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Delete for me' }));
+        expect(screen.queryByText('Over 3 looks good')).not.toBeInTheDocument();
+        expect(mockCalls.filter(c => c.startsWith('remove'))).toEqual([]);
+        expect(JSON.parse(localStorage.getItem('social_chat_hidden') ?? '[]')).toEqual(['a']);
+        // It stays hidden when the room sends the messages again.
+        act(() =>
+            mockPush([
+                { id: 'a', uid: 'bob', name: 'Bob', text: 'Over 3 looks good', ts: Date.now() - 1000 },
+                { id: 'b', uid: 'me', name: 'Ann', text: 'Mine', ts: Date.now() },
+            ])
+        );
+        expect(screen.queryByText('Over 3 looks good')).not.toBeInTheDocument();
+
+        // Right click (or the phone's own long-press menu) opens it too; own messages can be deleted either way.
+        fireEvent.contextMenu(screen.getByRole('button', { name: /Message from You/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+        expect(screen.getByRole('menuitem', { name: 'Delete for everyone' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Cancel' }));
+        expect(screen.getByRole('menuitem', { name: /Reply/ })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('copies a message from its menu', async () => {
+        const writeText = jest.fn().mockResolvedValue(undefined);
+        Object.assign(navigator, { clipboard: { writeText } });
+        await openWith([{ id: 'a', uid: 'bob', name: 'Bob', text: 'Digit 7 is hot', ts: Date.now() }]);
+        fireEvent.click(screen.getByRole('button', { name: /Message from Bob/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /Copy/ }));
+        await flush();
+        expect(writeText).toHaveBeenCalledWith('Digit 7 is hot');
+        expect(screen.getByRole('status')).toHaveTextContent('Message copied');
     });
 
     it('shows who is typing, profiles, and edits your own profile', async () => {

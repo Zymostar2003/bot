@@ -55,7 +55,12 @@ export type TSocialChatState = {
     profile: TChatProfile | null;
 };
 
-const KEY = { name: 'social_chat_name', seen: 'social_chat_seen', joined: 'social_chat_joined' };
+const KEY = {
+    name: 'social_chat_name',
+    seen: 'social_chat_seen',
+    joined: 'social_chat_joined',
+    hidden: 'social_chat_hidden',
+};
 
 const storage = {
     get: (key: string) => {
@@ -72,6 +77,18 @@ const storage = {
             // private mode: the chat still works, it just forgets the name
         }
     },
+};
+
+/** "Delete for me" remembers at most this many message ids on the device. */
+const MAX_HIDDEN = 300;
+
+const loadHidden = (): string[] => {
+    try {
+        const ids = JSON.parse(storage.get(KEY.hidden) || '[]');
+        return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
+    } catch {
+        return [];
+    }
 };
 
 /** A tidy display name: single spaces, no control characters, at most MAX_NAME characters. */
@@ -182,6 +199,9 @@ export class SocialChat {
     private backend: TChatBackend | null = null;
     private connecting: Promise<void> | null = null;
     private last_sent = 0;
+    /** Every message the room sent, before "Delete for me" hides some on this device. */
+    private all: TChatMessage[] = [];
+    private hidden = new Set(loadHidden());
     /** Others typing: when each was last seen typing (this device's clock, so clocks need not agree). */
     private typing_seen = new Map<string, { name: string; ts: number; at: number }>();
     private typing_timer: ReturnType<typeof setTimeout> | null = null;
@@ -231,6 +251,8 @@ export class SocialChat {
             return;
         }
         const was_logged_in = this.state.logged_in;
+        // Messages this device deleted for itself (read again: another account may have logged in).
+        if (!was_logged_in) this.hidden = new Set(loadHidden());
         this.set({
             logged_in,
             suggested_name: cleanName(suggested_name),
@@ -306,7 +328,11 @@ export class SocialChat {
     }
 
     private receive(list: TChatMessage[]) {
-        const messages = [...list].sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id)).slice(-HISTORY);
+        this.all = list;
+        const messages = [...list]
+            .filter(m => !this.hidden.has(m.id))
+            .sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id))
+            .slice(-HISTORY);
         this.set({ messages });
         if (this.state.open) this.markSeen();
         else this.countUnread();
@@ -406,6 +432,16 @@ export class SocialChat {
         } catch (error) {
             this.set({ error: describeError(error) });
         }
+    }
+
+    /** "Delete for me": hides any message on this device only; the others still see it. */
+    hideForMe(id: string) {
+        if (this.hidden.has(id)) return;
+        this.hidden.add(id);
+        const ids = [...this.hidden].slice(-MAX_HIDDEN);
+        this.hidden = new Set(ids);
+        storage.set(KEY.hidden, JSON.stringify(ids));
+        this.receive(this.all);
     }
 
     /** Adds this user's reaction to a message, or takes it back if they already gave it. */
