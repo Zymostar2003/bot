@@ -130,18 +130,21 @@ export const createFirebaseBackend = (): TChatBackend => {
             return uid;
         },
 
-        async send({ uid: author, name, text, color, reply }) {
+        async send({ uid: author, name, text, color, reply }, onId) {
             const d = database();
-            const id = push(ref(d, 'chat/messages')).key;
+            const id = push(ref(d, 'chat/messages')).key as string;
             const message: Record<string, unknown> = { uid: author, name, text, ts: serverTimestamp() };
             if (typeof color === 'number') message.color = color;
             if (reply) message.reply = reply;
             // One write for all three, so the rules can check the message against the sender's last post time.
-            await update(ref(d, 'chat'), {
+            const write = update(ref(d, 'chat'), {
                 [`messages/${id}`]: message,
                 [`last/${author}`]: serverTimestamp(),
                 [`typing/${author}`]: null,
             });
+            // The message is in the local list now (Firebase shows writes before the server confirms them).
+            onId?.(id);
+            await write;
         },
 
         async edit(id, text) {

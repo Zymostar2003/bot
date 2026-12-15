@@ -1,8 +1,14 @@
 @use 'components/shared/styles/mixins' as *;
 
 /**
- * @define social-chat-button; social-chat
+ * @define social-chat-button; social-chat; social-chat-icon
  */
+.social-chat-icon {
+    display: inline-block;
+    flex: none;
+    vertical-align: middle;
+}
+
 .social-chat-button {
     position: relative;
     display: inline-flex;
@@ -132,6 +138,7 @@
     }
 
     &__close {
+        display: inline-flex;
         margin-inline-start: auto;
         padding: 0.4rem 0.8rem;
         border: 0;
@@ -516,7 +523,9 @@
     }
 
     &__icon {
+        display: inline-flex;
         flex: none;
+        color: var(--text-prominent);
         padding: 0.4rem;
         border: 0;
         border-radius: 50%;
@@ -588,58 +597,103 @@
     }
 
     &__top {
-        font-size: 1.1rem;
+        display: inline-flex;
+        margin-inline-start: 0.3rem;
+        color: #f97316;
+        vertical-align: middle;
     }
 
     &__bubble--mention {
         box-shadow: 0 0 0 2px #fde047;
     }
 
-    &__bubble--card {
-        min-width: 22rem;
+    // Cards keep a light bubble, also for your own messages, so they read like receipts.
+    &__bubble--card,
+    &__msg--own &__bubble--card {
+        min-width: 24rem;
+        padding: 0.4rem 0.4rem 0.3rem;
+        border: 1px solid #e2e8f0;
+        border-inline-start-width: 1px;
+        background: #fff;
+        color: #0f172a;
+    }
+
+    &__bubble--card &__stamp {
+        padding: 0 0.4rem;
     }
 
     &__card {
         display: flex;
         flex-direction: column;
         gap: 0.4rem;
-        padding: 0.8rem 1rem;
+        padding: 1rem 1.2rem;
         border-radius: 0.8rem;
         background: #f8fafc;
         color: #0f172a;
 
         &--won {
-            border: 1px solid #86efac;
-            background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+            background: linear-gradient(160deg, #ecfdf5, #f8fafc 70%);
         }
 
         &--lost {
-            border: 1px solid #fca5a5;
-            background: linear-gradient(135deg, #fef2f2, #fee2e2);
+            background: linear-gradient(160deg, #fef2f2, #f8fafc 70%);
         }
 
         &--session {
-            border: 1px solid #c7d2fe;
-            background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+            background: linear-gradient(160deg, #eef2ff, #f8fafc 70%);
         }
 
         &--poll {
-            border: 1px solid #fde68a;
-            background: linear-gradient(135deg, #fffbeb, #fef3c7);
+            background: #f8fafc;
         }
     }
 
-    &__card-title {
+    &__card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    &__card-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.2rem 0.8rem;
+        border-radius: 1rem;
+        background: #e2e8f0;
+        color: #334155;
         font-size: 1.1rem;
         font-weight: bold;
-        letter-spacing: 0.02em;
-        text-transform: uppercase;
-        opacity: 0.75;
+    }
+
+    &__card--won &__card-badge {
+        background: #dcfce7;
+        color: #15803d;
+    }
+
+    &__card--lost &__card-badge {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    &__card--session &__card-badge {
+        background: #e0e7ff;
+        color: #4338ca;
+    }
+
+    &__card--poll &__card-badge {
+        background: #fef3c7;
+        color: #b45309;
+    }
+
+    &__card-mark {
+        color: #94a3b8;
     }
 
     &__card-amount {
         color: #15803d;
-        font-size: 2rem;
+        font-size: 2.2rem;
+        line-height: 1.2;
 
         &--loss {
             color: #b91c1c;
@@ -651,24 +705,32 @@
     }
 
     &__card-note {
+        color: #475569;
         font-size: 1.2rem;
-        opacity: 0.8;
     }
 
-    &__stats {
+    &__receipt {
+        display: flex;
+        flex-direction: column;
+        margin-top: 0.4rem;
+        padding-top: 0.6rem;
+        border-top: 1px dashed #cbd5e1;
+    }
+
+    &__receipt-row {
         display: flex;
         justify-content: space-between;
-        gap: 0.8rem;
+        gap: 1.2rem;
+        padding: 0.2rem 0;
+        font-size: 1.2rem;
 
-        > span {
-            display: flex;
-            flex-direction: column;
-            font-size: 1rem;
-            opacity: 0.85;
+        span {
+            color: #64748b;
         }
 
         b {
-            font-size: 1.5rem;
+            overflow-wrap: anywhere;
+            text-align: end;
         }
     }
 
@@ -686,45 +748,61 @@
     }
 
     &__poll-question {
-        font-size: 1.4rem;
+        font-size: 1.5rem;
+        line-height: 1.35;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
     }
 
-    &__vote {
-        position: relative;
+    &__votes {
         display: flex;
-        justify-content: space-between;
-        padding: 0.8rem 1rem;
-        border: 1px solid #e2e8f0;
-        border-radius: 0.8rem;
+        gap: 0.6rem;
+        margin-top: 0.2rem;
+    }
+
+    &__vote {
+        display: inline-flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        gap: 0.6rem;
+        padding: 0.8rem;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 2rem;
         background: #fff;
         color: #0f172a;
         font-size: 1.3rem;
-        overflow: hidden;
         cursor: pointer;
 
-        i {
-            position: absolute;
-            inset: 0 auto 0 0;
-            transition: width 0.3s ease;
+        b {
+            min-width: 1.8rem;
+            padding: 0 0.5rem;
+            border-radius: 1rem;
+            background: #f1f5f9;
         }
 
-        span {
-            position: relative;
+        &--up {
+            color: #15803d;
         }
 
-        &--up i {
-            background: #bbf7d0;
+        &--down {
+            color: #b91c1c;
         }
 
-        &--down i {
-            background: #fecaca;
+        &--up#{&}--mine {
+            border-color: #16a34a;
+            background: #16a34a;
+            color: #fff;
         }
 
-        &--mine {
-            border-color: #0f172a;
-            font-weight: bold;
+        &--down#{&}--mine {
+            border-color: #dc2626;
+            background: #dc2626;
+            color: #fff;
+        }
+
+        &--mine b {
+            background: rgb(255 255 255 / 25%);
         }
 
         &:disabled {
@@ -732,9 +810,117 @@
         }
     }
 
+    &__split {
+        height: 0.6rem;
+        border-radius: 0.3rem;
+        background: #ef4444;
+        overflow: hidden;
+
+        i {
+            display: block;
+            height: 100%;
+            background: #22c55e;
+            transition: width 0.3s ease;
+        }
+
+        &--empty {
+            background: #e2e8f0;
+
+            i {
+                background: #e2e8f0;
+            }
+        }
+    }
+
+    &__tick {
+        display: inline-flex;
+        margin-inline-start: 0.3rem;
+        vertical-align: middle;
+    }
+
+    &__msg--own &__bubble:not(&__bubble--card) &__tick {
+        color: #bfdbfe;
+    }
+
+    &__bubble--card &__tick {
+        color: #2563eb;
+    }
+
+    // Picking a bot trade to share.
+    &__picker {
+        max-height: 70%;
+    }
+
+    &__trades {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        overflow-y: auto;
+    }
+
+    &__trade {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        width: 100%;
+        padding: 0.8rem 1rem;
+        border: 0;
+        border-radius: 0.8rem;
+        background: transparent;
+        color: var(--text-prominent);
+        text-align: start;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--general-hover);
+        }
+    }
+
+    &__trade-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 3.2rem;
+        height: 3.2rem;
+        border-radius: 50%;
+        background: #dcfce7;
+        color: #15803d;
+
+        &--loss {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+    }
+
+    &__trade-name {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+        font-size: 1.3rem;
+
+        span {
+            color: var(--text-less-prominent);
+            font-size: 1.1rem;
+        }
+    }
+
+    &__trade-profit {
+        color: #15803d;
+        font-size: 1.3rem;
+        white-space: nowrap;
+
+        &--loss {
+            color: #b91c1c;
+        }
+    }
+
     // Composer: + menu and @mention suggestions.
     &__plus {
+        display: inline-flex;
         flex: none;
+        align-items: center;
+        justify-content: center;
         width: 4rem;
         height: 4rem;
         border: 1px solid var(--border-normal);
@@ -870,9 +1056,8 @@
         text-align: start;
         cursor: pointer;
 
-        span {
-            width: 2rem;
-            text-align: center;
+        .social-chat-icon {
+            color: var(--text-less-prominent);
         }
 
         &:hover,
@@ -880,7 +1065,8 @@
             background: var(--general-hover);
         }
 
-        &--danger {
+        &--danger,
+        &--danger .social-chat-icon {
             color: #dc2626;
         }
 
@@ -917,6 +1103,9 @@
         color: #fff;
         font-size: 1.2rem;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
     }
 
     &__footer {

@@ -10,13 +10,57 @@ const WON = '🏆 Won';
 const LOST = '💔 Lost';
 const SEP = ' · ';
 
+export type TTradeFields = {
+    stake?: string;
+    payout?: string;
+    ticks?: string;
+    entry?: string;
+    exit?: string;
+    ref?: string;
+    time?: string;
+};
+
 export type TCard =
-    | { kind: 'trade'; won: boolean; amount: string; currency: string; market: string; detail?: string }
+    | ({
+          kind: 'trade';
+          won: boolean;
+          amount: string;
+          currency: string;
+          market: string;
+          detail?: string;
+      } & TTradeFields)
     | { kind: 'session'; trades: number; won: number; lost: number; rate: number; profit: string; currency: string }
     | { kind: 'poll'; question: string };
 
-const TRADE = /^(🏆 Won|💔 Lost) ([+-]?\d+(?:\.\d+)?) ([A-Za-z]{2,6})(?: · ([^·\n]+?))?(?: · ([^·\n]+))?$/u;
+const TRADE_HEAD = /^(🏆 Won|💔 Lost) ([+-]?\d+(?:\.\d+)?) ([A-Za-z]{2,6})$/u;
+/** The receipt lines a shared trade can carry, in the order they are written. */
+const FIELDS = [
+    ['Stake', 'stake'],
+    ['Payout', 'payout'],
+    ['Ticks', 'ticks'],
+    ['Entry', 'entry'],
+    ['Exit', 'exit'],
+    ['Time', 'time'],
+    ['Ref', 'ref'],
+] as const;
 const SESSION = /^📊 Session · (\d+) trades · (\d+)W (\d+)L · (\d+)% · ([+-]?\d+(?:\.\d+)?) ([A-Za-z]{2,6})$/u;
+
+const parseTrade = (text: string): TCard | null => {
+    if (text.includes('\n')) return null;
+    const [head, ...rest] = text.split(SEP);
+    const match = TRADE_HEAD.exec(head);
+    if (!match) return null;
+    const card: TCard = { kind: 'trade', won: match[1] === WON, amount: match[2], currency: match[3], market: '' };
+    const names: string[] = [];
+    for (const part of rest) {
+        const field = FIELDS.find(([label]) => part.startsWith(`${label} `));
+        if (field) card[field[1]] = part.slice(field[0].length + 1).trim();
+        else names.push(part.trim());
+    }
+    card.market = names[0] ?? '';
+    card.detail = names[1] || undefined;
+    return card;
+};
 
 /** A trade card, session card or poll, if the text is one. */
 export const parseCard = (text: string): TCard | null => {
@@ -24,17 +68,8 @@ export const parseCard = (text: string): TCard | null => {
         const question = text.slice(POLL_PREFIX.length).trim();
         return question ? { kind: 'poll', question } : null;
     }
-    const trade = TRADE.exec(text);
-    if (trade) {
-        return {
-            kind: 'trade',
-            won: trade[1] === WON,
-            amount: trade[2],
-            currency: trade[3],
-            market: trade[4]?.trim() ?? '',
-            detail: trade[5]?.trim() || undefined,
-        };
-    }
+    const trade = parseTrade(text);
+    if (trade) return trade;
     const session = SESSION.exec(text);
     if (session) {
         return {
@@ -50,14 +85,22 @@ export const parseCard = (text: string): TCard | null => {
     return null;
 };
 
-/** The parts of a finished contract the chat shares. */
+/** The parts of a finished bot contract the chat shares. */
 export type TTradeLike = {
     is_completed?: boolean;
     profit?: number | string;
     currency?: string;
     display_name?: string;
+    underlying?: string;
     contract_type?: string;
     barrier?: number | string | null;
+    buy_price?: number | string;
+    tick_count?: number | string;
+    entry_tick?: number | string;
+    exit_tick?: number | string;
+    date_start?: number | string;
+    contract_id?: number | string;
+    transaction_ids?: { buy?: number | string };
 };
 
 const TRADE_TYPES: Record<string, string> = {
@@ -78,7 +121,7 @@ const TRADE_TYPES: Record<string, string> = {
 
 const DIGIT_BARRIER = new Set(['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF']);
 
-const tradeType = (trade: TTradeLike) => {
+export const tradeType = (trade: TTradeLike) => {
     const type = trade.contract_type ?? '';
     const name = TRADE_TYPES[type] ?? type;
     const barrier = trade.barrier;
@@ -87,25 +130,54 @@ const tradeType = (trade: TTradeLike) => {
         : name;
 };
 
-/** Keeps shared names plain: no separators or characters the card format uses. */
-const plain = (text: string) => text.replace(/[·\n]/g, ' ').replace(/\s+/g, ' ').trim();
+/** The market's name: its display name, else the name for its symbol, else the symbol. */
+export const marketName = (trade: TTradeLike, names: Record<string, string> = {}) =>
+    trade.display_name || names[(trade.underlying ?? '').toUpperCase()] || trade.underlying || '';
+
+/** Keeps shared values plain: no separators or characters the card format uses. */
+const plain = (text: unknown) =>
+    String(text ?? '')
+        .replace(/[·\n]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 
 const money = (n: number) => Math.abs(n).toFixed(2);
 
-/** The message that shares one finished trade, e.g. "🏆 Won +0.95 USD · Volatility 75 Index · Over 3". */
-export const tradeText = (trade: TTradeLike): string | null => {
+/** The time part of a contract's start ("2026-12-15 21:25:03 GMT" → "21:25:03 GMT"). */
+const timeOf = (start: TTradeLike['date_start']) => {
+    if (typeof start === 'number') return new Date(start * 1000).toISOString().slice(11, 19) + ' GMT';
+    const match = /(\d{1,2}:\d{2}:\d{2})(.*)$/.exec(String(start ?? ''));
+    return match ? `${match[1]}${match[2]}`.trim() : '';
+};
+
+/**
+ * The message that shares one finished trade as a receipt, e.g.
+ * "🏆 Won +0.95 USD · Volatility 75 Index · Over 3 · Stake 1.00 · Payout 1.95 · Ticks 1 · Entry 1234.56 · Exit 1234.78 · Ref 5551234".
+ */
+export const tradeText = (trade: TTradeLike, names: Record<string, string> = {}): string | null => {
     if (!trade.is_completed) return null;
     const profit = Number(trade.profit);
     if (!Number.isFinite(profit)) return null;
-    const parts = [
-        profit > 0
-            ? `${WON} +${money(profit)} ${trade.currency ?? ''}`
-            : `${LOST} -${money(profit)} ${trade.currency ?? ''}`,
-    ];
-    const market = plain(trade.display_name ?? '');
+    const currency = plain(trade.currency);
+    const parts = [profit > 0 ? `${WON} +${money(profit)} ${currency}` : `${LOST} -${money(profit)} ${currency}`];
+    const market = plain(marketName(trade, names));
     const type = plain(tradeType(trade));
     if (market) parts.push(market);
     if (market && type) parts.push(type);
+    const stake = Number(trade.buy_price);
+    const values: Record<(typeof FIELDS)[number][1], string> = {
+        stake: Number.isFinite(stake) && trade.buy_price !== undefined ? stake.toFixed(2) : '',
+        payout:
+            Number.isFinite(stake) && trade.buy_price !== undefined && profit > 0 ? (stake + profit).toFixed(2) : '',
+        ticks: plain(trade.tick_count),
+        entry: plain(trade.entry_tick),
+        exit: plain(trade.exit_tick),
+        time: plain(timeOf(trade.date_start)),
+        ref: plain(trade.transaction_ids?.buy ?? trade.contract_id),
+    };
+    FIELDS.forEach(([label, key]) => {
+        if (values[key]) parts.push(`${label} ${values[key]}`);
+    });
     return parts.join(SEP).trim();
 };
 

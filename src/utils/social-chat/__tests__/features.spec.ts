@@ -126,4 +126,47 @@ describe('social chat features', () => {
         expect(searchMessages(list, 'kev').map(m => m.id)).toEqual(['2']);
         expect(searchMessages(list, '  ')).toBe(list);
     });
+
+    it('writes a full receipt for a bot trade and reads every line back', () => {
+        const text = tradeText(
+            {
+                is_completed: true,
+                profit: -1,
+                currency: 'USD',
+                underlying: '1HZ100V',
+                contract_type: 'DIGITUNDER',
+                barrier: 6,
+                buy_price: '1',
+                tick_count: 1,
+                entry_tick: '812.34',
+                exit_tick: '812.37',
+                date_start: '2026-12-15 21:25:03 GMT',
+                contract_id: 99,
+            },
+            { '1HZ100V': 'Volatility 100 (1s) Index' }
+        ) as string;
+        expect(text).toBe(
+            '💔 Lost -1.00 USD · Volatility 100 (1s) Index · Under 6 · Stake 1.00 · Ticks 1 · Entry 812.34 · Exit 812.37 · Time 21:25:03 GMT · Ref 99'
+        );
+        expect(text.length).toBeLessThanOrEqual(500);
+        expect(hasLink(text)).toBe(false);
+        expect(parseCard(text)).toEqual({
+            kind: 'trade',
+            won: false,
+            amount: '-1.00',
+            currency: 'USD',
+            market: 'Volatility 100 (1s) Index',
+            detail: 'Under 6',
+            stake: '1.00',
+            ticks: '1',
+            entry: '812.34',
+            exit: '812.37',
+            time: '21:25:03 GMT',
+            ref: '99',
+        });
+        // Without a name for the symbol, the symbol itself.
+        expect(tradeText({ is_completed: true, profit: 1, currency: 'USD', underlying: 'R_10' })).toBe(
+            '🏆 Won +1.00 USD · R_10'
+        );
+    });
 });

@@ -302,20 +302,20 @@ describe('SocialChat', () => {
         expect(mockSent[0]).toMatchObject({ text: '🗳️ Poll: V75 next 5 ticks?' });
 
         act(() => mockPush([{ id: 'p', uid: 'bob', name: 'Bob', text: '🗳️ Poll: V75 next 5 ticks?', ts: Date.now() }]));
+        expect(screen.getByText('No votes yet. Tap Rise or Fall.')).toBeInTheDocument();
         act(() => mockReactions({ p: { up: ['bob', 'eve'], down: ['zed'] } }));
         expect(screen.getByText('V75 next 5 ticks?')).toBeInTheDocument();
-        expect(screen.getByText('3 votes')).toBeInTheDocument();
-        expect(screen.getByText('67% · 2')).toBeInTheDocument();
+        expect(screen.getByText('3 votes · 67% say Rise')).toBeInTheDocument();
         // The room mood in the header counts the votes too.
         expect(screen.getByText('67% bullish')).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /Fall/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Vote Fall (1)' }));
         await flush();
         expect(mockCalls).toContain('react p down true');
-        // Opening the poll's menu was not part of voting.
+        // Voting is not opening the message's menu.
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     });
 
-    it('shares the last bot trade and the session results as cards', async () => {
+    it('shares a picked bot trade as a receipt, and the session results', async () => {
         mockTrades = [
             {
                 type: 'contract',
@@ -323,26 +323,38 @@ describe('SocialChat', () => {
                     is_completed: true,
                     profit: 0.95,
                     currency: 'USD',
-                    display_name: 'Volatility 75 Index',
+                    underlying: 'R_75',
                     contract_type: 'DIGITOVER',
                     barrier: '3',
+                    buy_price: 1,
+                    tick_count: 1,
+                    entry_tick: '1234.56',
+                    exit_tick: '1234.78',
+                    transaction_ids: { buy: 5551234 },
                 },
             },
             { type: 'divider', data: {} },
-            { type: 'contract', data: { is_completed: true, profit: -1, currency: 'USD' } },
+            { type: 'contract', data: { is_completed: true, profit: -1, currency: 'USD', display_name: 'Step Index' } },
         ];
         await openWith([]);
         fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
-        fireEvent.click(screen.getByRole('menuitem', { name: /Share my last trade/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /Share a trade/ }));
+        // Both trades are listed; the market name comes from its symbol when the trade has none.
+        expect(screen.getByText('Step Index')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Volatility 75 Index/ }));
         await flush();
-        expect(mockSent[0].text).toBe('🏆 Won +0.95 USD · Volatility 75 Index · Over 3');
+        expect(mockSent[0].text).toBe(
+            '🏆 Won +0.95 USD · Volatility 75 Index · Over 3 · Stake 1.00 · Payout 1.95 · Ticks 1 · Entry 1234.56 · Exit 1234.78 · Ref 5551234'
+        );
         act(() => mockPush([{ id: 't', uid: 'me', name: 'Ann', text: mockSent[0].text, ts: Date.now() }]));
-        expect(screen.getByText('🏆 Won')).toBeInTheDocument();
+        expect(screen.getByText('Won')).toBeInTheDocument();
         expect(screen.getByText('+0.95 USD')).toBeInTheDocument();
+        expect(screen.getByText('5551234')).toBeInTheDocument();
+        expect(screen.getByText('1.95 USD')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
         // Sharing again within 2 seconds is refused by the rate limit, so wait it out.
         await act(() => new Promise(resolve => setTimeout(resolve, 2100)));
+        fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
         fireEvent.click(screen.getByRole('menuitem', { name: /Share my session results/ }));
         await flush();
         expect(mockSent[1].text).toBe('📊 Session · 2 trades · 1W 1L · 50% · -0.05 USD');
@@ -351,7 +363,7 @@ describe('SocialChat', () => {
     it('explains trade cards before any bot has run', async () => {
         await openWith([]);
         fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
-        expect(screen.getByRole('menuitem', { name: /Share my last trade/ })).toBeDisabled();
+        expect(screen.getByRole('menuitem', { name: /Share a trade/ })).toBeDisabled();
         expect(screen.getByText('Run a bot to share your trade results here.')).toBeInTheDocument();
     });
 
