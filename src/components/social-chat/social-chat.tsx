@@ -204,32 +204,47 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
     );
 };
 
-/** The chat icon in the header (logged-in users only) and the chat window it opens. */
-const SocialChat = observer(({ logged_in }: { logged_in: boolean }) => {
+type TSocialChatProps = {
+    logged_in: boolean;
+    /**
+     * Phones: a bubble fixed above the Run bar, so it stays on screen when the header slides off the top.
+     * Desktop: an icon in the header.
+     */
+    floating?: boolean;
+};
+
+/** The chat icon (logged-in users only) and the chat window it opens. */
+const SocialChat = observer(({ logged_in, floating = false }: TSocialChatProps) => {
     const { client } = useStore() ?? {};
     const first_name = client?.account_settings?.first_name ?? '';
     const state = useSocialChat();
     React.useEffect(() => socialChat.setLoggedIn(logged_in, first_name), [logged_in, first_name]);
     if (!logged_in) return null;
+    const button = (
+        <button
+            type='button'
+            className={classNames('social-chat-button', {
+                'social-chat-button--active': state.open,
+                'social-chat-button--floating': floating,
+            })}
+            aria-label={
+                state.unread
+                    ? localize('Community chat: {{n}} new messages', { n: state.unread })
+                    : localize('Community chat')
+            }
+            aria-expanded={state.open}
+            data-testid='dt_social_chat_button'
+            onClick={() => (state.open ? socialChat.closeChat() : socialChat.openChat())}
+        >
+            <ChatIcon />
+            {state.unread > 0 && (
+                <span className='social-chat-button__badge'>{state.unread > 99 ? '99+' : state.unread}</span>
+            )}
+        </button>
+    );
     return (
         <>
-            <button
-                type='button'
-                className={classNames('social-chat-button', { 'social-chat-button--active': state.open })}
-                aria-label={
-                    state.unread
-                        ? localize('Community chat: {{n}} new messages', { n: state.unread })
-                        : localize('Community chat')
-                }
-                aria-expanded={state.open}
-                data-testid='dt_social_chat_button'
-                onClick={() => (state.open ? socialChat.closeChat() : socialChat.openChat())}
-            >
-                <ChatIcon />
-                {state.unread > 0 && (
-                    <span className='social-chat-button__badge'>{state.unread > 99 ? '99+' : state.unread}</span>
-                )}
-            </button>
+            {floating ? !state.open && createPortal(button, document.body) : button}
             {state.open && createPortal(<ChatPanel state={state} />, document.body)}
         </>
     );

@@ -59,6 +59,18 @@ describe('SocialChat', () => {
         expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('');
     });
 
+    it('floats the icon on phones and hides it while the chat is open', async () => {
+        const { container } = render(<SocialChat logged_in floating />);
+        const bubble = screen.getByTestId('dt_social_chat_button');
+        expect(container).not.toContainElement(bubble);
+        expect(bubble).toHaveClass('social-chat-button--floating');
+        fireEvent.click(bubble);
+        await flush();
+        expect(screen.queryByTestId('dt_social_chat_button')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.getByTestId('dt_social_chat_button')).toBeInTheDocument();
+    });
+
     it('shows a badge for messages that arrive while the chat is closed', async () => {
         render(<SocialChat logged_in />);
         fireEvent.click(screen.getByTestId('dt_social_chat_button'));
