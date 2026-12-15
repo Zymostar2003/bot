@@ -32,6 +32,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Swipe a message this far right (px) to reply; it moves at most SWIPE_MAX. */
 const SWIPE_REPLY = 56;
 const SWIPE_MAX = 80;
+/** Hold a message this long (ms) to open its menu; moving the finger more than HOLD_SLOP px cancels. */
+const HOLD_MS = 450;
+const HOLD_SLOP = 10;
+const COPIED_MS = 1500;
 const TIP_KEY = 'social_chat_tip_seen';
 
 const timeOf = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -136,48 +140,76 @@ type TMessageProps = {
     message: TChatMessage;
     state: TSocialChatState;
     first: boolean;
-    selected: boolean;
-    onSelect: (id: string | null) => void;
+    /** The message the action menu is open for. */
+    active: boolean;
+    onMenu: (id: string) => void;
     onMode: (mode: TMode) => void;
     onProfile: (uid: string, name: string, color?: number) => void;
 };
 
-const Message = ({ message, state, first, selected, onSelect, onMode, onProfile }: TMessageProps) => {
+const Message = ({ message, state, first, active, onMenu, onMode, onProfile }: TMessageProps) => {
     const own = message.uid === state.uid;
-    const [confirm, setConfirm] = React.useState(false);
-    React.useEffect(() => {
-        if (!selected) setConfirm(false);
-    }, [selected]);
     const reactions = state.reactions[message.id] ?? {};
     const given = REACTIONS.filter(r => reactions[r.key]?.length);
     const color = avatarColor(message.uid, message.color);
-    const editable = canEdit(message, state.uid);
-    const close = () => onSelect(null);
-    // Swipe right on a message to reply to it (phones).
+    // Hold a message to open its menu (phones); swipe it right to reply.
     const touch = React.useRef<{ x: number; y: number; dx: number } | null>(null);
+    const hold = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** A hold opened the menu: the click the finger makes when it lifts is ignored. */
+    const held = React.useRef(false);
     const [shift, setShift] = React.useState(0);
-    const swipe = {
+    const stopHold = () => {
+        if (hold.current) clearTimeout(hold.current);
+        hold.current = null;
+    };
+    React.useEffect(() => stopHold, []);
+    const openMenu = () => {
+        stopHold();
+        held.current = true;
+        touch.current = null;
+        setShift(0);
+        try {
+            navigator.vibrate?.(15);
+        } catch {
+            // some browsers refuse vibration; the menu opens anyway
+        }
+        onMenu(message.id);
+    };
+    const gestures = {
         onTouchStart: (e: React.TouchEvent) => {
+            held.current = false;
             touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0 };
+            stopHold();
+            hold.current = setTimeout(openMenu, HOLD_MS);
         },
         onTouchMove: (e: React.TouchEvent) => {
             const t = touch.current;
             if (!t) return;
             const dx = e.touches[0].clientX - t.x;
             const dy = e.touches[0].clientY - t.y;
+            if (Math.abs(dx) > HOLD_SLOP || Math.abs(dy) > HOLD_SLOP) stopHold();
             // A mostly sideways move to the right; scrolling up and down is left alone.
             if (Math.abs(dy) > Math.abs(dx) && !t.dx) {
-                touch.current = null;
+                if (Math.abs(dy) > HOLD_SLOP) touch.current = null;
                 return;
             }
             t.dx = Math.max(0, Math.min(dx, SWIPE_MAX));
             setShift(t.dx);
         },
-        onTouchEnd: () => {
+        onTouchEnd: (e: React.TouchEvent) => {
+            stopHold();
+            // After a hold, cancel the click the lifting finger makes: it would land on the menu that just opened.
+            if (held.current && e.cancelable) e.preventDefault();
             if ((touch.current?.dx ?? 0) >= SWIPE_REPLY) {
                 onMode({ kind: 'reply', message });
-                close();
+                // No menu from the click that ends a swipe.
+                held.current = true;
             }
+            touch.current = null;
+            setShift(0);
+        },
+        onTouchCancel: () => {
+            stopHold();
             touch.current = null;
             setShift(0);
         },
@@ -213,7 +245,7 @@ const Message = ({ message, state, first, selected, onSelect, onMode, onProfile 
             <div
                 className={classNames('social-chat__body', { 'social-chat__body--swiping': shift > 0 })}
                 style={shift ? { transform: `translateX(${shift}px)` } : undefined}
-                {...swipe}
+                {...gestures}
             >
                 {shift > 0 && (
                     <span
@@ -237,18 +269,30 @@ const Message = ({ message, state, first, selected, onSelect, onMode, onProfile 
                 <div
                     role='button'
                     tabIndex={0}
-                    className={classNames('social-chat__bubble', { 'social-chat__bubble--selected': selected })}
+                    className={classNames('social-chat__bubble', { 'social-chat__bubble--selected': active })}
                     style={own ? undefined : { borderInlineStartColor: color }}
-                    aria-expanded={selected}
+                    aria-haspopup='menu'
+                    aria-expanded={active}
                     aria-label={localize('Message from {{name}}: {{text}}', {
                         name: own ? localize('You') : message.name,
                         text: message.text,
                     })}
-                    onClick={() => onSelect(selected ? null : message.id)}
+                    onClick={() => {
+                        if (held.current) {
+                            held.current = false;
+                            return;
+                        }
+                        onMenu(message.id);
+                    }}
+                    // Right click (computers) and the phone's own long-press menu open this menu instead.
+                    onContextMenu={e => {
+                        e.preventDefault();
+                        if (!active) openMenu();
+                    }}
                     onKeyDown={e => {
                         if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            onSelect(selected ? null : message.id);
+                            onMenu(message.id);
                         }
                     }}
                 >
@@ -293,84 +337,162 @@ const Message = ({ message, state, first, selected, onSelect, onMode, onProfile 
                         })}
                     </span>
                 )}
-                {selected && (
-                    <div className='social-chat__actions' role='menu'>
-                        {confirm ? (
-                            <>
-                                <span className='social-chat__confirm'>{localize('Delete for everyone?')}</span>
-                                <button
-                                    type='button'
-                                    className='social-chat__action social-chat__action--danger'
-                                    onClick={() => {
-                                        socialChat.remove(message.id);
-                                        close();
-                                    }}
-                                >
-                                    {localize('Delete')}
-                                </button>
-                                <button type='button' className='social-chat__action' onClick={() => setConfirm(false)}>
-                                    {localize('Cancel')}
-                                </button>
-                            </>
-                        ) : (
-                            <>
-                                <span className='social-chat__picker'>
-                                    {REACTIONS.map(r => (
-                                        <button
-                                            key={r.key}
-                                            type='button'
-                                            role='menuitem'
-                                            className='social-chat__emoji'
-                                            aria-label={localize('React {{emoji}}', { emoji: r.emoji })}
-                                            onClick={() => {
-                                                socialChat.react(message.id, r.key);
-                                                close();
-                                            }}
-                                        >
-                                            {r.emoji}
-                                        </button>
-                                    ))}
-                                </span>
-                                <button
-                                    type='button'
-                                    role='menuitem'
-                                    className='social-chat__action'
-                                    onClick={() => {
-                                        onMode({ kind: 'reply', message });
-                                        close();
-                                    }}
-                                >
-                                    {localize('Reply')}
-                                </button>
-                                {own && editable && (
-                                    <button
-                                        type='button'
-                                        role='menuitem'
-                                        className='social-chat__action'
-                                        onClick={() => {
-                                            onMode({ kind: 'edit', message });
-                                            close();
-                                        }}
-                                    >
-                                        {localize('Edit')}
-                                    </button>
-                                )}
-                                {own && (
-                                    <button
-                                        type='button'
-                                        role='menuitem'
-                                        className='social-chat__action social-chat__action--danger'
-                                        onClick={() => setConfirm(true)}
-                                    >
-                                        {localize('Delete')}
-                                    </button>
-                                )}
-                            </>
-                        )}
-                    </div>
-                )}
             </div>
         </li>
+    );
+};
+
+const copyText = async (text: string) => {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        // Older browsers, or no permission: copy through a hidden text box.
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch {
+            ok = false;
+        }
+        area.remove();
+        return ok;
+    }
+};
+
+type TMessageMenuProps = {
+    message: TChatMessage;
+    state: TSocialChatState;
+    onClose: () => void;
+    onMode: (mode: TMode) => void;
+    onCopied: () => void;
+};
+
+/** What holding (or tapping) a message opens: reactions, Reply, Copy, Edit and Delete, like WhatsApp. */
+const MessageMenu = ({ message, state, onClose, onMode, onCopied }: TMessageMenuProps) => {
+    const own = message.uid === state.uid;
+    const [deleting, setDeleting] = React.useState(false);
+    const mine = state.reactions[message.id] ?? {};
+    const ready = state.status === 'ready';
+    const first_ref = React.useRef<HTMLButtonElement>(null);
+    React.useEffect(() => first_ref.current?.focus(), [deleting]);
+    const act = (fn: () => void) => () => {
+        fn();
+        onClose();
+    };
+    return (
+        <div className='social-chat__menu-layer'>
+            <button
+                type='button'
+                className='social-chat__menu-backdrop'
+                aria-label={localize('Close menu')}
+                tabIndex={-1}
+                onClick={onClose}
+            />
+            <div className='social-chat__menu' role='menu' aria-label={localize('Message options')}>
+                <p className='social-chat__menu-preview'>
+                    <b>{own ? localize('You') : message.name}</b>
+                    <span>{message.text}</span>
+                </p>
+                {deleting ? (
+                    <>
+                        <p className='social-chat__menu-title'>{localize('Delete message?')}</p>
+                        {own && (
+                            <button
+                                ref={first_ref}
+                                type='button'
+                                role='menuitem'
+                                className='social-chat__menu-item social-chat__menu-item--danger'
+                                disabled={!ready}
+                                onClick={act(() => socialChat.remove(message.id))}
+                            >
+                                {localize('Delete for everyone')}
+                            </button>
+                        )}
+                        <button
+                            ref={own ? undefined : first_ref}
+                            type='button'
+                            role='menuitem'
+                            className='social-chat__menu-item social-chat__menu-item--danger'
+                            onClick={act(() => socialChat.hideForMe(message.id))}
+                        >
+                            {localize('Delete for me')}
+                        </button>
+                        <button
+                            type='button'
+                            role='menuitem'
+                            className='social-chat__menu-item'
+                            onClick={() => setDeleting(false)}
+                        >
+                            {localize('Cancel')}
+                        </button>
+                    </>
+                ) : (
+                    <>
+                        <span className='social-chat__menu-emojis'>
+                            {REACTIONS.map(r => (
+                                <button
+                                    key={r.key}
+                                    type='button'
+                                    role='menuitem'
+                                    className={classNames('social-chat__emoji', {
+                                        'social-chat__emoji--mine': (mine[r.key] ?? []).includes(state.uid),
+                                    })}
+                                    aria-label={localize('React {{emoji}}', { emoji: r.emoji })}
+                                    disabled={!ready}
+                                    onClick={act(() => socialChat.react(message.id, r.key))}
+                                >
+                                    {r.emoji}
+                                </button>
+                            ))}
+                        </span>
+                        <button
+                            ref={first_ref}
+                            type='button'
+                            role='menuitem'
+                            className='social-chat__menu-item'
+                            onClick={act(() => onMode({ kind: 'reply', message }))}
+                        >
+                            <span aria-hidden='true'>↩</span> {localize('Reply')}
+                        </button>
+                        <button
+                            type='button'
+                            role='menuitem'
+                            className='social-chat__menu-item'
+                            onClick={act(() => {
+                                copyText(message.text).then(ok => ok && onCopied());
+                            })}
+                        >
+                            <span aria-hidden='true'>⧉</span> {localize('Copy')}
+                        </button>
+                        {own && canEdit(message, state.uid) && (
+                            <button
+                                type='button'
+                                role='menuitem'
+                                className='social-chat__menu-item'
+                                onClick={act(() => onMode({ kind: 'edit', message }))}
+                            >
+                                <span aria-hidden='true'>✎</span> {localize('Edit')}
+                            </button>
+                        )}
+                        <button
+                            type='button'
+                            role='menuitem'
+                            className='social-chat__menu-item social-chat__menu-item--danger'
+                            onClick={() => setDeleting(true)}
+                        >
+                            <span aria-hidden='true'>🗑</span> {localize('Delete')}
+                        </button>
+                    </>
+                )}
+            </div>
+        </div>
     );
 };
 
@@ -630,7 +752,8 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
     const list_ref = React.useRef<HTMLUListElement>(null);
     const at_bottom = React.useRef(true);
     const [new_below, setNewBelow] = React.useState(0);
-    const [selected, setSelected] = React.useState<string | null>(null);
+    const [menu, setMenu] = React.useState<string | null>(null);
+    const [copied, setCopied] = React.useState(false);
     const [mode, setMode] = React.useState<TMode>(null);
     const [viewed, setViewed] = React.useState<TViewed | null>(null);
     const [tip, setTip] = React.useState(() => {
@@ -665,10 +788,17 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
     React.useEffect(() => {
         if (mode && !state.messages.some(m => m.id === mode.message.id)) setMode(null);
     }, [state.messages, mode]);
+    // The message whose menu is open, gone if it is deleted meanwhile.
+    const menu_message = menu ? state.messages.find(m => m.id === menu) : undefined;
+    React.useEffect(() => {
+        if (!copied) return undefined;
+        const timer = setTimeout(() => setCopied(false), COPIED_MS);
+        return () => clearTimeout(timer);
+    }, [copied]);
     const escape = React.useRef<() => void>(() => undefined);
     escape.current = () => {
         if (viewed) setViewed(null);
-        else if (selected) setSelected(null);
+        else if (menu) setMenu(null);
         else if (mode) setMode(null);
         else socialChat.closeChat();
     };
@@ -679,7 +809,7 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
     }, []);
 
     const showProfile = (uid: string, name: string, color?: number) => {
-        setSelected(null);
+        setMenu(null);
         setViewed({ uid, name, color });
     };
 
@@ -739,7 +869,7 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                         <p className='social-chat__tip'>
                             <span>
                                 {localize(
-                                    'Tip: tap a message to react, reply, edit or delete it. Swipe a message right to reply.'
+                                    'Tip: tap and hold a message to react, reply, copy, edit or delete it. Swipe a message right to reply.'
                                 )}
                             </span>
                             <button type='button' aria-label={localize('Got it')} onClick={hideTip}>
@@ -777,8 +907,8 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                                         message={m}
                                         state={state}
                                         first={first}
-                                        selected={selected === m.id}
-                                        onSelect={setSelected}
+                                        active={menu === m.id}
+                                        onMenu={setMenu}
                                         onMode={setMode}
                                         onProfile={showProfile}
                                     />
@@ -793,6 +923,21 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                     )}
                     <Composer state={state} mode={mode} onMode={setMode} />
                 </>
+            )}
+            {copied && (
+                <p className='social-chat__toast' role='status'>
+                    {localize('Message copied')}
+                </p>
+            )}
+            {menu_message && (
+                <MessageMenu
+                    key={menu_message.id}
+                    message={menu_message}
+                    state={state}
+                    onClose={() => setMenu(null)}
+                    onMode={setMode}
+                    onCopied={() => setCopied(true)}
+                />
             )}
             {viewed && <ProfileSheet state={state} viewed={viewed} onClose={() => setViewed(null)} />}
         </section>
