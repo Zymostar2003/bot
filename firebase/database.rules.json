@@ -1,0 +1,37 @@
+{
+    "rules": {
+        ".read": false,
+        ".write": false,
+        "chat": {
+            "messages": {
+                ".read": "auth != null",
+                "$id": {
+                    ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && data.child('uid').val() === auth.uid))",
+                    ".validate": "newData.hasChildren(['uid', 'name', 'text', 'ts']) && newData.parent().parent().child('last').child(auth.uid).val() === now",
+                    "uid": { ".validate": "newData.val() === auth.uid" },
+                    "name": {
+                        ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24"
+                    },
+                    "text": {
+                        ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500"
+                    },
+                    "ts": { ".validate": "newData.val() === now" },
+                    "$other": { ".validate": false }
+                }
+            },
+            "last": {
+                "$uid": {
+                    ".write": "auth != null && auth.uid === $uid",
+                    ".validate": "newData.val() === now && (!data.exists() || data.val() <= now - 2000)"
+                }
+            },
+            "online": {
+                ".read": "auth != null",
+                "$uid": {
+                    ".write": "auth != null && auth.uid === $uid",
+                    ".validate": "newData.val() === true"
+                }
+            }
+        }
+    }
+}

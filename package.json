@@ -46,6 +46,7 @@
         "eruda": "^3.4.3",
         "esbuild": "^0.28.2",
         "file-saver": "^2.0.5",
+        "firebase": "^12.19.0",
         "formik": "^2.4.6",
         "framer-motion": "^6.5.1",
         "html-react-parser": "^5.1.18",
