@@ -3,6 +3,14 @@ import { toast } from 'react-toastify';
 import { api_base } from '@/external/bot-skeleton';
 import { startSignalBot, TStartMode } from '@/utils/agent/start-signal-bot';
 import { DerivStream, fetchHistoryBatch } from '@/utils/deriv-websocket';
+import {
+    combineRounds,
+    SCAN_ROUNDS,
+    SCAN_STAGES,
+    SCAN_TICKS,
+    scanAsset,
+    TAssetScan,
+} from '@/utils/digit-framework/scanner';
 import { getCachedDigitSymbols } from '@/utils/digit-markets';
 import {
     CONTRACT_TYPES,
@@ -26,14 +34,6 @@ import {
     TScanTrend,
 } from '@/utils/scanner/types';
 import { PULLBACK_START, pullbackLength, pullbackProgress, pullbackStep } from '@/utils/sequential-analysis/engine';
-import {
-    combineRounds,
-    SCAN_ROUNDS,
-    SCAN_STAGES,
-    SCAN_TICKS,
-    scanTicks,
-    TSeqScan,
-} from '@/utils/sequential-analysis/scanner';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { dPcts } from '@/utils/signal-engine/pro-signal';
 import { SCAN_BURST_GAP_S, SCAN_BURST_PIPS, scanBurst, scanDone } from '@/utils/signal-engine/sound';
@@ -325,9 +325,10 @@ export default class ScannerStore {
         this.startPulse();
 
         const activeCTs: TContractType[] = FILTER_TAB_CONTRACT_TYPES[this.active_tab] ?? CONTRACT_TYPES;
-        // The sequential engine reads 1000-tick windows and re-checks a signal on the ticks as they stood a few
-        // ticks earlier, so it never asks for fewer than SCAN_TICKS.
-        const minTicks = Math.max(this.min_ticks || DEFAULT_MIN_TICKS, SCAN_TICKS);
+        // The digit framework reads windows up to 1000 ticks (5000 when Min. ticks allows), plus momentum and a
+        // re-check a few ticks earlier, so it never asks for fewer than SCAN_TICKS. Deriv sends at most 5000.
+        // (Rise/Fall keeps the sequential engine, which needs fewer.)
+        const minTicks = Math.min(5000, Math.max(this.min_ticks || DEFAULT_MIN_TICKS, SCAN_TICKS));
 
         // Only the assets that can trade one of the picked contracts (no Jump Indices on a digits tab).
         const digit_symbols = getCachedDigitSymbols();
@@ -342,9 +343,10 @@ export default class ScannerStore {
             });
 
         // Every market is scanned SCAN_ROUNDS times, each round on freshly fetched ticks, one market at a time and
-        // stage by stage (utils/sequential-analysis): distribution across every window, momentum between windows,
-        // their correlation, the pattern, then validation. A pick only counts as a Signal if it holds across rounds.
-        const rounds = new Map<string, (TSeqScan | null)[]>();
+        // stage by stage (utils/digit-framework): digit distribution, balance (z-scores), shift and momentum,
+        // hot/cold digits and entropy, then the confluence score. A pick only counts as a Signal if it holds across
+        // rounds.
+        const rounds = new Map<string, (TAssetScan | null)[]>();
         const latest = new Map<string, TFullHistoryTick[]>();
         for (let round = 1; round <= SCAN_ROUNDS; round++) {
             const prefix = `Round ${round}/${SCAN_ROUNDS}`;
@@ -387,7 +389,7 @@ export default class ScannerStore {
                 const pip_size = (api_base.pip_sizes as Record<string, number>)?.[asset.v] ?? 2;
                 const hist = rawTicks && rawTicks.length >= SCAN_TICKS ? toFullHistoryTicks(rawTicks, pip_size) : null;
                 if (hist) latest.set(asset.v, hist);
-                rounds.set(asset.v, [...(rounds.get(asset.v) ?? []), hist ? scanTicks(hist, asset_cts) : null]);
+                rounds.set(asset.v, [...(rounds.get(asset.v) ?? []), hist ? scanAsset(hist, asset_cts) : null]);
             }
         }
 
