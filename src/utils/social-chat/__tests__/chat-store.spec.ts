@@ -1,12 +1,16 @@
-import { cleanName, describeError, SocialChat } from '../chat-store';
-import { TChatBackend, TChatMessage } from '../types';
+import { canEdit, cleanName, colorIndex, describeError, initials, SocialChat } from '../chat-store';
+import { hasLink, LINK_PATTERNS, TChatBackend, TChatMessage, TChatProfile } from '../types';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 const fakeBackend = (uid = 'me') => {
     const handlers: Parameters<TChatBackend['connect']>[0][] = [];
-    const sent: { uid: string; name: string; text: string }[] = [];
+    const sent: Parameters<TChatBackend['send']>[0][] = [];
     const removed: string[] = [];
+    const edits: [string, string][] = [];
+    const reacts: [string, string, boolean][] = [];
+    const typing: (string | null)[] = [];
+    const profiles: Record<string, TChatProfile> = {};
     const backend: TChatBackend & { disconnected: number } = {
         disconnected: 0,
         connect: jest.fn(async h => {
@@ -16,15 +20,28 @@ const fakeBackend = (uid = 'me') => {
         send: jest.fn(async m => {
             sent.push(m);
         }),
+        edit: jest.fn(async (id, text) => {
+            edits.push([id, text]);
+        }),
         remove: jest.fn(async id => {
             removed.push(id);
+        }),
+        react: jest.fn(async (id, kind, on) => {
+            reacts.push([id, kind, on]);
+        }),
+        setTyping: jest.fn(async name => {
+            typing.push(name);
+        }),
+        getProfile: jest.fn(async of => profiles[of] ?? null),
+        saveProfile: jest.fn(async p => {
+            profiles[uid] = { uid, ...p, joined: p.joined ?? 1 };
         }),
         disconnect: () => {
             backend.disconnected += 1;
         },
     };
     const push = (messages: TChatMessage[]) => handlers.at(-1)!.onMessages(messages);
-    return { backend, sent, removed, push, handlers };
+    return { backend, sent, removed, edits, reacts, typing, profiles, push, handlers };
 };
 
 const msg = (id: string, uid: string, ts: number, text = 'hi'): TChatMessage => ({ id, uid, name: uid, text, ts });
@@ -71,7 +88,7 @@ describe('SocialChat', () => {
         expect(chat.setName('  Ann   Trader ')).toBe(true);
         expect(localStorage.getItem('social_chat_name')).toBe('Ann Trader');
         expect(await chat.send('  hello  ')).toBe(true);
-        expect(sent).toEqual([{ uid: 'me', name: 'Ann Trader', text: 'hello' }]);
+        expect(sent).toEqual([{ uid: 'me', name: 'Ann Trader', text: 'hello', color: colorIndex('me') }]);
 
         // One message every 2 seconds.
         t += 500;
@@ -162,5 +179,156 @@ describe('chat helpers', () => {
             'Something went wrong with the chat. Try again. (auth/internal-error)'
         );
         expect(describeError('boom')).toBe('Something went wrong with the chat. Try again.');
+    });
+
+    const ready = async (t = { now: 100_000 }) => {
+        const fake = fakeBackend();
+        const chat = new SocialChat(
+            async () => fake.backend,
+            () => t.now
+        );
+        chat.setLoggedIn(true);
+        chat.setName('Ann');
+        chat.openChat();
+        await flush();
+        return { ...fake, chat, t };
+    };
+
+    it('refuses links in messages, edits and profiles', async () => {
+        const { chat, sent, edits, push } = await ready();
+        for (const text of ['see https://x.io', 'www.scam.net', 'join t.me/group', 'free.money.com now', 'scam.ke']) {
+            expect(await chat.send(text)).toBe(false);
+            expect(chat.get().error).toBe("Links aren't allowed in the chat.");
+        }
+        expect(sent).toEqual([]);
+        push([msg('m', 'me', 99_000)]);
+        expect(await chat.edit('m', 'go to bit.ly/x')).toBe(false);
+        expect(edits).toEqual([]);
+        expect(await chat.saveProfile({ name: 'Ann', bio: 'my site: ann.com', market: '', color: 0 })).toBe(false);
+        // Ordinary trading talk is fine.
+        expect(hasLink('Over 3 on V75. Then R_100 rise, 1.5 stake')).toBe(false);
+        expect(hasLink('done.Next trade')).toBe(false);
+    });
+
+    it('edits only its own messages, and only for 15 minutes', async () => {
+        const { chat, edits, push, t } = await ready();
+        push([msg('a', 'bob', 99_000), msg('b', 'me', 99_000, 'old')]);
+        expect(await chat.edit('a', 'hacked')).toBe(false);
+        expect(await chat.edit('b', '  new  ')).toBe(true);
+        expect(edits).toEqual([['b', 'new']]);
+        t.now += 15 * 60 * 1000;
+        expect(canEdit(chat.get().messages[1], 'me', t.now)).toBe(false);
+        expect(await chat.edit('b', 'later')).toBe(false);
+        expect(chat.get().error).toMatch(/15 minutes/);
+    });
+
+    it('sends replies with a short quote of the message answered', async () => {
+        const { chat, sent, push } = await ready();
+        const original = msg('a', 'bob', 99_000, 'x'.repeat(300));
+        push([original]);
+        expect(await chat.send('agreed', original)).toBe(true);
+        expect(sent[0].reply).toEqual({ id: 'a', name: 'bob', text: 'x'.repeat(120) });
+    });
+
+    it('toggles its own reactions', async () => {
+        const { chat, reacts, push, handlers } = await ready();
+        push([msg('a', 'bob', 99_000)]);
+        await chat.react('a', 'fire');
+        handlers.at(-1)!.onReactions?.({ a: { fire: ['me', 'bob'] } });
+        await chat.react('a', 'fire');
+        await chat.react('missing', 'up');
+        expect(reacts).toEqual([
+            ['a', 'fire', true],
+            ['a', 'fire', false],
+        ]);
+    });
+
+    it('says when it is typing, at most every 3 seconds, and stops after a pause or on send', async () => {
+        jest.useFakeTimers();
+        try {
+            const t = { now: 100_000 };
+            const fake = fakeBackend();
+            const chat = new SocialChat(
+                async () => fake.backend,
+                () => t.now
+            );
+            chat.setLoggedIn(true);
+            chat.setName('Ann');
+            chat.openChat();
+            await jest.runOnlyPendingTimersAsync();
+            chat.typingChanged('h');
+            t.now += 1000;
+            chat.typingChanged('he');
+            t.now += 3000;
+            chat.typingChanged('hel');
+            expect(fake.typing).toEqual(['Ann', 'Ann']);
+            jest.advanceTimersByTime(5000);
+            expect(fake.typing).toEqual(['Ann', 'Ann', null]);
+            chat.typingChanged('again');
+            chat.typingChanged('');
+            expect(fake.typing).toEqual(['Ann', 'Ann', null, 'Ann', null]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('shows who else is typing and drops them after a few seconds of silence', async () => {
+        jest.useFakeTimers();
+        try {
+            const t = { now: 100_000 };
+            const fake = fakeBackend();
+            const chat = new SocialChat(
+                async () => fake.backend,
+                () => t.now
+            );
+            chat.setLoggedIn(true);
+            chat.openChat();
+            await jest.runOnlyPendingTimersAsync();
+            const onTyping = fake.handlers.at(-1)!.onTyping!;
+            onTyping({ me: { name: 'Ann', ts: 1 }, bob: { name: 'Bob', ts: 1 }, eve: { name: 'Eve', ts: 1 } });
+            expect(chat.get().typing).toEqual(['Bob', 'Eve']);
+            onTyping({ bob: { name: 'Bob', ts: 1 } });
+            expect(chat.get().typing).toEqual(['Bob']);
+            t.now += 7000;
+            jest.advanceTimersByTime(1000);
+            expect(chat.get().typing).toEqual([]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('makes a profile on joining and saves changes to it', async () => {
+        const { chat, profiles } = await ready();
+        await flush();
+        expect(profiles.me).toMatchObject({ name: 'Ann', bio: '', market: '', color: colorIndex('me') });
+        expect(chat.get().profile?.name).toBe('Ann');
+        expect(
+            await chat.saveProfile({ name: ' Ann  T ', bio: ' Digits,  Over 3 ', market: 'Volatility 75', color: 4 })
+        ).toBe(true);
+        expect(profiles.me).toMatchObject({ name: 'Ann T', bio: 'Digits, Over 3', market: 'Volatility 75', color: 4 });
+        expect(chat.get()).toMatchObject({ name: 'Ann T', profile: { color: 4 } });
+        expect(chat.color).toBe(4);
+        expect(await chat.loadProfile('nobody')).toBeNull();
+    });
+
+    it('draws avatars from the name and a colour that stays the same per user', () => {
+        expect(initials('ann trader pro')).toBe('AT');
+        expect(initials('bob')).toBe('B');
+        expect(initials('')).toBe('?');
+        expect(colorIndex('abc')).toBe(colorIndex('abc'));
+        expect(colorIndex('abc', 3)).toBe(3);
+        expect(colorIndex('abc', 99)).toBe(colorIndex('abc'));
+    });
+
+    it('blocks links in the database rules with the same pattern as the app', () => {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const strings = (node: unknown): string[] =>
+            typeof node === 'string' ? [node] : Object.values(node ?? {}).flatMap(strings);
+        const rules = strings(require('../../../../firebase/database.rules.json'));
+        const uses = rules.filter(rule =>
+            LINK_PATTERNS.every(pattern => rule.includes(`matches(/${pattern.source}/i)`))
+        ).length;
+        // text, reply text, the message name, and the profile's name, bio and market
+        expect(uses).toBe(6);
     });
 });

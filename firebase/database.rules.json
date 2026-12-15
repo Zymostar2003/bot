@@ -6,17 +6,44 @@
             "messages": {
                 ".read": "auth != null",
                 "$id": {
-                    ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && data.child('uid').val() === auth.uid))",
-                    ".validate": "newData.hasChildren(['uid', 'name', 'text', 'ts']) && newData.parent().parent().child('last').child(auth.uid).val() === now",
-                    "uid": { ".validate": "newData.val() === auth.uid" },
+                    ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid && (!newData.exists() || (newData.child('uid').val() === auth.uid && data.child('ts').val() > now - 900000))))",
+                    ".validate": "newData.hasChildren(['uid', 'name', 'text', 'ts']) && (data.exists() || newData.parent().parent().child('last').child(auth.uid).val() === now)",
+                    "uid": {
+                        ".validate": "newData.val() === auth.uid"
+                    },
                     "name": {
-                        ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24"
+                        ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24 && !newData.val().matches(/(https?:|ftp:|www\\.|t\\.me\\/|wa\\.me|[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)\\W)/i) && !newData.val().matches(/[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)$/i) && (!data.exists() || newData.val() === data.val())"
                     },
                     "text": {
-                        ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500"
+                        ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500 && !newData.val().matches(/(https?:|ftp:|www\\.|t\\.me\\/|wa\\.me|[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)\\W)/i) && !newData.val().matches(/[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)$/i)"
                     },
-                    "ts": { ".validate": "newData.val() === now" },
-                    "$other": { ".validate": false }
+                    "ts": {
+                        ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now"
+                    },
+                    "color": {
+                        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 7"
+                    },
+                    "edited": {
+                        ".validate": "newData.val() === now && data.parent().exists()"
+                    },
+                    "reply": {
+                        ".validate": "newData.hasChildren(['id', 'name', 'text'])",
+                        "id": {
+                            ".validate": "newData.isString() && newData.val().length <= 40"
+                        },
+                        "name": {
+                            ".validate": "newData.isString() && newData.val().length <= 24"
+                        },
+                        "text": {
+                            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 120 && !newData.val().matches(/(https?:|ftp:|www\\.|t\\.me\\/|wa\\.me|[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)\\W)/i) && !newData.val().matches(/[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)$/i)"
+                        },
+                        "$other": {
+                            ".validate": false
+                        }
+                    },
+                    "$other": {
+                        ".validate": false
+                    }
                 }
             },
             "last": {
@@ -30,6 +57,60 @@
                 "$uid": {
                     ".write": "auth != null && auth.uid === $uid",
                     ".validate": "newData.val() === true"
+                }
+            },
+            "typing": {
+                ".read": "auth != null",
+                "$uid": {
+                    ".write": "auth != null && auth.uid === $uid",
+                    ".validate": "newData.hasChildren(['name', 'ts'])",
+                    "name": {
+                        ".validate": "newData.isString() && newData.val().length <= 24"
+                    },
+                    "ts": {
+                        ".validate": "newData.val() === now"
+                    },
+                    "$other": {
+                        ".validate": false
+                    }
+                }
+            },
+            "reactions": {
+                ".read": "auth != null",
+                "$id": {
+                    ".write": "auth != null && !newData.exists() && root.child('chat/messages/' + $id + '/uid').val() === auth.uid",
+                    "$kind": {
+                        ".validate": "$kind.matches(/^(like|fire|up|down|laugh)$/)",
+                        "$uid": {
+                            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('chat/messages/' + $id).exists())",
+                            ".validate": "newData.val() === true"
+                        }
+                    }
+                }
+            },
+            "profiles": {
+                ".read": "auth != null",
+                "$uid": {
+                    ".write": "auth != null && auth.uid === $uid",
+                    ".validate": "newData.hasChildren(['name', 'bio', 'market', 'color', 'joined'])",
+                    "name": {
+                        ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24 && !newData.val().matches(/(https?:|ftp:|www\\.|t\\.me\\/|wa\\.me|[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)\\W)/i) && !newData.val().matches(/[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)$/i)"
+                    },
+                    "bio": {
+                        ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 120 && !newData.val().matches(/(https?:|ftp:|www\\.|t\\.me\\/|wa\\.me|[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)\\W)/i) && !newData.val().matches(/[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)$/i)"
+                    },
+                    "market": {
+                        ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 30 && !newData.val().matches(/(https?:|ftp:|www\\.|t\\.me\\/|wa\\.me|[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)\\W)/i) && !newData.val().matches(/[a-z0-9-]\\.(com|net|org|io|co|ke|me|ly|xyz|app|link|info|biz|site|online|top|ru|cn|tk|gg|to|live|click|shop|store|vip|pro|club)$/i)"
+                    },
+                    "color": {
+                        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 7"
+                    },
+                    "joined": {
+                        ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now"
+                    },
+                    "$other": {
+                        ".validate": false
+                    }
                 }
             }
         }

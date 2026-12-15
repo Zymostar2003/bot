@@ -1,25 +1,53 @@
 import { socialChat } from '@/utils/social-chat/chat-store';
-import type { TChatBackend, TChatMessage } from '@/utils/social-chat/types';
+import type { TChatBackend, TChatMessage, TChatReactions, TChatTyping } from '@/utils/social-chat/types';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import SocialChat from '../social-chat';
+
+// The shared mock leaves {{placeholders}} in localize(); fill them in like the real one does.
+jest.mock('@deriv-com/translations', () => ({
+    ...jest.requireActual('@deriv-com/translations'),
+    localize: (text: string, values?: Record<string, unknown>) =>
+        text.replace(/\{\{(\w+)\}\}/g, (match, key) => String(values?.[key] ?? match)),
+}));
 
 jest.mock('@/hooks/useStore', () => ({
     useStore: () => ({ client: { account_settings: { first_name: 'Ann' } } }),
 }));
 
-const mockSent: { uid: string; name: string; text: string }[] = [];
+const mockSent: Parameters<TChatBackend['send']>[0][] = [];
+const mockCalls: string[] = [];
 let mockPush: (messages: TChatMessage[]) => void = () => undefined;
+let mockReactions: (reactions: TChatReactions) => void = () => undefined;
+let mockTyping: (typing: TChatTyping) => void = () => undefined;
 jest.mock('@/utils/social-chat/firebase-backend', () => ({
     createFirebaseBackend: (): TChatBackend => ({
-        connect: async ({ onMessages, onOnline }) => {
+        connect: async ({ onMessages, onOnline, onReactions, onTyping }) => {
             mockPush = onMessages;
-            onOnline(3);
+            mockReactions = r => onReactions?.(r);
+            mockTyping = t => onTyping?.(t);
+            onOnline(['me', 'bob', 'eve']);
             return 'me';
         },
         send: async m => {
             mockSent.push(m);
         },
-        remove: async () => undefined,
+        edit: async (id, text) => {
+            mockCalls.push(`edit ${id} ${text}`);
+        },
+        remove: async id => {
+            mockCalls.push(`remove ${id}`);
+        },
+        react: async (id, kind, on) => {
+            mockCalls.push(`react ${id} ${kind} ${on}`);
+        },
+        setTyping: async () => undefined,
+        getProfile: async uid =>
+            uid === 'bob'
+                ? { uid, name: 'Bob', bio: 'Digits trader', market: 'Volatility 75', color: 2, joined: 1 }
+                : null,
+        saveProfile: async p => {
+            mockCalls.push(`profile ${p.name} ${p.bio} ${p.color}`);
+        },
         disconnect: () => undefined,
     }),
 }));
@@ -30,6 +58,8 @@ describe('SocialChat', () => {
     afterEach(() => {
         act(() => socialChat.setLoggedIn(false));
         localStorage.clear();
+        mockSent.length = 0;
+        mockCalls.length = 0;
     });
 
     it('shows no chat icon to logged-out visitors', () => {
@@ -55,7 +85,7 @@ describe('SocialChat', () => {
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Agreed' } });
         fireEvent.click(screen.getByRole('button', { name: 'Send' }));
         await flush();
-        expect(mockSent).toEqual([{ uid: 'me', name: 'Ann', text: 'Agreed' }]);
+        expect(mockSent).toEqual([expect.objectContaining({ uid: 'me', name: 'Ann', text: 'Agreed' })]);
         expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('');
     });
 
@@ -78,5 +108,83 @@ describe('SocialChat', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Close' }));
         act(() => mockPush([{ id: 'b', uid: 'eve', name: 'Eve', text: 'hi', ts: Date.now() + 1000 }]));
         expect(screen.getByTestId('dt_social_chat_button')).toHaveTextContent('1');
+    });
+
+    const openWith = async (messages: TChatMessage[]) => {
+        localStorage.setItem('social_chat_name', 'Ann');
+        render(<SocialChat logged_in />);
+        fireEvent.click(screen.getByTestId('dt_social_chat_button'));
+        await flush();
+        act(() => mockPush(messages));
+    };
+
+    it('reacts, replies, edits and deletes for everyone from a message', async () => {
+        const now = Date.now();
+        await openWith([
+            { id: 'a', uid: 'bob', name: 'Bob', text: 'Over 3 looks good', ts: now - 1000, color: 2 },
+            { id: 'b', uid: 'me', name: 'Ann', text: 'Trying it', ts: now },
+        ]);
+        fireEvent.click(screen.getByRole('button', { name: /Message from Bob/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'React 🔥' }));
+        await flush();
+        expect(mockCalls).toContain('react a fire true');
+        act(() => mockReactions({ a: { fire: ['me', 'eve'] } }));
+        expect(screen.getByRole('button', { name: '🔥 2' })).toHaveAttribute('aria-pressed', 'true');
+
+        // Others' messages: no edit or delete.
+        fireEvent.click(screen.getByRole('button', { name: /Message from Bob/ }));
+        expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Reply' }));
+        expect(screen.getByText('Replying to Bob')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Same here' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        await flush();
+        expect(mockSent[0]).toMatchObject({ text: 'Same here', reply: { id: 'a', name: 'Bob' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Message from You/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+        const box = screen.getByLabelText('Message') as HTMLTextAreaElement;
+        expect(box.value).toBe('Trying it');
+        fireEvent.change(box, { target: { value: 'Trying it now' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await flush();
+        expect(mockCalls).toContain('edit b Trying it now');
+
+        fireEvent.click(screen.getByRole('button', { name: /Message from You/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+        expect(screen.getByText('Delete for everyone?')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+        await flush();
+        expect(mockCalls).toContain('remove b');
+    });
+
+    it('shows who is typing, profiles, and edits your own profile', async () => {
+        await openWith([{ id: 'a', uid: 'bob', name: 'Bob', text: 'hi', ts: Date.now(), color: 2 }]);
+        act(() => mockTyping({ bob: { name: 'Bob', ts: 1 } }));
+        expect(screen.getByText('Bob is typing…')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Profile of Bob' }));
+        await flush();
+        expect(screen.getByText('Digits trader')).toBeInTheDocument();
+        expect(screen.getByText('Volatility 75')).toBeInTheDocument();
+        expect(screen.getByText('Online now')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Your profile' }));
+        fireEvent.change(screen.getByLabelText('About you'), { target: { value: 'Rise/Fall fan' } });
+        fireEvent.click(screen.getByRole('radio', { name: 'Colour 5' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+        await flush();
+        expect(mockCalls).toContain('profile Ann Rise/Fall fan 4');
+        expect(screen.queryByLabelText('About you')).not.toBeInTheDocument();
+    });
+
+    it('refuses a link with a clear message', async () => {
+        await openWith([]);
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'free signals at www.win.com' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        await flush();
+        expect(screen.getByRole('alert')).toHaveTextContent("Links aren't allowed in the chat.");
+        expect(mockSent).toEqual([]);
     });
 });
