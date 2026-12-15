@@ -345,6 +345,10 @@ const Agent = observer(() => {
         if (!tick_seq || !session || session.symbol !== symbol || digits.length < ROLLING_WINDOWS[0]) return;
         const next = session.update(digits, scoreDigitContracts(hist_ref.current));
         setReport(next);
+        // The Copilot's signals: count the tick against the running one, then check the AI node's picks
+        // (a pick held for 10 seconds becomes the next signal).
+        copilotChat.tickSignal(symbol, digits[digits.length - 1]);
+        copilotChat.observePicks(next.picks, symbol, symbol_info?.display_name ?? symbol);
         const recorder = recorder_ref.current;
         const last = hist_ref.current[hist_ref.current.length - 1];
         if (recorder?.symbol === symbol && last) {

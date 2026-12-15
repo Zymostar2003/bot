@@ -10,13 +10,39 @@
 // - a digit's share moves sharply in the 100 or 300 window over the last SHIFT_SPAN ticks (any digit);
 // - ready calls win well above or below their fair chance (checked every DRIFT_EVERY ticks).
 
-import { MIN_EDGE, TDigitGroup } from '@/utils/agent/average-analysis';
+import { CONTRACT_LABEL, MIN_EDGE, TDigitGroup } from '@/utils/agent/average-analysis';
+import type { TDigitContract } from '@/utils/agent/even-odd-bot';
 import { forecastAccuracy, GROUP_NAME, GROUPS } from '@/utils/agent-db/analysis';
 import { DB_WINDOWS, TTickRecord } from '@/utils/agent-db/record';
 
 export type TAlertKind = 'lead' | 'mode' | 'shift' | 'drift';
 export type TAlertTone = 'high' | 'info' | 'warn';
-export type TWatchAlert = { kind: TAlertKind; tone: TAlertTone; key: string; text: string; epoch: number };
+/** The trade an alert names (a lean or a swing), so it can be opened as a bot. */
+export type TAlertPick = { contract: TDigitContract; barrier: number | null; word: string };
+export type TWatchAlert = {
+    kind: TAlertKind;
+    tone: TAlertTone;
+    key: string;
+    text: string;
+    epoch: number;
+    pick?: TAlertPick;
+};
+
+const CONTRACT_OF_LABEL = Object.fromEntries(
+    Object.entries(CONTRACT_LABEL).map(([contract, label]) => [label.toLowerCase(), contract as TDigitContract])
+);
+
+/** "Under 6" → DIGITUNDER 6, "Even" → DIGITEVEN; null for anything else (or a digit the contract can't take). */
+export const parsePick = (label: string): TAlertPick | null => {
+    const m = /^\s*([a-z]+)(?:\s+(\d))?\s*$/i.exec(label);
+    const contract = m && CONTRACT_OF_LABEL[m[1].toLowerCase()];
+    if (!m || !contract) return null;
+    const needs_digit = !/DIGITEVEN|DIGITODD/.test(contract);
+    const barrier = m[2] === undefined ? null : Number(m[2]);
+    if (needs_digit !== (barrier !== null)) return null;
+    if ((contract === 'DIGITOVER' && barrier === 9) || (contract === 'DIGITUNDER' && barrier === 0)) return null;
+    return { contract, barrier, word: label.trim().toUpperCase() };
+};
 
 export const SHIFT_SPAN = 25;
 /** Share move (pp) over SHIFT_SPAN ticks that counts as sharp, per window. */
@@ -61,11 +87,11 @@ export class CopilotWatcher {
         if (!cur) return [];
         this.ticks += 1;
         const out: TWatchAlert[] = [];
-        const push = (kind: TAlertKind, tone: TAlertTone, key: string, text: string) => {
+        const push = (kind: TAlertKind, tone: TAlertTone, key: string, text: string, pick?: TAlertPick | null) => {
             const last = this.last_fired.get(key);
             if (last !== undefined && this.ticks - last < COOLDOWN[kind]) return;
             this.last_fired.set(key, this.ticks);
-            out.push({ kind, tone, key, text, epoch: cur.epoch });
+            out.push({ kind, tone, key, text, epoch: cur.epoch, ...(pick ? { pick } : {}) });
         };
 
         GROUPS.forEach(g => {
@@ -80,7 +106,13 @@ export class CopilotWatcher {
                 // no lead alerts
             } else if (this.lead[g] === undefined) this.lead[g] = row.lead;
             else if (sideOf(row.lead) !== sideOf(this.lead[g]) && row.lead_edge >= MIN_EDGE[g]) {
-                push('lead', 'info', `lead:${g}`, `${name} now leaning **${row.lead.toUpperCase()}**`);
+                push(
+                    'lead',
+                    'info',
+                    `lead:${g}`,
+                    `${name} now leaning **${row.lead.toUpperCase()}**`,
+                    parsePick(row.lead)
+                );
                 this.lead[g] = row.lead;
             }
 
@@ -92,7 +124,8 @@ export class CopilotWatcher {
                     `mode:${g}`,
                     row.mode === 'balance'
                         ? `${name}: market swinging back → **${row.call.toUpperCase()}**`
-                        : `${name}: following the leader → **${row.call.toUpperCase()}**`
+                        : `${name}: following the leader → **${row.call.toUpperCase()}**`,
+                    parsePick(row.call)
                 );
                 this.mode[g] = row.mode;
             }

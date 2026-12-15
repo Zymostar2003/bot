@@ -2,7 +2,15 @@ import React from 'react';
 import classNames from 'classnames';
 import { GROUP_NAME } from '@/utils/agent-db/analysis';
 import { QUICK_ACTIONS, TCopilotSnapshot } from '@/utils/copilot/analyst';
-import { copilotChat, SIGNAL_MS, TChatMessage, TCopilotSignal, useCopilotChat } from '@/utils/copilot/chat-store';
+import {
+    CHECK_MS,
+    copilotChat,
+    SIGNAL_MS,
+    TChatMessage,
+    TCopilotCheck,
+    TCopilotSignal,
+    useCopilotChat,
+} from '@/utils/copilot/chat-store';
 import { plainText, recognitionClass, speak, speechOk, TRecognition } from '@/utils/copilot/speech';
 import {
     LabelPairedCopyMdRegularIcon,
@@ -72,43 +80,78 @@ export const Formatted = ({ text }: { text: string }) => {
 type TCopilotPanelProps = {
     getSnapshot: () => TCopilotSnapshot;
     onClose: () => void;
-    /** Opens the bot set to the signal, as the AI node's "Open bot" does. */
-    onOpenBot: (signal: TCopilotSignal) => void;
+    /** Opens the bot set to a trade (the signal, or a lean an alert names), as the AI node's "Open bot" does. */
+    onOpenBot: (pick: Pick<TCopilotSignal, 'contract' | 'barrier'>) => void;
     can_trade: boolean;
     is_loading: boolean;
 };
 
 const toneOfWord = (word: string) => (word === 'EVEN' ? 'even' : word === 'ODD' ? 'odd' : 'ai');
 
-// The signal in one word, held for SIGNAL_MS with a countdown, and a button to set the bot up.
+// The signal in one word, held for SIGNAL_MS with a countdown, and a button to set the bot up. Before it, the pick
+// being checked (it must stay the same for CHECK_MS) with its own countdown.
 const SignalCard = ({
     signal,
+    checking,
     watch_on,
     can_trade,
     is_loading,
     onOpenBot,
 }: {
     signal: TCopilotSignal | null;
+    checking: TCopilotCheck | null;
     watch_on: boolean;
     can_trade: boolean;
     is_loading: boolean;
-    onOpenBot: (signal: TCopilotSignal) => void;
+    onOpenBot: (pick: Pick<TCopilotSignal, 'contract' | 'barrier'>) => void;
 }) => {
     // The timer only re-renders the card; the time is read fresh, since it stops between signals and
     // its last value would make a new signal look longer than 15 seconds.
     const [, setNow] = React.useState(0);
     const is_live = !!signal && !signal.done;
+    const is_checking = !is_live && !!checking;
     React.useEffect(() => {
-        if (!is_live) return;
+        if (!is_live && !is_checking) return;
         const timer = setInterval(() => setNow(Date.now()), 250);
         return () => clearInterval(timer);
-    }, [is_live]);
+    }, [is_live, is_checking]);
+
+    if (is_checking && checking) {
+        const now = Date.now();
+        const left = Math.max(0, Math.ceil((checking.ends - now) / 1000));
+        const share = Math.max(0, Math.min(1, (now - checking.since) / CHECK_MS));
+        return (
+            <div
+                className='agent-copilot__signal agent-copilot__signal--checking'
+                data-testid='dt_copilot_signal'
+                aria-live='polite'
+            >
+                <b className='agent-copilot__signal-word' data-testid='dt_copilot_signal_word'>
+                    {checking.word}
+                </b>
+                <span className='agent-copilot__signal-info'>
+                    {GROUP_NAME[checking.group]} ·{' '}
+                    <small>
+                        <Localize
+                            i18n_default_text='Checking the AI’s pick… signal in {{left}} s if it holds'
+                            values={{ left }}
+                        />
+                    </small>
+                </span>
+                <i
+                    className='agent-copilot__signal-time agent-copilot__signal-time--fill'
+                    style={{ transform: `scaleX(${share})` }}
+                    aria-hidden='true'
+                />
+            </div>
+        );
+    }
 
     if (!signal) {
         return (
             <div className='agent-copilot__signal agent-copilot__signal--idle' data-testid='dt_copilot_signal'>
                 {watch_on ? (
-                    <Localize i18n_default_text='Waiting for a signal… It will show here for 15 seconds.' />
+                    <Localize i18n_default_text='Waiting for the AI to lean… A pick that holds for 10 seconds shows here as a signal for 15 seconds.' />
                 ) : (
                     <Localize i18n_default_text='Turn on Watch to get signals.' />
                 )}
@@ -185,7 +228,7 @@ const SignalCard = ({
 };
 
 const CopilotPanel = ({ getSnapshot, onClose, onOpenBot, can_trade, is_loading }: TCopilotPanelProps) => {
-    const { messages, is_busy, voice_on, watch_on, signal } = useCopilotChat();
+    const { messages, is_busy, voice_on, watch_on, signal, checking } = useCopilotChat();
     const [input, setInput] = React.useState('');
     const [is_listening, setListening] = React.useState(false);
     const [copied, setCopied] = React.useState<number | null>(null);
@@ -286,6 +329,7 @@ const CopilotPanel = ({ getSnapshot, onClose, onOpenBot, can_trade, is_loading }
 
             <SignalCard
                 signal={signal}
+                checking={checking}
                 watch_on={watch_on}
                 can_trade={can_trade}
                 is_loading={is_loading}
@@ -327,6 +371,29 @@ const CopilotPanel = ({ getSnapshot, onClose, onOpenBot, can_trade, is_loading }
                                 <i />
                                 <i />
                             </span>
+                        )}
+                        {m.role === 'alert' && m.pick && (
+                            <button
+                                type='button'
+                                className='agent-copilot__alert-bot'
+                                disabled={!can_trade || is_loading}
+                                title={
+                                    can_trade
+                                        ? localize('Open the bot set to {{word}}', { word: m.pick.word })
+                                        : localize('Deriv offers no digit contracts on this market.')
+                                }
+                                onClick={() => m.pick && onOpenBot(m.pick)}
+                                data-testid='dt_copilot_alert_bot'
+                            >
+                                {is_loading ? (
+                                    <Localize i18n_default_text='Opening…' />
+                                ) : (
+                                    <Localize
+                                        i18n_default_text='Trade {{word}} → set up bot'
+                                        values={{ word: m.pick.word }}
+                                    />
+                                )}
+                            </button>
                         )}
                         {m.role === 'alert' && (m.comment || m.is_commenting) && (
                             <div className='agent-copilot__comment' data-testid='dt_copilot_alert_comment'>

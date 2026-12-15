@@ -1453,6 +1453,15 @@
         opacity: 0.65;
     }
 
+    &--checking {
+        border-style: dashed;
+        border-color: #7c3aed;
+
+        .agent-copilot__signal-word {
+            opacity: 0.6;
+        }
+    }
+
     &--idle {
         justify-content: center;
         border: 1px dashed var(--border-normal);
@@ -1481,6 +1490,25 @@
     small {
         font-size: 1rem;
         color: var(--text-less-prominent);
+    }
+}
+
+// On an alert that names a trade (a lean, a swing or a signal): opens the bot set to it.
+.agent-copilot__alert-bot {
+    display: block;
+    margin-top: 0.6rem;
+    padding: 0.5rem 1rem;
+    border: none;
+    border-radius: 0.8rem;
+    background: #7c3aed;
+    color: #fff;
+    font-size: var(--text-size-xxs);
+    font-weight: bold;
+    cursor: pointer;
+
+    &:disabled {
+        opacity: 0.45;
+        cursor: default;
     }
 }
 
