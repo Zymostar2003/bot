@@ -10,8 +10,12 @@ jest.mock('@deriv-com/translations', () => ({
         text.replace(/\{\{(\w+)\}\}/g, (match, key) => String(values?.[key] ?? match)),
 }));
 
+let mockTrades: { type: string; data: Record<string, unknown> }[] = [];
 jest.mock('@/hooks/useStore', () => ({
-    useStore: () => ({ client: { account_settings: { first_name: 'Ann' } } }),
+    useStore: () => ({
+        client: { account_settings: { first_name: 'Ann' } },
+        transactions: { transactions: mockTrades },
+    }),
 }));
 
 const mockSent: Parameters<TChatBackend['send']>[0][] = [];
@@ -60,6 +64,7 @@ describe('SocialChat', () => {
         localStorage.clear();
         mockSent.length = 0;
         mockCalls.length = 0;
+        mockTrades = [];
     });
 
     it('shows no chat icon to logged-out visitors', () => {
@@ -285,5 +290,91 @@ describe('SocialChat', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Join the chat' }));
         await flush();
         expect(screen.getByLabelText('Message')).toBeInTheDocument();
+    });
+
+    it('starts a Rise/Fall poll and votes on it', async () => {
+        await openWith([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /Rise\/Fall poll/ }));
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'V75 next 5 ticks?' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+        await flush();
+        expect(mockSent[0]).toMatchObject({ text: '🗳️ Poll: V75 next 5 ticks?' });
+
+        act(() => mockPush([{ id: 'p', uid: 'bob', name: 'Bob', text: '🗳️ Poll: V75 next 5 ticks?', ts: Date.now() }]));
+        act(() => mockReactions({ p: { up: ['bob', 'eve'], down: ['zed'] } }));
+        expect(screen.getByText('V75 next 5 ticks?')).toBeInTheDocument();
+        expect(screen.getByText('3 votes')).toBeInTheDocument();
+        expect(screen.getByText('67% · 2')).toBeInTheDocument();
+        // The room mood in the header counts the votes too.
+        expect(screen.getByText('67% bullish')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Fall/ }));
+        await flush();
+        expect(mockCalls).toContain('react p down true');
+        // Opening the poll's menu was not part of voting.
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('shares the last bot trade and the session results as cards', async () => {
+        mockTrades = [
+            {
+                type: 'contract',
+                data: {
+                    is_completed: true,
+                    profit: 0.95,
+                    currency: 'USD',
+                    display_name: 'Volatility 75 Index',
+                    contract_type: 'DIGITOVER',
+                    barrier: '3',
+                },
+            },
+            { type: 'divider', data: {} },
+            { type: 'contract', data: { is_completed: true, profit: -1, currency: 'USD' } },
+        ];
+        await openWith([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /Share my last trade/ }));
+        await flush();
+        expect(mockSent[0].text).toBe('🏆 Won +0.95 USD · Volatility 75 Index · Over 3');
+        act(() => mockPush([{ id: 't', uid: 'me', name: 'Ann', text: mockSent[0].text, ts: Date.now() }]));
+        expect(screen.getByText('🏆 Won')).toBeInTheDocument();
+        expect(screen.getByText('+0.95 USD')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
+        // Sharing again within 2 seconds is refused by the rate limit, so wait it out.
+        await act(() => new Promise(resolve => setTimeout(resolve, 2100)));
+        fireEvent.click(screen.getByRole('menuitem', { name: /Share my session results/ }));
+        await flush();
+        expect(mockSent[1].text).toBe('📊 Session · 2 trades · 1W 1L · 50% · -0.05 USD');
+    });
+
+    it('explains trade cards before any bot has run', async () => {
+        await openWith([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Polls and trade cards' }));
+        expect(screen.getByRole('menuitem', { name: /Share my last trade/ })).toBeDisabled();
+        expect(screen.getByText('Run a bot to share your trade results here.')).toBeInTheDocument();
+    });
+
+    it('suggests names after @, highlights mentions and filters by #tag', async () => {
+        await openWith([
+            { id: 'a', uid: 'bob', name: 'Bob', text: 'Over 3 on #V75 @Ann', ts: Date.now() - 2000 },
+            { id: 'b', uid: 'eve', name: 'Eve', text: 'Rise on V10', ts: Date.now() - 1000 },
+        ]);
+        expect(screen.getByText('@Ann')).toHaveClass('social-chat__mention--me');
+
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'thanks @b' } });
+        fireEvent.click(screen.getByRole('option', { name: '@Bob' }));
+        expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('thanks @Bob ');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Show messages with #V75' }));
+        expect(screen.getByLabelText('Search')).toHaveValue('#V75');
+        expect(screen.queryByText('Rise on V10')).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'nothing' } });
+        expect(screen.getByText('No messages match “nothing”.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+        expect(screen.getByText('Rise on V10')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Mute new messages' }));
+        expect(screen.getByRole('button', { name: 'Turn sound on' })).toHaveAttribute('aria-pressed', 'true');
     });
 });

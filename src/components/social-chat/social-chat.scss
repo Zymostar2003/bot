@@ -61,6 +61,10 @@
         font-weight: bold;
         line-height: 1.6rem;
         text-align: center;
+
+        &--mention {
+            background: #7c3aed;
+        }
     }
 }
 
@@ -101,8 +105,10 @@
 
     &__heading {
         display: flex;
+        flex: 1;
         flex-direction: column;
         gap: 0.2rem;
+        min-width: 0;
     }
 
     &__title {
@@ -111,6 +117,7 @@
 
     &__online {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 0.4rem;
         color: var(--text-less-prominent);
@@ -473,6 +480,311 @@
             opacity: 0.4;
             cursor: default;
         }
+    }
+
+    // Header: room mood, search and sound.
+    &__mood {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin-inline-start: 0.4rem;
+        padding: 0 0.6rem;
+        border-radius: 1rem;
+        background: #dcfce7;
+        color: #15803d;
+        font-weight: bold;
+
+        &--bear {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+    }
+
+    &__mood-bar {
+        display: inline-block;
+        width: 3rem;
+        height: 0.5rem;
+        border-radius: 0.3rem;
+        background: #ef4444;
+        overflow: hidden;
+
+        i {
+            display: block;
+            height: 100%;
+            background: #22c55e;
+        }
+    }
+
+    &__icon {
+        flex: none;
+        padding: 0.4rem;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        font-size: 1.6rem;
+        line-height: 1;
+        cursor: pointer;
+
+        &:hover,
+        &--on {
+            background: var(--general-hover);
+        }
+    }
+
+    &__search {
+        display: flex;
+        gap: 0.6rem;
+        padding: 0.8rem 1.2rem;
+        border-bottom: 1px solid var(--border-normal);
+
+        input {
+            flex: 1;
+            min-width: 0;
+            padding: 0.6rem 1.2rem;
+            border: 1px solid var(--border-normal);
+            border-radius: 2rem;
+            background: var(--general-main-1);
+            color: var(--text-prominent);
+            font-size: 1.4rem;
+        }
+
+        button {
+            border: 0;
+            background: transparent;
+            color: var(--text-prominent);
+            cursor: pointer;
+        }
+    }
+
+    // Messages: mentions, tags, the 🔥 badge and cards.
+    &__mention {
+        color: #2563eb;
+
+        &--me {
+            padding: 0 0.2rem;
+            border-radius: 0.3rem;
+            background: #fef08a;
+            color: #713f12;
+        }
+    }
+
+    &__msg--own &__mention {
+        color: #fff;
+        text-decoration: underline;
+    }
+
+    &__tag {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #0891b2;
+        font: inherit;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    &__msg--own &__tag {
+        color: #a5f3fc;
+    }
+
+    &__top {
+        font-size: 1.1rem;
+    }
+
+    &__bubble--mention {
+        box-shadow: 0 0 0 2px #fde047;
+    }
+
+    &__bubble--card {
+        min-width: 22rem;
+    }
+
+    &__card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        padding: 0.8rem 1rem;
+        border-radius: 0.8rem;
+        background: #f8fafc;
+        color: #0f172a;
+
+        &--won {
+            border: 1px solid #86efac;
+            background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+        }
+
+        &--lost {
+            border: 1px solid #fca5a5;
+            background: linear-gradient(135deg, #fef2f2, #fee2e2);
+        }
+
+        &--session {
+            border: 1px solid #c7d2fe;
+            background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+        }
+
+        &--poll {
+            border: 1px solid #fde68a;
+            background: linear-gradient(135deg, #fffbeb, #fef3c7);
+        }
+    }
+
+    &__card-title {
+        font-size: 1.1rem;
+        font-weight: bold;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        opacity: 0.75;
+    }
+
+    &__card-amount {
+        color: #15803d;
+        font-size: 2rem;
+
+        &--loss {
+            color: #b91c1c;
+        }
+    }
+
+    &__card--lost &__card-amount {
+        color: #b91c1c;
+    }
+
+    &__card-note {
+        font-size: 1.2rem;
+        opacity: 0.8;
+    }
+
+    &__stats {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.8rem;
+
+        > span {
+            display: flex;
+            flex-direction: column;
+            font-size: 1rem;
+            opacity: 0.85;
+        }
+
+        b {
+            font-size: 1.5rem;
+        }
+    }
+
+    &__meter {
+        height: 0.6rem;
+        border-radius: 0.3rem;
+        background: #fecaca;
+        overflow: hidden;
+
+        i {
+            display: block;
+            height: 100%;
+            background: #22c55e;
+        }
+    }
+
+    &__poll-question {
+        font-size: 1.4rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    &__vote {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        padding: 0.8rem 1rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.8rem;
+        background: #fff;
+        color: #0f172a;
+        font-size: 1.3rem;
+        overflow: hidden;
+        cursor: pointer;
+
+        i {
+            position: absolute;
+            inset: 0 auto 0 0;
+            transition: width 0.3s ease;
+        }
+
+        span {
+            position: relative;
+        }
+
+        &--up i {
+            background: #bbf7d0;
+        }
+
+        &--down i {
+            background: #fecaca;
+        }
+
+        &--mine {
+            border-color: #0f172a;
+            font-weight: bold;
+        }
+
+        &:disabled {
+            cursor: default;
+        }
+    }
+
+    // Composer: + menu and @mention suggestions.
+    &__plus {
+        flex: none;
+        width: 4rem;
+        height: 4rem;
+        border: 1px solid var(--border-normal);
+        border-radius: 50%;
+        background: var(--general-main-1);
+        color: #2563eb;
+        font-size: 2.2rem;
+        line-height: 1;
+        cursor: pointer;
+        transition: transform 0.15s ease;
+
+        &--open {
+            transform: rotate(45deg);
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
+    }
+
+    &__more {
+        display: flex;
+        flex-direction: column;
+        margin: 0.6rem 1.2rem 0;
+        padding: 0.4rem;
+        border-radius: 1rem;
+        background: var(--general-section-1);
+
+        p {
+            margin: 0.2rem 1.2rem 0.6rem;
+            color: var(--text-less-prominent);
+        }
+    }
+
+    &__suggest {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin: 0.6rem 1.2rem 0;
+    }
+
+    &__suggest-item {
+        padding: 0.4rem 1rem;
+        border: 1px solid #bfdbfe;
+        border-radius: 1.6rem;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-size: 1.3rem;
+        cursor: pointer;
     }
 
     // Holding a message: a sheet from the bottom of the chat, like WhatsApp.

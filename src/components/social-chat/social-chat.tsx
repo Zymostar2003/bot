@@ -2,6 +2,7 @@ import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { createPortal } from 'react-dom';
+import { transaction_elements } from '@/constants/transactions';
 import { useStore } from '@/hooks/useStore';
 import {
     avatarColor,
@@ -12,6 +13,21 @@ import {
     socialChat,
     TSocialChatState,
 } from '@/utils/social-chat/chat-store';
+import {
+    mentionQuery,
+    mentions,
+    parseCard,
+    POLL_PREFIX,
+    roomMood,
+    roomNames,
+    searchMessages,
+    sessionText,
+    TCard,
+    tokenize,
+    topChatter,
+    tradeText,
+    TTradeLike,
+} from '@/utils/social-chat/features';
 import {
     AVATAR_COLORS,
     hasLink,
@@ -134,7 +150,133 @@ const NameForm = ({ state }: { state: TSocialChatState }) => {
     );
 };
 
-type TMode = { kind: 'reply' | 'edit'; message: TChatMessage } | null;
+type TMode = { kind: 'reply' | 'edit'; message: TChatMessage } | { kind: 'poll' } | null;
+
+type TRichTextProps = { text: string; names: string[]; me: string; onTag: (tag: string) => void };
+
+/** Message text with @mentions highlighted and #tags that filter the chat. */
+const RichText = ({ text, names, me, onTag }: TRichTextProps) => (
+    <span className='social-chat__text'>
+        {tokenize(text, me ? [...names, me] : names, me).map((t, i) => {
+            if (t.type === 'mention') {
+                return (
+                    <b key={i} className={classNames('social-chat__mention', { 'social-chat__mention--me': t.me })}>
+                        {t.value}
+                    </b>
+                );
+            }
+            if (t.type === 'tag') {
+                return (
+                    <button
+                        key={i}
+                        type='button'
+                        className='social-chat__tag'
+                        aria-label={localize('Show messages with {{tag}}', { tag: t.value })}
+                        onClick={e => {
+                            e.stopPropagation();
+                            onTag(t.value);
+                        }}
+                    >
+                        {t.value}
+                    </button>
+                );
+            }
+            return <React.Fragment key={i}>{t.value}</React.Fragment>;
+        })}
+    </span>
+);
+
+type TCardProps = { card: TCard; message: TChatMessage; state: TSocialChatState };
+
+/** Trade results, session results and Rise/Fall polls, drawn as cards. */
+const Card = ({ card, message, state }: TCardProps) => {
+    if (card.kind === 'trade') {
+        return (
+            <span
+                className={classNames(
+                    'social-chat__card',
+                    card.won ? 'social-chat__card--won' : 'social-chat__card--lost'
+                )}
+            >
+                <span className='social-chat__card-title'>{card.won ? localize('🏆 Won') : localize('💔 Lost')}</span>
+                <b className='social-chat__card-amount'>
+                    {card.amount} {card.currency}
+                </b>
+                {card.market && (
+                    <span className='social-chat__card-note'>
+                        {card.market}
+                        {card.detail ? ` · ${card.detail}` : ''}
+                    </span>
+                )}
+            </span>
+        );
+    }
+    if (card.kind === 'session') {
+        const loss = card.profit.startsWith('-');
+        return (
+            <span className='social-chat__card social-chat__card--session'>
+                <span className='social-chat__card-title'>{localize('📊 Session results')}</span>
+                <span className='social-chat__stats'>
+                    <span>
+                        <b>{card.trades}</b>
+                        {localize('trades')}
+                    </span>
+                    <span>
+                        <b>
+                            {card.won}W · {card.lost}L
+                        </b>
+                        {localize('won · lost')}
+                    </span>
+                    <span>
+                        <b>{card.rate}%</b>
+                        {localize('win rate')}
+                    </span>
+                </span>
+                <span className='social-chat__meter' aria-hidden='true'>
+                    <i style={{ width: `${card.rate}%` }} />
+                </span>
+                <b className={classNames('social-chat__card-amount', { 'social-chat__card-amount--loss': loss })}>
+                    {card.profit} {card.currency}
+                </b>
+            </span>
+        );
+    }
+    const votes = state.reactions[message.id] ?? {};
+    const total = (votes.up?.length ?? 0) + (votes.down?.length ?? 0);
+    return (
+        <span className='social-chat__card social-chat__card--poll'>
+            <span className='social-chat__card-title'>{localize('🗳️ Rise or fall?')}</span>
+            <b className='social-chat__poll-question'>{card.question}</b>
+            {(['up', 'down'] as const).map(kind => {
+                const uids = votes[kind] ?? [];
+                const pct = total ? Math.round((uids.length / total) * 100) : 0;
+                const mine = uids.includes(state.uid);
+                return (
+                    <button
+                        key={kind}
+                        type='button'
+                        className={classNames('social-chat__vote', `social-chat__vote--${kind}`, {
+                            'social-chat__vote--mine': mine,
+                        })}
+                        aria-pressed={mine}
+                        disabled={state.status !== 'ready'}
+                        onClick={e => {
+                            e.stopPropagation();
+                            socialChat.vote(message.id, kind);
+                        }}
+                    >
+                        <i style={{ width: `${pct}%` }} aria-hidden='true' />
+                        <span>{kind === 'up' ? localize('📈 Rise') : localize('📉 Fall')}</span>
+                        {total > 0 && <span>{`${pct}% · ${uids.length}`}</span>}
+                    </button>
+                );
+            })}
+            <span className='social-chat__card-note'>
+                {total === 1 ? localize('1 vote') : localize('{{n}} votes', { n: total })}
+            </span>
+        </span>
+    );
+};
 
 type TMessageProps = {
     message: TChatMessage;
@@ -145,12 +287,22 @@ type TMessageProps = {
     onMenu: (id: string) => void;
     onMode: (mode: TMode) => void;
     onProfile: (uid: string, name: string, color?: number) => void;
+    /** Names in the room, for @mentions. */
+    names: string[];
+    /** The most active poster today (🔥). */
+    top: boolean;
+    onTag: (tag: string) => void;
 };
 
-const Message = ({ message, state, first, active, onMenu, onMode, onProfile }: TMessageProps) => {
+const Message = ({ message, state, first, active, onMenu, onMode, onProfile, names, top, onTag }: TMessageProps) => {
     const own = message.uid === state.uid;
     const reactions = state.reactions[message.id] ?? {};
-    const given = REACTIONS.filter(r => reactions[r.key]?.length);
+    const card = parseCard(message.text);
+    // A poll's 📈 / 📉 are its votes, shown in the card.
+    const given = REACTIONS.filter(
+        r => reactions[r.key]?.length && !(card?.kind === 'poll' && (r.key === 'up' || r.key === 'down'))
+    );
+    const mentioned = !own && mentions(message.text, state.name);
     const color = avatarColor(message.uid, message.color);
     // Hold a message to open its menu (phones); swipe it right to reply.
     const touch = React.useRef<{ x: number; y: number; dx: number } | null>(null);
@@ -264,12 +416,22 @@ const Message = ({ message, state, first, active, onMenu, onMode, onProfile }: T
                         onClick={() => onProfile(message.uid, message.name, message.color)}
                     >
                         {message.name}
+                        {top && (
+                            <span className='social-chat__top' title={localize('Most active today')}>
+                                {' '}
+                                🔥
+                            </span>
+                        )}
                     </button>
                 )}
                 <div
                     role='button'
                     tabIndex={0}
-                    className={classNames('social-chat__bubble', { 'social-chat__bubble--selected': active })}
+                    className={classNames('social-chat__bubble', {
+                        'social-chat__bubble--selected': active,
+                        'social-chat__bubble--mention': mentioned,
+                        'social-chat__bubble--card': !!card,
+                    })}
                     style={own ? undefined : { borderInlineStartColor: color }}
                     aria-haspopup='menu'
                     aria-expanded={active}
@@ -310,7 +472,11 @@ const Message = ({ message, state, first, active, onMenu, onMode, onProfile }: T
                             <span>{message.reply.text}</span>
                         </span>
                     )}
-                    <span className='social-chat__text'>{message.text}</span>
+                    {card ? (
+                        <Card card={card} message={message} state={state} />
+                    ) : (
+                        <RichText text={message.text} names={names} me={state.name} onTag={onTag} />
+                    )}
                     <span className='social-chat__stamp'>
                         {message.edited && <i>{localize('edited')} · </i>}
                         {timeOf(message.ts)}
@@ -496,12 +662,21 @@ const MessageMenu = ({ message, state, onClose, onMode, onCopied }: TMessageMenu
     );
 };
 
-type TComposerProps = { state: TSocialChatState; mode: TMode; onMode: (mode: TMode) => void };
+type TComposerProps = {
+    state: TSocialChatState;
+    mode: TMode;
+    onMode: (mode: TMode) => void;
+    names: string[];
+    /** This account's bot trades, newest first, to share as cards. */
+    trades: TTradeLike[];
+};
 
-const Composer = ({ state, mode, onMode }: TComposerProps) => {
+const Composer = ({ state, mode, onMode, names, trades }: TComposerProps) => {
     const [text, setText] = React.useState('');
+    const [more, setMore] = React.useState(false);
     const input = React.useRef<HTMLTextAreaElement>(null);
     const editing = mode?.kind === 'edit';
+    const polling = mode?.kind === 'poll';
     React.useEffect(() => {
         if (mode?.kind === 'edit') setText(mode.message.text);
         if (mode) input.current?.focus();
@@ -518,12 +693,31 @@ const Composer = ({ state, mode, onMode }: TComposerProps) => {
             }
             return;
         }
-        if (await socialChat.send(text, mode?.kind === 'reply' ? mode.message : undefined)) {
+        const body = polling ? `${POLL_PREFIX}${text.trim()}` : text;
+        if (await socialChat.send(body, mode?.kind === 'reply' ? mode.message : undefined)) {
             setText('');
             onMode(null);
         }
     };
-    const left = MAX_TEXT - text.length;
+    const last_trade = trades.find(t => t.is_completed);
+    const trade_text = last_trade ? tradeText(last_trade) : null;
+    const session_text = sessionText(trades);
+    const share = async (body: string | null) => {
+        setMore(false);
+        if (body) await socialChat.send(body);
+    };
+    const query = editing || polling ? null : mentionQuery(text);
+    const suggestions =
+        query === null
+            ? []
+            : names.filter(n => n !== state.name && n.toLowerCase().startsWith(query.toLowerCase())).slice(0, 5);
+    const pickName = (name: string) => {
+        change(text.replace(/@[^@\n]*$/u, `@${name} `));
+        input.current?.focus();
+    };
+    const max = polling ? MAX_TEXT - POLL_PREFIX.length : MAX_TEXT;
+    const left = max - text.length;
+    const ready = state.status === 'ready';
     return (
         <div className='social-chat__footer'>
             {state.typing.length > 0 && (
@@ -536,15 +730,33 @@ const Composer = ({ state, mode, onMode }: TComposerProps) => {
                     {typingText(state.typing)}
                 </p>
             )}
+            {suggestions.length > 0 && (
+                <div className='social-chat__suggest' role='listbox' aria-label={localize('Mention someone')}>
+                    {suggestions.map(name => (
+                        <button
+                            key={name}
+                            type='button'
+                            role='option'
+                            aria-selected='false'
+                            className='social-chat__suggest-item'
+                            onMouseDown={e => e.preventDefault()}
+                            onClick={() => pickName(name)}
+                        >
+                            @{name}
+                        </button>
+                    ))}
+                </div>
+            )}
             {mode && (
                 <div className='social-chat__mode'>
                     <span>
                         <b>
-                            {mode.kind === 'edit'
-                                ? localize('Editing your message')
-                                : localize('Replying to {{name}}', {
-                                      name: mode.message.uid === state.uid ? localize('yourself') : mode.message.name,
-                                  })}
+                            {mode.kind === 'edit' && localize('Editing your message')}
+                            {mode.kind === 'poll' && localize('New Rise/Fall poll: the room votes 📈 or 📉')}
+                            {mode.kind === 'reply' &&
+                                localize('Replying to {{name}}', {
+                                    name: mode.message.uid === state.uid ? localize('yourself') : mode.message.name,
+                                })}
                         </b>
                         {mode.kind === 'reply' && <span>{mode.message.text}</span>}
                     </span>
@@ -552,12 +764,48 @@ const Composer = ({ state, mode, onMode }: TComposerProps) => {
                         type='button'
                         aria-label={localize('Cancel')}
                         onClick={() => {
-                            if (editing) setText('');
+                            if (editing || polling) setText('');
                             onMode(null);
                         }}
                     >
                         ✕
                     </button>
+                </div>
+            )}
+            {more && (
+                <div className='social-chat__more' role='menu' aria-label={localize('Share')}>
+                    <button
+                        type='button'
+                        role='menuitem'
+                        className='social-chat__menu-item'
+                        onClick={() => {
+                            setMore(false);
+                            onMode({ kind: 'poll' });
+                        }}
+                    >
+                        <span aria-hidden='true'>🗳️</span> {localize('Rise/Fall poll')}
+                    </button>
+                    <button
+                        type='button'
+                        role='menuitem'
+                        className='social-chat__menu-item'
+                        disabled={!trade_text || state.sending}
+                        onClick={() => share(trade_text)}
+                    >
+                        <span aria-hidden='true'>🏆</span> {localize('Share my last trade')}
+                    </button>
+                    <button
+                        type='button'
+                        role='menuitem'
+                        className='social-chat__menu-item'
+                        disabled={!session_text || state.sending}
+                        onClick={() => share(session_text)}
+                    >
+                        <span aria-hidden='true'>📊</span> {localize('Share my session results')}
+                    </button>
+                    {!trade_text && (
+                        <p className='social-chat__hint'>{localize('Run a bot to share your trade results here.')}</p>
+                    )}
                 </div>
             )}
             <form
@@ -567,20 +815,36 @@ const Composer = ({ state, mode, onMode }: TComposerProps) => {
                     submit();
                 }}
             >
+                {!editing && (
+                    <button
+                        type='button'
+                        className={classNames('social-chat__plus', { 'social-chat__plus--open': more })}
+                        aria-label={localize('Polls and trade cards')}
+                        aria-expanded={more}
+                        disabled={!ready}
+                        onClick={() => setMore(m => !m)}
+                    >
+                        +
+                    </button>
+                )}
                 <textarea
                     ref={input}
                     value={text}
                     rows={1}
-                    maxLength={MAX_TEXT}
-                    placeholder={localize('Share an idea…')}
+                    maxLength={max}
+                    placeholder={
+                        polling ? localize('Ask the room, e.g. V75 next 5 ticks?') : localize('Share an idea…')
+                    }
                     aria-label={localize('Message')}
-                    disabled={state.status !== 'ready'}
+                    disabled={!ready}
                     onChange={e => change(e.target.value)}
+                    onFocus={() => setMore(false)}
                     onBlur={() => socialChat.stopTyping()}
                     onKeyDown={e => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                             e.preventDefault();
-                            submit();
+                            if (suggestions.length) pickName(suggestions[0]);
+                            else submit();
                         }
                     }}
                 />
@@ -588,9 +852,11 @@ const Composer = ({ state, mode, onMode }: TComposerProps) => {
                 <button
                     type='submit'
                     className='social-chat__primary'
-                    disabled={state.status !== 'ready' || state.sending || !text.trim()}
+                    disabled={!ready || state.sending || !text.trim()}
                 >
-                    {editing ? <Localize i18n_default_text='Save' /> : <Localize i18n_default_text='Send' />}
+                    {editing && <Localize i18n_default_text='Save' />}
+                    {polling && <Localize i18n_default_text='Ask' />}
+                    {!editing && !polling && <Localize i18n_default_text='Send' />}
                 </button>
             </form>
         </div>
@@ -748,7 +1014,16 @@ const ProfileSheet = ({
     );
 };
 
-const ChatPanel = ({ state }: { state: TSocialChatState }) => {
+const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeLike[] }) => {
+    const [search, setSearch] = React.useState<string | null>(null);
+    const names = React.useMemo(() => roomNames(state.messages), [state.messages]);
+    const top = React.useMemo(() => topChatter(state.messages), [state.messages]);
+    const mood = roomMood(state.messages, state.reactions);
+    const shown = search === null ? state.messages : searchMessages(state.messages, search);
+    const showTag = (tag: string) => {
+        setMenu(null);
+        setSearch(tag);
+    };
     const list_ref = React.useRef<HTMLUListElement>(null);
     const at_bottom = React.useRef(true);
     const [new_below, setNewBelow] = React.useState(0);
@@ -786,7 +1061,7 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
     }, [last_id, state.name]);
     // A message being replied to or edited that is deleted meanwhile.
     React.useEffect(() => {
-        if (mode && !state.messages.some(m => m.id === mode.message.id)) setMode(null);
+        if (mode && 'message' in mode && !state.messages.some(m => m.id === mode.message.id)) setMode(null);
     }, [state.messages, mode]);
     // The message whose menu is open, gone if it is deleted meanwhile.
     const menu_message = menu ? state.messages.find(m => m.id === menu) : undefined;
@@ -799,6 +1074,7 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
     escape.current = () => {
         if (viewed) setViewed(null);
         else if (menu) setMenu(null);
+        else if (search !== null) setSearch(null);
         else if (mode) setMode(null);
         else socialChat.closeChat();
     };
@@ -839,9 +1115,51 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                         <span className='social-chat__online'>
                             <span className='social-chat__dot' aria-hidden='true' />
                             <Localize i18n_default_text='{{n}} online' values={{ n: state.online }} />
+                            {mood && (
+                                <span
+                                    className={classNames('social-chat__mood', {
+                                        'social-chat__mood--bear': mood.bullish < 50,
+                                    })}
+                                    title={localize('Room mood: {{up}} 📈 and {{down}} 📉 votes in the last 3 hours', {
+                                        up: mood.up,
+                                        down: mood.down,
+                                    })}
+                                >
+                                    <span className='social-chat__mood-bar' aria-hidden='true'>
+                                        <i style={{ width: `${mood.bullish}%` }} />
+                                    </span>
+                                    {mood.bullish >= 50
+                                        ? localize('{{n}}% bullish', { n: mood.bullish })
+                                        : localize('{{n}}% bearish', { n: 100 - mood.bullish })}
+                                </span>
+                            )}
                         </span>
                     )}
                 </span>
+                {state.name && (
+                    <>
+                        <button
+                            type='button'
+                            className={classNames('social-chat__icon', {
+                                'social-chat__icon--on': search !== null,
+                            })}
+                            aria-label={localize('Search messages')}
+                            aria-pressed={search !== null}
+                            onClick={() => setSearch(q => (q === null ? '' : null))}
+                        >
+                            🔍
+                        </button>
+                        <button
+                            type='button'
+                            className='social-chat__icon'
+                            aria-label={state.muted ? localize('Turn sound on') : localize('Mute new messages')}
+                            aria-pressed={state.muted}
+                            onClick={() => socialChat.toggleMute()}
+                        >
+                            {state.muted ? '🔕' : '🔔'}
+                        </button>
+                    </>
+                )}
                 <button
                     type='button'
                     className='social-chat__close'
@@ -865,11 +1183,27 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                 <NameForm state={state} />
             ) : (
                 <>
+                    {search !== null && (
+                        <div className='social-chat__search'>
+                            <input
+                                type='text'
+                                enterKeyHint='search'
+                                value={search}
+                                autoFocus
+                                placeholder={localize('Search messages or #tags')}
+                                aria-label={localize('Search')}
+                                onChange={e => setSearch(e.target.value)}
+                            />
+                            <button type='button' aria-label={localize('Close search')} onClick={() => setSearch(null)}>
+                                ✕
+                            </button>
+                        </div>
+                    )}
                     {tip && (
                         <p className='social-chat__tip'>
                             <span>
                                 {localize(
-                                    'Tip: tap and hold a message to react, reply, copy, edit or delete it. Swipe a message right to reply.'
+                                    'Tip: tap and hold a message to react, reply, copy, edit or delete it. Swipe a message right to reply. Tap + for Rise/Fall polls and trade cards, and type @ to mention someone.'
                                 )}
                             </span>
                             <button type='button' aria-label={localize('Got it')} onClick={hideTip}>
@@ -892,8 +1226,13 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                         {state.status === 'ready' && !count && (
                             <li className='social-chat__empty'>{localize('No messages yet. Say hello!')}</li>
                         )}
-                        {state.messages.map((m, i) => {
-                            const prev = state.messages[i - 1];
+                        {search !== null && search.trim() !== '' && !shown.length && (
+                            <li className='social-chat__empty'>
+                                {localize('No messages match “{{q}}”.', { q: search.trim() })}
+                            </li>
+                        )}
+                        {shown.map((m, i) => {
+                            const prev = shown[i - 1];
                             const new_day = !prev || new Date(prev.ts).toDateString() !== new Date(m.ts).toDateString();
                             const first = new_day || prev.uid !== m.uid || m.ts - prev.ts > 5 * 60 * 1000;
                             return (
@@ -911,6 +1250,9 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                                         onMenu={setMenu}
                                         onMode={setMode}
                                         onProfile={showProfile}
+                                        names={names}
+                                        top={top === m.uid}
+                                        onTag={showTag}
                                     />
                                 </React.Fragment>
                             );
@@ -921,7 +1263,7 @@ const ChatPanel = ({ state }: { state: TSocialChatState }) => {
                             {localize('{{n}} new ↓', { n: new_below })}
                         </button>
                     )}
-                    <Composer state={state} mode={mode} onMode={setMode} />
+                    <Composer state={state} mode={mode} onMode={setMode} names={names} trades={trades} />
                 </>
             )}
             {copied && (
@@ -955,8 +1297,12 @@ type TSocialChatProps = {
 
 /** The chat icon (logged-in users only) and the chat window it opens. */
 const SocialChat = observer(({ logged_in, floating = false }: TSocialChatProps) => {
-    const { client } = useStore() ?? {};
+    const { client, transactions } = useStore() ?? {};
     const first_name = client?.account_settings?.first_name ?? '';
+    // This account's bot trades (newest first), for trade cards.
+    const trades = (transactions?.transactions ?? [])
+        .filter(t => t.type === transaction_elements.CONTRACT && typeof t.data === 'object')
+        .map(t => t.data as TTradeLike);
     const state = useSocialChat();
     React.useEffect(() => socialChat.setLoggedIn(logged_in, first_name), [logged_in, first_name]);
     if (!logged_in) return null;
@@ -968,9 +1314,14 @@ const SocialChat = observer(({ logged_in, floating = false }: TSocialChatProps) 
                 'social-chat-button--floating': floating,
             })}
             aria-label={
-                state.unread
-                    ? localize('Community chat: {{n}} new messages', { n: state.unread })
-                    : localize('Community chat')
+                state.mentions
+                    ? localize('Community chat: {{n}} new messages, {{m}} mention you', {
+                          n: state.unread,
+                          m: state.mentions,
+                      })
+                    : state.unread
+                      ? localize('Community chat: {{n}} new messages', { n: state.unread })
+                      : localize('Community chat')
             }
             aria-expanded={state.open}
             data-testid='dt_social_chat_button'
@@ -978,14 +1329,21 @@ const SocialChat = observer(({ logged_in, floating = false }: TSocialChatProps) 
         >
             <ChatIcon />
             {state.unread > 0 && (
-                <span className='social-chat-button__badge'>{state.unread > 99 ? '99+' : state.unread}</span>
+                <span
+                    className={classNames('social-chat-button__badge', {
+                        'social-chat-button__badge--mention': state.mentions > 0,
+                    })}
+                >
+                    {state.mentions > 0 && '@'}
+                    {state.unread > 99 ? '99+' : state.unread}
+                </span>
             )}
         </button>
     );
     return (
         <>
             {floating ? !state.open && createPortal(button, document.body) : button}
-            {state.open && createPortal(<ChatPanel state={state} />, document.body)}
+            {state.open && createPortal(<ChatPanel state={state} trades={trades} />, document.body)}
         </>
     );
 });
