@@ -15,6 +15,8 @@ import { TLandingCompany, TSocketResponseData } from '@/types/api-types';
 import { useTranslations } from '@deriv-com/translations';
 import { startOptionsBridge } from './options-bridge';
 
+const ACCOUNT_REQUEST_TIMEOUT_MS = 20000;
+
 type TClientInformation = {
     loginid?: string;
     email?: string;
@@ -196,9 +198,25 @@ const CoreStoreProvider: React.FC<{ children: React.ReactNode }> = observer(({ c
     }, [connectionStatus, handleMessages, isAuthorizing, isAuthorized, client]);
 
     useEffect(() => {
-        if (!isAuthorizing && isAuthorized && !accountInitialization.current && client) {
+        if (
+            !isAuthorizing &&
+            isAuthorized &&
+            !accountInitialization.current &&
+            client &&
+            connectionStatus === CONNECTION_STATUS.OPENED
+        ) {
             accountInitialization.current = true;
-            api_base.api.getSettings().then((settingRes: TSocketResponseData<'get_settings'>) => {
+            // A request sent just as the network drops may never be answered; give up on it after a while.
+            const answer = <T,>(request: Promise<T>) =>
+                Promise.race([
+                    request,
+                    new Promise<never>((_, reject) =>
+                        setTimeout(() => reject(new Error('no answer')), ACCOUNT_REQUEST_TIMEOUT_MS)
+                    ),
+                ]);
+
+            const loadAccount = async () => {
+                const settingRes: TSocketResponseData<'get_settings'> = await answer(api_base.api.getSettings());
                 client?.setAccountSettings(settingRes.get_settings);
                 const client_information: TClientInformation = {
                     loginid: activeAccount?.loginid,
@@ -216,20 +234,30 @@ const CoreStoreProvider: React.FC<{ children: React.ReactNode }> = observer(({ c
                     domain: currentDomain,
                 });
 
-                api_base.api
-                    .landingCompany({
+                const res: TSocketResponseData<'landing_company'> = await answer(
+                    api_base.api.landingCompany({
                         landing_company: settingRes.get_settings?.country_code,
                     })
-                    .then((res: TSocketResponseData<'landing_company'>) => {
-                        client?.setLandingCompany(res.landing_company as unknown as TLandingCompany);
-                    });
+                );
+                client?.setLandingCompany(res.landing_company as unknown as TLandingCompany);
+            };
+
+            loadAccount().catch(error => {
+                // The page shows "Initializing Deriv Bot account..." until this succeeds, so a request lost in a
+                // network glitch must not end the attempt for good: try again once the connection is back.
+                console.warn('[connection] [account] account details failed: retrying when connected', error);
+                accountInitialization.current = false;
             });
 
-            api_base.api.getAccountStatus().then((res: TSocketResponseData<'get_account_status'>) => {
-                client?.setAccountStatus(res.get_account_status);
-            });
+            answer<TSocketResponseData<'get_account_status'>>(api_base.api.getAccountStatus())
+                .then((res: TSocketResponseData<'get_account_status'>) => {
+                    client?.setAccountStatus(res.get_account_status);
+                })
+                .catch(() => undefined);
         }
-    }, [isAuthorizing, isAuthorized, client]);
+        // connectionStatus: a failed attempt is retried when the connection opens again.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isAuthorizing, isAuthorized, client, connectionStatus]);
 
     return <>{children}</>;
 });

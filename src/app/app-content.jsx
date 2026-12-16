@@ -34,6 +34,8 @@ import './app.scss';
 import 'react-toastify/dist/ReactToastify.css';
 import '../components/bot-notification/bot-notification.scss';
 
+const ACCOUNT_DETAILS_WAIT_MS = 30000;
+
 const AppContent = observer(() => {
     const [is_api_initialized, setIsApiInitialized] = React.useState(false);
     const [is_loading, setIsLoading] = React.useState(true);
@@ -264,6 +266,18 @@ const AppContent = observer(() => {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [client.is_landing_company_loaded, is_api_initialized, client.loginid]);
+
+    // Safety net: if the account details never arrive (lost in a network glitch, or refused by the server), don't
+    // keep a logged-in user on "Initializing Deriv Bot account..." for ever.
+    React.useEffect(() => {
+        if (!is_loading || !client.is_logged_in || !is_api_initialized || client.is_landing_company_loaded) return;
+        const timeout = setTimeout(() => {
+            console.warn('[connection] [account] account details still missing: showing the dashboard anyway');
+            changeActiveSymbolLoadingState();
+        }, ACCOUNT_DETAILS_WAIT_MS);
+        return () => clearTimeout(timeout);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [is_loading, client.is_logged_in, is_api_initialized, client.is_landing_company_loaded]);
 
     useEffect(() => {
         initDatadog(true);

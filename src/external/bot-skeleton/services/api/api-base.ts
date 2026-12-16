@@ -22,6 +22,8 @@ import { DISCONNECT_ERROR, generateDerivApiInstance, V2GetActiveClientId, V2GetA
 import chart_api from './chart-api';
 import { getOptionsSession, optionsBotToken, TOptionsSession } from './options-session';
 
+export const API_RESUBSCRIBED_EVENT = 'api.resubscribed';
+
 type CurrentSubscription = {
     id: string;
     unsubscribe: () => void;
@@ -467,6 +469,9 @@ class APIBase {
 
         const streamsToSubscribe = ['balance', 'transaction', 'proposal_open_contract'];
 
+        // The account's streams are (re)started after every sign-in, a reconnect included: a running bot asks for
+        // what it missed meanwhile (see OpenContract.recoverOpenContract).
+        globalObserver.emit(API_RESUBSCRIBED_EVENT);
         await Promise.all(streamsToSubscribe.map(subscribeToStream));
     }
 
