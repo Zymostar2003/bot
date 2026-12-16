@@ -1247,6 +1247,39 @@ const ProfileSheet = ({
     );
 };
 
+/**
+ * Fits the chat to the part of the screen the keyboard leaves free. Phone browsers open the keyboard over the page
+ * without resizing it, so a full-screen panel's message box would sit under the keyboard. The visual viewport is
+ * the visible part: the panel follows its top and height (the stylesheet uses them on phones only).
+ */
+const useKeyboardSafeArea = (panel: React.RefObject<HTMLElement>, onResize: () => void) => {
+    const resized = React.useRef(onResize);
+    resized.current = onResize;
+    React.useEffect(() => {
+        const viewport = window.visualViewport;
+        if (!viewport) return undefined;
+        let frame = 0;
+        const update = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                const el = panel.current;
+                if (!el) return;
+                el.style.setProperty('--social-chat-top', `${Math.max(0, viewport.offsetTop)}px`);
+                el.style.setProperty('--social-chat-height', `${viewport.height}px`);
+                resized.current();
+            });
+        };
+        update();
+        viewport.addEventListener('resize', update);
+        viewport.addEventListener('scroll', update);
+        return () => {
+            cancelAnimationFrame(frame);
+            viewport.removeEventListener('resize', update);
+            viewport.removeEventListener('scroll', update);
+        };
+    }, [panel]);
+};
+
 const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeLike[] }) => {
     const [search, setSearch] = React.useState<string | null>(null);
     const names = React.useMemo(() => roomNames(state.messages), [state.messages]);
@@ -1258,6 +1291,11 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
         setSearch(tag);
     };
     const list_ref = React.useRef<HTMLUListElement>(null);
+    const panel_ref = React.useRef<HTMLElement>(null);
+    useKeyboardSafeArea(panel_ref, () => {
+        // Keep the newest message in view when the keyboard opens and the list gets shorter.
+        if (at_bottom.current && list_ref.current) list_ref.current.scrollTop = list_ref.current.scrollHeight;
+    });
     const at_bottom = React.useRef(true);
     const [new_below, setNewBelow] = React.useState(0);
     const [menu, setMenu] = React.useState<string | null>(null);
@@ -1324,6 +1362,7 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
 
     return (
         <section
+            ref={panel_ref}
             className='social-chat'
             role='dialog'
             aria-label={localize('Community chat')}

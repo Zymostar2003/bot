@@ -92,10 +92,12 @@
     font-size: 1.4rem;
     overflow: hidden;
 
+    // Phones: the whole screen above the keyboard. The chat sets --social-chat-top and --social-chat-height
+    // from the visual viewport, because the browser does not shrink the page when the keyboard opens.
     @include mobile-or-tablet-screen {
-        inset: 0;
+        inset: var(--social-chat-top, 0) 0 auto;
         width: auto;
-        height: 100%;
+        height: var(--social-chat-height, 100%);
         border: 0;
         border-radius: 0;
     }
