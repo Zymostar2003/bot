@@ -163,6 +163,84 @@ export async function fetchHistoryBatch(
     });
 }
 
+// ── Long history (used by the Smart Analysis pattern tester) ─────────────
+// Deriv returns a limited number of ticks per request (HISTORY_PAGE at most), so this pages backwards from the latest tick over one
+// dedicated socket until `total` ticks are in, the market has no older ticks, or `timeoutMs` runs out. Resolves
+// with whatever arrived (oldest first) and the market's decimal places.
+export const HISTORY_PAGE = 5000;
+
+export function fetchLongHistory(
+    symbol: string,
+    total: number,
+    options?: { timeoutMs?: number; onProgress?: (received: number, total: number) => void }
+): Promise<{ ticks: TTick[]; pip_size?: number }> {
+    const timeoutMs = options?.timeoutMs ?? 60000;
+    return new Promise(resolve => {
+        let ticks: TTick[] = [];
+        let pip_size: number | undefined;
+        let ws: WebSocket | null = null;
+        let is_done = false;
+
+        const finish = () => {
+            if (is_done) return;
+            is_done = true;
+            clearTimeout(timer);
+            if (ws) {
+                ws.onopen = null;
+                ws.onmessage = null;
+                ws.onerror = null;
+                ws.onclose = null;
+                try {
+                    ws.close();
+                } catch {
+                    /* ignore */
+                }
+            }
+            resolve({ ticks, pip_size });
+        };
+        const timer = setTimeout(finish, timeoutMs);
+
+        const requestPage = (end: number | 'latest') => {
+            const count = Math.min(HISTORY_PAGE, total - ticks.length);
+            ws?.send(JSON.stringify({ ticks_history: symbol, count, end, style: 'ticks' }));
+        };
+
+        try {
+            ws = openDerivSocket();
+        } catch {
+            finish();
+            return;
+        }
+        ws.onopen = () => requestPage('latest');
+        ws.onmessage = (event: MessageEvent) => {
+            let data: any;
+            try {
+                data = JSON.parse(event.data);
+            } catch {
+                return;
+            }
+            if (data?.msg_type !== 'history') return;
+            if (data.error || !data.history) return finish();
+            if (typeof data.pip_size === 'number') pip_size = data.pip_size;
+            const prices: (number | string)[] = data.history.prices || [];
+            const times: number[] = data.history.times || [];
+            const page: TTick[] = prices.map((price, i) => ({
+                epoch: times[i],
+                quote: typeof price === 'number' ? price : parseFloat(price),
+            }));
+            const oldest = ticks[0]?.epoch ?? Infinity;
+            const older = page.filter(t => t.epoch < oldest);
+            ticks = [...older, ...ticks];
+            options?.onProgress?.(ticks.length, total);
+            // Pages can be shorter than asked (the public server sends up to 2000): stop only when nothing older came.
+            if (!older.length || ticks.length >= total) return finish();
+            requestPage(ticks[0].epoch - 1);
+        };
+        ws.onerror = finish;
+        ws.onclose = finish;
+    });
+}
+
 // ── Persistent Stream Client (used by Signal Engine, Smart Analysis, Scanner, Agent) ────
 export type TStreamCallbacks = {
     onTick?: (tick: TTick, pip_size: number, allTicks: TTick[]) => void;
