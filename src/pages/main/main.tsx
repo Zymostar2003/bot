@@ -11,7 +11,10 @@ import Tabs from '@/components/shared_ui/tabs/tabs';
 import TradingViewModal from '@/components/trading-view-chart/trading-view-modal';
 import { DBOT_TABS, TAB_IDS } from '@/constants/bot-contents';
 import { api_base, updateWorkspaceName } from '@/external/bot-skeleton';
-import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import {
+    CONNECTION_STATUS,
+    connectionStatus$,
+} from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isDbotRTL } from '@/external/bot-skeleton/utils/workspace';
 import { useOauth2 } from '@/hooks/auth/useOauth2';
 import { useApiBase } from '@/hooks/useApiBase';
@@ -43,6 +46,11 @@ import ChartModal from '../chart/chart-modal';
 import Dashboard from '../dashboard';
 import RunStrategy from '../dashboard/run-strategy';
 import './main.scss';
+
+/** How long a running bot waits for a lost connection to come back before it is stopped. */
+export const BOT_OUTAGE_GRACE_MS = 60000;
+
+const isBotRunningOnPage = () => document.getElementById('db-animation__stop-button') !== null;
 
 // Every tab's code is fetched in the background after start-up (preloadTabCode below), like DTrader's single
 // bundle, and a tab opened while offline loads by itself once the connection is back.
@@ -169,17 +177,33 @@ const AppWrapper = observer(() => {
 
     const { onRenderTMBCheck, isTmbEnabled } = useTMB();
 
+    // A running bot rides out a short outage (a Wi-Fi glitch, a switch between Wi-Fi and data): the connection
+    // comes back by itself, the engine retries what it was doing and picks up a contract that ended meanwhile. It
+    // is stopped only if the connection stays down for BOT_OUTAGE_GRACE_MS. (Stopping at once, as before, put up a
+    // full-screen notice whose only buttons reloaded the page, which looked like a frozen page after every blip.)
+    const outage_timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     React.useEffect(() => {
-        if (connectionStatus !== CONNECTION_STATUS.OPENED) {
-            const is_bot_running = document.getElementById('db-animation__stop-button') !== null;
-            if (is_bot_running) {
-                clear();
-                stopBot();
-                api_base.setIsRunning(false);
-                setWebSocketState(false);
-            }
+        if (connectionStatus === CONNECTION_STATUS.OPENED) {
+            if (outage_timer.current) clearTimeout(outage_timer.current);
+            outage_timer.current = null;
+            return;
         }
+        if (outage_timer.current || !isBotRunningOnPage()) return;
+        outage_timer.current = setTimeout(() => {
+            outage_timer.current = null;
+            if (connectionStatus$.getValue() === CONNECTION_STATUS.OPENED || !isBotRunningOnPage()) return;
+            clear();
+            stopBot();
+            api_base.setIsRunning(false);
+            setWebSocketState(false);
+        }, BOT_OUTAGE_GRACE_MS);
     }, [clear, connectionStatus, setWebSocketState, stopBot]);
+    React.useEffect(
+        () => () => {
+            if (outage_timer.current) clearTimeout(outage_timer.current);
+        },
+        []
+    );
 
     React.useEffect(() => {
         if (is_open) {

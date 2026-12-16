@@ -1,6 +1,7 @@
 import { getRoundedNumber } from '@/components/shared';
 import { localize } from '@deriv-com/translations';
-import { api_base } from '../../api/api-base';
+import { observer as globalObserver } from '../../../utils/observer';
+import { API_RESUBSCRIBED_EVENT, api_base } from '../../api/api-base';
 import { contract as broadcastContract, contractCorrected, contractStatus, notify } from '../utils/broadcast';
 import { openContractReceived, sell } from './state/actions';
 import { canSettleFromTicks, settleFromTicks } from './tick-settle';
@@ -69,6 +70,23 @@ export default Engine =>
                 }
             });
             api_base.pushSubscription(subscription);
+
+            // Reconnected (Wi-Fi glitch): Deriv's stream only lists contracts still open, so a contract that ended
+            // while the page was offline would leave the bot waiting for ever. Ask for it by id instead.
+            const onResubscribed = () => this.recoverOpenContract();
+            globalObserver.register(API_RESUBSCRIBED_EVENT, onResubscribed);
+            api_base.pushSubscription({
+                unsubscribe: () => {
+                    if (globalObserver.isRegistered(API_RESUBSCRIBED_EVENT))
+                        globalObserver.unregister(API_RESUBSCRIBED_EVENT, onResubscribed);
+                },
+            });
+        }
+
+        recoverOpenContract() {
+            const contract_id = this.contractId;
+            if (!contract_id || this.isSold || !api_base.api) return;
+            Promise.resolve(api_base.api.send({ proposal_open_contract: 1, contract_id })).catch(() => undefined);
         }
 
         // The contract is over: totals, the journal, then the bot's After Purchase. `settled_early`: before Deriv's

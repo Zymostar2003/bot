@@ -295,7 +295,10 @@ export default class AppStore {
                                 });
                         });
                     }
-                    DBot.initializeInterpreter();
+                    // Not while a bot runs: this also fires when the socket reopens after a network glitch, and a new
+                    // interpreter would end the running bot's session (it then looked running but never traded again).
+                    // The running bot keeps working on the new socket (api_base hands it every message).
+                    if (!api_base.is_running) DBot.initializeInterpreter();
                 }
             }
         );
