@@ -429,4 +429,28 @@ describe('SocialChat', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Mute new messages' }));
         expect(screen.getByRole('button', { name: 'Turn sound on' })).toHaveAttribute('aria-pressed', 'true');
     });
+
+    it('fits the chat above the phone keyboard', async () => {
+        const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 });
+        Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+        const frame = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => {
+            cb(0);
+            return 0;
+        });
+        try {
+            await openWith([]);
+            const panel = screen.getByTestId('dt_social_chat');
+            expect(panel.style.getPropertyValue('--social-chat-height')).toBe('800px');
+            // The keyboard opens: the visible part of the page is 400px high and scrolled down by 120px.
+            Object.assign(viewport, { height: 400, offsetTop: 120 });
+            act(() => {
+                viewport.dispatchEvent(new Event('resize'));
+            });
+            expect(panel.style.getPropertyValue('--social-chat-height')).toBe('400px');
+            expect(panel.style.getPropertyValue('--social-chat-top')).toBe('120px');
+        } finally {
+            frame.mockRestore();
+            delete (window as { visualViewport?: unknown }).visualViewport;
+        }
+    });
 });
