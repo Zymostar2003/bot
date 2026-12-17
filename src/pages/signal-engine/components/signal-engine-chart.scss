@@ -118,11 +118,13 @@
         right: 8.4rem;
         z-index: 2;
         display: inline-flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.3rem 0.8rem;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.1rem;
         width: fit-content;
-        max-width: calc(100% - 9.2rem);
+
+        // Clear of the price scale and the level labels drawn beside it (DOJI OPEN, WICK LOW…).
+        max-width: calc(100% - 21rem);
         padding: 0.3rem 0.7rem;
         border-radius: 0.8rem;
         background: var(--general-main-1);
@@ -131,6 +133,17 @@
         line-height: 1.4;
         color: var(--text-general);
         pointer-events: none;
+    }
+
+    &__doji-row {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 0.6rem;
+    }
+
+    &__doji-note {
+        color: var(--text-less-prominent);
     }
 
     // Digit circles panel, under the buttons; spans the chart left of the price axis.
