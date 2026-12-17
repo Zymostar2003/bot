@@ -1,4 +1,6 @@
+import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
+import { useStore } from '@/hooks/useStore';
 import RiseFallPanel from './components/rise-fall-panel';
 import RiseFallTrade from './components/rise-fall-trade';
 import SignalEngineToolbar from './components/signal-engine-toolbar';
@@ -12,8 +14,10 @@ import './signal-engine.scss';
 // store (signal_engine) rather than a separate one — see digit-psychology.tsx's header
 // comment for why.
 const SignalEngine = observer(() => {
+    // Desktop: the run panel (Summary / Transactions / Journal) opens on this tab too; leave its column free.
+    const { run_panel } = useStore();
     return (
-        <div className='signal-engine'>
+        <div className={classNames('signal-engine', { 'signal-engine--run-panel-open': run_panel.is_drawer_open })}>
             <div className='signal-engine__body'>
                 <aside className='signal-engine__sidebar'>
                     <SignalEngineToolbar />
