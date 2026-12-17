@@ -11,12 +11,11 @@ import {
     SeriesMarker,
     Time,
     UTCTimestamp,
-    WhitespaceData,
 } from 'lightweight-charts';
 import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
-import { canFindDoji, dojiLevelSeries, dojiWickTips, TDojiLevelPoint } from '@/utils/signal-engine/doji';
+import { canFindDoji, DOJI_FRAME_SECONDS, latestDojiLines, TDojiLevelPoint } from '@/utils/signal-engine/doji';
 import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
@@ -156,15 +155,18 @@ const toLineData = (points: (TGravitonPoint | TPulsePoint)[]): LineData<Time>[] 
         .map(p => ({ time: p.time as UTCTimestamp, value: p.value }))
         .sort((a, b) => (a.time as number) - (b.time as number));
 
-// 30-minute doji colours: opening level, closing level, wick tips.
+// Latest 30-minute doji colours: opening level, closing level, wick tips.
 export const DOJI_COLORS = { open: '#2563eb', close: '#d946ef', tip: '#f59e0b' };
 
-const toLevelData = (points: TDojiLevelPoint[]): (LineData<Time> | WhitespaceData<Time>)[] =>
-    points.map(p =>
-        p.value === undefined
-            ? { time: p.time as UTCTimestamp }
-            : { time: p.time as UTCTimestamp, value: p.value, ...(p.color ? { color: p.color } : {}) }
-    );
+const toLevelData = (points: TDojiLevelPoint[]): LineData<Time>[] =>
+    points.map(p => ({ time: p.time as UTCTimestamp, value: p.value }));
+
+// The half hour a doji covers, in local time: "14:30–15:00".
+const formatHalfHour = (start: number) => {
+    const hhmm = (epoch: number) =>
+        new Date(epoch * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    return `${hhmm(start)}–${hhmm(start + DOJI_FRAME_SECONDS)}`;
+};
 
 const toMarkers = (markers: TChartMarker[]): SeriesMarker<Time>[] =>
     markers.map(m => ({
@@ -266,13 +268,14 @@ const SignalEngineChart = observer(() => {
         toggleIndicator,
     } = signal_engine;
     const show_doji = indicator_visibility.doji;
+    const latest_doji = doji_30m[doji_30m.length - 1];
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
     const candle_series_ref = React.useRef<ISeriesApi<'Candlestick'> | null>(null);
     const graviton_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
-    // Doji: opening and closing levels (transparent between doji), wick tip dots.
+    // Latest doji: opening, closing and wick-tip levels carried to the current candle, dots on the tips.
     const doji_series_ref = React.useRef<Record<string, ISeriesApi<'Line'>> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
@@ -371,32 +374,37 @@ const SignalEngineChart = observer(() => {
             title: 'PULSE',
         });
 
-        const levelSeries = (color: string) =>
+        // A level carried to the current candle, its price labelled on the axis.
+        const levelSeries = (color: string, title: string, tip = false) =>
             chart.addLineSeries({
                 color,
-                lineWidth: 2,
+                lineWidth: tip ? 1 : 2,
+                lineStyle: tip ? LineStyle.Dashed : LineStyle.Solid,
                 crosshairMarkerVisible: false,
-                lastValueVisible: false,
+                lastValueVisible: true,
                 priceLineVisible: false,
                 priceScaleId: 'right',
+                title,
             });
-        // Dots only (no line): the exact price of each wick's tip.
-        const tipSeries = () =>
+        // A dot (no line) on the exact price of a wick's tip.
+        const tipDot = () =>
             chart.addLineSeries({
                 color: DOJI_COLORS.tip,
                 lineVisible: false,
                 pointMarkersVisible: true,
-                pointMarkersRadius: 3.5,
+                pointMarkersRadius: 4,
                 crosshairMarkerVisible: false,
                 lastValueVisible: false,
                 priceLineVisible: false,
                 priceScaleId: 'right',
             });
         doji_series_ref.current = {
-            open: levelSeries(DOJI_COLORS.open),
-            close: levelSeries(DOJI_COLORS.close),
-            highs: tipSeries(),
-            lows: tipSeries(),
+            open: levelSeries(DOJI_COLORS.open, 'DOJI OPEN'),
+            close: levelSeries(DOJI_COLORS.close, 'DOJI CLOSE'),
+            high: levelSeries(DOJI_COLORS.tip, 'WICK HIGH', true),
+            low: levelSeries(DOJI_COLORS.tip, 'WICK LOW', true),
+            high_tip: tipDot(),
+            low_tip: tipDot(),
         };
 
         chart_ref.current = chart;
@@ -460,26 +468,19 @@ const SignalEngineChart = observer(() => {
         pulse_series.setData(indicator_visibility.pulse ? toLineData(pulse_data) : []);
     }, [pulse_data, indicator_visibility.pulse]);
 
-    // ── 30-minute doji: opening and closing levels across the half hour, dots on the wick tips ──
+    // ── Latest 30-minute doji: its open, close and wick tips carried across to the current price ──
     React.useEffect(() => {
         const series = doji_series_ref.current;
         if (!series) return;
-        const doji = show_doji ? doji_30m : [];
-        // A 30-minute chart has one candle per doji: show the level as a dot on it, as a line can't be one point.
-        const is_single = granularity >= 1800;
-        series.open.applyOptions({ lineVisible: !is_single, pointMarkersVisible: is_single, pointMarkersRadius: 3 });
-        series.close.applyOptions({ lineVisible: !is_single, pointMarkersVisible: is_single, pointMarkersRadius: 3 });
-        const has_doji = doji.length > 0;
-        series.open.setData(
-            has_doji ? toLevelData(dojiLevelSeries(doji, candle_history, 'open', DOJI_COLORS.open, is_single)) : []
-        );
-        series.close.setData(
-            has_doji ? toLevelData(dojiLevelSeries(doji, candle_history, 'close', DOJI_COLORS.close, is_single)) : []
-        );
-        const tips = dojiWickTips(doji);
-        series.highs.setData(toLevelData(tips.highs));
-        series.lows.setData(toLevelData(tips.lows));
-    }, [doji_30m, show_doji, candle_history, granularity]);
+        const now = candle_history.reduce((latest, c) => Math.max(latest, c.epoch), 0);
+        const lines = show_doji ? latestDojiLines(doji_30m, now) : null;
+        series.open.setData(lines ? toLevelData(lines.open) : []);
+        series.close.setData(lines ? toLevelData(lines.close) : []);
+        series.high.setData(lines ? toLevelData(lines.high) : []);
+        series.low.setData(lines ? toLevelData(lines.low) : []);
+        series.high_tip.setData(lines ? toLevelData(lines.high.slice(0, 1)) : []);
+        series.low_tip.setData(lines ? toLevelData(lines.low.slice(0, 1)) : []);
+    }, [doji_30m, show_doji, candle_history]);
 
     // ── Graviton×Pulse crossover markers (reference: _fireGravitonPulseSignal, line 12730) ──
     React.useEffect(() => {
@@ -513,7 +514,7 @@ const SignalEngineChart = observer(() => {
                 </button>
                 <button
                     type='button'
-                    aria-label='Mark 30-minute doji'
+                    aria-label='Mark the latest 30-minute doji'
                     aria-pressed={show_doji}
                     className={`signal-engine-chart__doji-toggle${
                         show_doji ? ' signal-engine-chart__doji-toggle--active' : ''
@@ -527,20 +528,12 @@ const SignalEngineChart = observer(() => {
                 <div className='signal-engine-chart__doji' role='status'>
                     {canFindDoji(granularity) ? (
                         <>
-                            <strong>{localize('Doji 30m')}</strong>
-                            <span className='signal-engine-chart__doji-key'>
-                                <i style={{ background: DOJI_COLORS.open }} />
-                                {localize('open')}
+                            <strong>{localize('Latest doji 30m')}</strong>
+                            <span>
+                                {latest_doji
+                                    ? formatHalfHour(latest_doji.frame_start)
+                                    : localize('none in the loaded history')}
                             </span>
-                            <span className='signal-engine-chart__doji-key'>
-                                <i style={{ background: DOJI_COLORS.close }} />
-                                {localize('close')}
-                            </span>
-                            <span className='signal-engine-chart__doji-key'>
-                                <i className='signal-engine-chart__doji-dot' style={{ background: DOJI_COLORS.tip }} />
-                                {localize('wick tips')}
-                            </span>
-                            <span>{localize('{{count}} found', { count: doji_30m.length })}</span>
                         </>
                     ) : (
                         localize('Doji 30m: pick a time frame of 30 min or less')
