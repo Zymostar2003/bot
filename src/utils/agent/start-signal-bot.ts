@@ -26,7 +26,9 @@ let stop_watch: IReactionDisposer | null = null;
 export const startSignalBot = async (
     pick: TRiskManagerPick & { label: string },
     requested_mode: TStartMode,
-    { run_panel, dashboard }: TStores
+    { run_panel, dashboard }: TStores,
+    /** Dashboard tab to go back to once Run has been pressed (the Signal Engine stays on its chart). */
+    { return_tab }: { return_tab?: number } = {}
 ) => {
     // Matches/Differs have no pullback to wait for: the buttons don't offer AI mode for them, and if asked anyway
     // the bot runs plainly.
@@ -47,6 +49,7 @@ export const startSignalBot = async (
     if (mode === 'ai') aiMode.arm(plan);
     const previous_run = run_panel.run_id;
     await run_panel.onRunButtonClick({ quiet: true });
+    if (return_tab !== undefined) dashboard.setActiveTab(return_tab);
     if (mode !== 'ai') return;
     const this_run = run_panel.run_id;
     if (this_run === previous_run) {

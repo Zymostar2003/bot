@@ -69,4 +69,16 @@ describe('startSignalBot and AI mode', () => {
         await startSignalBot(pick('DIFFERS 4', 'DIGITDIFF'), 'ai', stores);
         expect(aiMode.is_armed).toBe(false);
     });
+
+    it('runs a Rise bot and goes back to the tab it came from', async () => {
+        const stores = makeStores();
+        await startSignalBot({ ...pick('RISE'), contract: 'CALL' }, 'auto', stores, { return_tab: 6 });
+        expect(openRiskManagerBot).toHaveBeenLastCalledWith(
+            expect.objectContaining({ contract: 'CALL', symbol: 'R_10' }),
+            { quiet: true }
+        );
+        expect(stores.run_panel.runs).toBe(1);
+        // Bot Builder first (to show the loaded bot), then back.
+        expect(stores.dashboard.setActiveTab.mock.calls).toEqual([[1], [6]]);
+    });
 });
