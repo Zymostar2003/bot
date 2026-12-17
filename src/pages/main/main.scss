@@ -92,9 +92,8 @@
                 background-color: #93c5fd;
                 transition: none;
 
-                // On desktop the tabs wrap onto two rows, but this line is positioned for a
-                // single row and would land under the wrong row. The active tab keeps its dark
-                // background (&__active) as the marker.
+                // Hidden on desktop: the active tab keeps its dark background (&__active) as
+                // the marker, and the line would lag behind while the row scrolls.
                 @include desktop-screen {
                     display: none;
                 }
@@ -116,11 +115,28 @@
                 box-sizing: border-box;
 
                 @include desktop-screen {
-                    // The blue bar spans the full page width and every tab stays visible: tabs
-                    // wrap onto more rows instead of hiding behind a horizontal scroll. The
-                    // Run controls live in their own strip below the bar (.main__run-bar), so
-                    // the bar no longer reserves room for them.
-                    flex-wrap: wrap;
+                    // One row across the full page width: tabs that don't fit scroll sideways
+                    // (thin scrollbar, mouse wheel or trackpad) instead of wrapping onto a
+                    // second row. The Run controls live in their own strip below the bar
+                    // (.main__run-bar), so the bar reserves no room for them.
+                    flex-wrap: nowrap;
+                    overflow-x: auto;
+                    overflow-y: hidden;
+                    scrollbar-width: thin;
+                    scrollbar-color: rgb(255 255 255 / 45%) transparent;
+
+                    > * {
+                        flex-shrink: 0;
+                    }
+
+                    &::-webkit-scrollbar {
+                        height: 0.6rem;
+                    }
+
+                    &::-webkit-scrollbar-thumb {
+                        border-radius: 0.3rem;
+                        background: rgb(255 255 255 / 45%);
+                    }
                 }
 
                 @include mobile-or-tablet-screen {
