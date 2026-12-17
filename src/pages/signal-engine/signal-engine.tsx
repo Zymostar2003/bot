@@ -1,5 +1,6 @@
 import { observer } from 'mobx-react-lite';
 import RiseFallPanel from './components/rise-fall-panel';
+import RiseFallTrade from './components/rise-fall-trade';
 import SignalEngineToolbar from './components/signal-engine-toolbar';
 import './signal-engine.scss';
 
@@ -16,6 +17,7 @@ const SignalEngine = observer(() => {
             <div className='signal-engine__body'>
                 <aside className='signal-engine__sidebar'>
                     <SignalEngineToolbar />
+                    <RiseFallTrade />
                 </aside>
                 <main className='signal-engine__main'>
                     <RiseFallPanel />
