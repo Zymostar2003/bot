@@ -19,6 +19,7 @@ import { canFindDoji, DOJI_FRAME_SECONDS, latestDojiLines, TDojiLevelPoint } fro
 import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
+import { DojiLevelsPrimitive } from './doji-levels-primitive';
 import './signal-engine-chart.scss';
 
 // Candle spacing in px (the candle body is ~80% of it). Phones get 8px (~40 candles on screen)
@@ -277,6 +278,7 @@ const SignalEngineChart = observer(() => {
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     // Latest doji: opening, closing and wick-tip levels carried to the current candle, dots on the tips.
     const doji_series_ref = React.useRef<Record<string, ISeriesApi<'Line'>> | null>(null);
+    const doji_levels_ref = React.useRef<DojiLevelsPrimitive | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
     const [v_scale, setVScale] = React.useState(1);
@@ -374,12 +376,11 @@ const SignalEngineChart = observer(() => {
             title: 'PULSE',
         });
 
-        // A level carried to the current candle, its price labelled on the axis.
-        const levelSeries = (color: string, title: string, tip = false) =>
+        // A level's price label on the axis; the line itself is drawn by the primitive below, out to the scale.
+        const levelSeries = (color: string, title: string) =>
             chart.addLineSeries({
                 color,
-                lineWidth: tip ? 1 : 2,
-                lineStyle: tip ? LineStyle.Dashed : LineStyle.Solid,
+                lineVisible: false,
                 crosshairMarkerVisible: false,
                 lastValueVisible: true,
                 priceLineVisible: false,
@@ -401,11 +402,15 @@ const SignalEngineChart = observer(() => {
         doji_series_ref.current = {
             open: levelSeries(DOJI_COLORS.open, 'DOJI OPEN'),
             close: levelSeries(DOJI_COLORS.close, 'DOJI CLOSE'),
-            high: levelSeries(DOJI_COLORS.tip, 'WICK HIGH', true),
-            low: levelSeries(DOJI_COLORS.tip, 'WICK LOW', true),
+            high: levelSeries(DOJI_COLORS.tip, 'WICK HIGH'),
+            low: levelSeries(DOJI_COLORS.tip, 'WICK LOW'),
             high_tip: tipDot(),
             low_tip: tipDot(),
         };
+
+        const doji_levels = new DojiLevelsPrimitive();
+        candle_series.attachPrimitive(doji_levels);
+        doji_levels_ref.current = doji_levels;
 
         chart_ref.current = chart;
         candle_series_ref.current = candle_series;
@@ -419,6 +424,7 @@ const SignalEngineChart = observer(() => {
             graviton_series_ref.current = null;
             pulse_series_ref.current = null;
             doji_series_ref.current = null;
+            doji_levels_ref.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -468,7 +474,7 @@ const SignalEngineChart = observer(() => {
         pulse_series.setData(indicator_visibility.pulse ? toLineData(pulse_data) : []);
     }, [pulse_data, indicator_visibility.pulse]);
 
-    // ── Latest 30-minute doji: its open, close and wick tips carried across to the current price ──
+    // ── Latest 30-minute doji: its open, close and wick tips carried across to the price scale ──
     React.useEffect(() => {
         const series = doji_series_ref.current;
         if (!series) return;
@@ -480,6 +486,16 @@ const SignalEngineChart = observer(() => {
         series.low.setData(lines ? toLevelData(lines.low) : []);
         series.high_tip.setData(lines ? toLevelData(lines.high.slice(0, 1)) : []);
         series.low_tip.setData(lines ? toLevelData(lines.low.slice(0, 1)) : []);
+        doji_levels_ref.current?.setLevels(
+            lines
+                ? [
+                      { from: lines.high[0].time, price: lines.high[0].value, color: DOJI_COLORS.tip, dashed: true },
+                      { from: lines.low[0].time, price: lines.low[0].value, color: DOJI_COLORS.tip, dashed: true },
+                      { from: lines.open[0].time, price: lines.open[0].value, color: DOJI_COLORS.open },
+                      { from: lines.close[0].time, price: lines.close[0].value, color: DOJI_COLORS.close },
+                  ]
+                : []
+        );
     }, [doji_30m, show_doji, candle_history]);
 
     // ── Graviton×Pulse crossover markers (reference: _fireGravitonPulseSignal, line 12730) ──

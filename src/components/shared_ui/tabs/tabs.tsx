@@ -140,6 +140,25 @@ const Tabs = ({
         active_tab_ref.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }, [active_tab_index]);
 
+    // A mouse wheel only scrolls up and down: over a tab row that overflows sideways (the desktop
+    // nav bar is one scrolling row), turn it into sideways scrolling. The page scrolls as usual
+    // once the row is at its end, and trackpads' own sideways swipes pass straight through.
+    React.useEffect(() => {
+        const list = tabs_wrapper_ref.current;
+        if (!list) return undefined;
+        const onWheel = (event: WheelEvent) => {
+            if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+            const max_left = list.scrollWidth - list.clientWidth;
+            if (max_left <= 0) return;
+            const can_scroll = event.deltaY > 0 ? list.scrollLeft < max_left - 1 : list.scrollLeft > 0;
+            if (!can_scroll) return;
+            event.preventDefault();
+            list.scrollLeft += event.deltaY;
+        };
+        list.addEventListener('wheel', onWheel, { passive: false });
+        return () => list.removeEventListener('wheel', onWheel);
+    }, []);
+
     const onClickTabItem = (index: number) => {
         if (should_update_hash) {
             const hash = children[index]?.props['data-hash'];
