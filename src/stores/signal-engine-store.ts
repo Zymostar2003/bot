@@ -14,6 +14,7 @@ import {
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { findDoji, TDoji } from '@/utils/signal-engine/doji';
+import { findDojiBreakouts, TDojiBreakout } from '@/utils/signal-engine/doji-breakout';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
 import { calcPulse } from '@/utils/signal-engine/pulse';
@@ -138,6 +139,7 @@ export default class SignalEngineStore {
             graviton_data: computed,
             pulse_data: computed,
             doji_30m: computed,
+            doji_breakouts: computed,
             vfpi_results: computed,
             vfpi_bias: computed,
             rf_gating: computed,
@@ -255,6 +257,11 @@ export default class SignalEngineStore {
     // 30-minute doji (opening, closing and wick tips), marked on the chart; empty on time frames above 30 min.
     get doji_30m(): TDoji[] {
         return findDoji(this.candle_history, this.granularity);
+    }
+
+    // Each doji's first close beyond its wick tips (by a share of the ATR), scored by whether it reached its target.
+    get doji_breakouts(): TDojiBreakout[] {
+        return findDojiBreakouts(this.candle_history, this.doji_30m);
     }
 
     // Changes only when a candle closes (the last candle in candle_history is still forming).
