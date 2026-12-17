@@ -13,6 +13,7 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
+import { findDoji, TDoji } from '@/utils/signal-engine/doji';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
 import { calcPulse } from '@/utils/signal-engine/pulse';
@@ -43,7 +44,7 @@ import { calcVFPI, getIndicatorBias } from '@/utils/signal-engine/vfpi';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse';
+type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse' | 'doji';
 
 type TIndicatorVisibility = Record<TIndicatorKey, boolean>;
 
@@ -86,7 +87,7 @@ export default class SignalEngineStore {
     tick_history: TTick[] = [];
     candle_history: TCandle[] = [];
     indicator_settings: TIndicatorSettings = { ...DEFAULT_INDICATOR_SETTINGS };
-    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true };
+    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, doji: true };
     sound_enabled = false;
     is_subscribed = false;
     network_latency = 0;
@@ -136,6 +137,7 @@ export default class SignalEngineStore {
             full_history: computed,
             graviton_data: computed,
             pulse_data: computed,
+            doji_30m: computed,
             vfpi_results: computed,
             vfpi_bias: computed,
             rf_gating: computed,
@@ -248,6 +250,11 @@ export default class SignalEngineStore {
 
     get pulse_data(): TPulsePoint[] {
         return calcPulse(this.candle_history, { period: this.smart_tuning?.config.pulse_period });
+    }
+
+    // 30-minute doji (opening, closing and wick tips), marked on the chart; empty on time frames above 30 min.
+    get doji_30m(): TDoji[] {
+        return findDoji(this.candle_history, this.granularity);
     }
 
     // Changes only when a candle closes (the last candle in candle_history is still forming).

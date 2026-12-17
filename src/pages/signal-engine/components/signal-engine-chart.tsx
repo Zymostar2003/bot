@@ -11,10 +11,12 @@ import {
     SeriesMarker,
     Time,
     UTCTimestamp,
+    WhitespaceData,
 } from 'lightweight-charts';
 import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
+import { canFindDoji, dojiLevelSeries, dojiWickTips, TDojiLevelPoint } from '@/utils/signal-engine/doji';
 import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
@@ -154,6 +156,16 @@ const toLineData = (points: (TGravitonPoint | TPulsePoint)[]): LineData<Time>[] 
         .map(p => ({ time: p.time as UTCTimestamp, value: p.value }))
         .sort((a, b) => (a.time as number) - (b.time as number));
 
+// 30-minute doji colours: opening level, closing level, wick tips.
+export const DOJI_COLORS = { open: '#2563eb', close: '#d946ef', tip: '#f59e0b' };
+
+const toLevelData = (points: TDojiLevelPoint[]): (LineData<Time> | WhitespaceData<Time>)[] =>
+    points.map(p =>
+        p.value === undefined
+            ? { time: p.time as UTCTimestamp }
+            : { time: p.time as UTCTimestamp, value: p.value, ...(p.color ? { color: p.color } : {}) }
+    );
+
 const toMarkers = (markers: TChartMarker[]): SeriesMarker<Time>[] =>
     markers.map(m => ({
         time: m.time as UTCTimestamp,
@@ -250,13 +262,18 @@ const SignalEngineChart = observer(() => {
         smart_tuning,
         smart_regime,
         last_smart_signal,
+        doji_30m,
+        toggleIndicator,
     } = signal_engine;
+    const show_doji = indicator_visibility.doji;
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
     const candle_series_ref = React.useRef<ISeriesApi<'Candlestick'> | null>(null);
     const graviton_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
+    // Doji: opening and closing levels (transparent between doji), wick tip dots.
+    const doji_series_ref = React.useRef<Record<string, ISeriesApi<'Line'>> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
     const [v_scale, setVScale] = React.useState(1);
@@ -354,6 +371,34 @@ const SignalEngineChart = observer(() => {
             title: 'PULSE',
         });
 
+        const levelSeries = (color: string) =>
+            chart.addLineSeries({
+                color,
+                lineWidth: 2,
+                crosshairMarkerVisible: false,
+                lastValueVisible: false,
+                priceLineVisible: false,
+                priceScaleId: 'right',
+            });
+        // Dots only (no line): the exact price of each wick's tip.
+        const tipSeries = () =>
+            chart.addLineSeries({
+                color: DOJI_COLORS.tip,
+                lineVisible: false,
+                pointMarkersVisible: true,
+                pointMarkersRadius: 3.5,
+                crosshairMarkerVisible: false,
+                lastValueVisible: false,
+                priceLineVisible: false,
+                priceScaleId: 'right',
+            });
+        doji_series_ref.current = {
+            open: levelSeries(DOJI_COLORS.open),
+            close: levelSeries(DOJI_COLORS.close),
+            highs: tipSeries(),
+            lows: tipSeries(),
+        };
+
         chart_ref.current = chart;
         candle_series_ref.current = candle_series;
         graviton_series_ref.current = graviton_series;
@@ -365,6 +410,7 @@ const SignalEngineChart = observer(() => {
             candle_series_ref.current = null;
             graviton_series_ref.current = null;
             pulse_series_ref.current = null;
+            doji_series_ref.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -387,6 +433,9 @@ const SignalEngineChart = observer(() => {
         candle_series.applyOptions({ priceFormat: price_format });
         graviton_series_ref.current?.applyOptions({ priceFormat: price_format });
         pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
+        Object.values(doji_series_ref.current ?? {}).forEach(series =>
+            series.applyOptions({ priceFormat: price_format })
+        );
         // No forced auto-fit here: it would undo the user's own vertical zoom on every tick.
         candle_series.setData(data);
 
@@ -410,6 +459,27 @@ const SignalEngineChart = observer(() => {
         if (!pulse_series) return;
         pulse_series.setData(indicator_visibility.pulse ? toLineData(pulse_data) : []);
     }, [pulse_data, indicator_visibility.pulse]);
+
+    // ── 30-minute doji: opening and closing levels across the half hour, dots on the wick tips ──
+    React.useEffect(() => {
+        const series = doji_series_ref.current;
+        if (!series) return;
+        const doji = show_doji ? doji_30m : [];
+        // A 30-minute chart has one candle per doji: show the level as a dot on it, as a line can't be one point.
+        const is_single = granularity >= 1800;
+        series.open.applyOptions({ lineVisible: !is_single, pointMarkersVisible: is_single, pointMarkersRadius: 3 });
+        series.close.applyOptions({ lineVisible: !is_single, pointMarkersVisible: is_single, pointMarkersRadius: 3 });
+        const has_doji = doji.length > 0;
+        series.open.setData(
+            has_doji ? toLevelData(dojiLevelSeries(doji, candle_history, 'open', DOJI_COLORS.open, is_single)) : []
+        );
+        series.close.setData(
+            has_doji ? toLevelData(dojiLevelSeries(doji, candle_history, 'close', DOJI_COLORS.close, is_single)) : []
+        );
+        const tips = dojiWickTips(doji);
+        series.highs.setData(toLevelData(tips.highs));
+        series.lows.setData(toLevelData(tips.lows));
+    }, [doji_30m, show_doji, candle_history, granularity]);
 
     // ── Graviton×Pulse crossover markers (reference: _fireGravitonPulseSignal, line 12730) ──
     React.useEffect(() => {
@@ -441,7 +511,42 @@ const SignalEngineChart = observer(() => {
                 >
                     0-9
                 </button>
+                <button
+                    type='button'
+                    aria-label='Mark 30-minute doji'
+                    aria-pressed={show_doji}
+                    className={`signal-engine-chart__doji-toggle${
+                        show_doji ? ' signal-engine-chart__doji-toggle--active' : ''
+                    }`}
+                    onClick={() => toggleIndicator('doji')}
+                >
+                    {localize('Doji')}
+                </button>
             </div>
+            {show_doji && candle_history.length > 0 && (
+                <div className='signal-engine-chart__doji' role='status'>
+                    {canFindDoji(granularity) ? (
+                        <>
+                            <strong>{localize('Doji 30m')}</strong>
+                            <span className='signal-engine-chart__doji-key'>
+                                <i style={{ background: DOJI_COLORS.open }} />
+                                {localize('open')}
+                            </span>
+                            <span className='signal-engine-chart__doji-key'>
+                                <i style={{ background: DOJI_COLORS.close }} />
+                                {localize('close')}
+                            </span>
+                            <span className='signal-engine-chart__doji-key'>
+                                <i className='signal-engine-chart__doji-dot' style={{ background: DOJI_COLORS.tip }} />
+                                {localize('wick tips')}
+                            </span>
+                            <span>{localize('{{count}} found', { count: doji_30m.length })}</span>
+                        </>
+                    ) : (
+                        localize('Doji 30m: pick a time frame of 30 min or less')
+                    )}
+                </div>
+            )}
             {!show_digits && candle_history.length > 0 && (
                 <SmartStatus tuning={smart_tuning} regime={smart_regime} last={last_smart_signal} />
             )}
