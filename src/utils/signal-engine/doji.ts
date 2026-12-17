@@ -91,41 +91,34 @@ export const findDoji = (candles: TCandle[], granularity: number, max_body_share
     return result.sort((a, b) => a.frame_start - b.frame_start);
 };
 
-export type TDojiLevelPoint = { time: number; value?: number; color?: string };
+export type TDojiLevelPoint = { time: number; value: number };
 
-/**
- * Chart data for one price level (the open or the close) of every doji: a point on every chart candle. The chart
- * draws each line segment in the colour of the point it starts from and joins its points across gaps, so the
- * segments inside a doji's half hour take `color` and every other segment is transparent. Candles outside a doji sit
- * on their own close, so the hidden points never stretch the price scale. With `dots_only` (one candle per doji, where
- * a line has no length) every doji candle is coloured, as the level is shown as a dot.
- */
-export const dojiLevelSeries = (
-    doji: TDoji[],
-    candles: { epoch: number; close: number }[],
-    level: 'open' | 'close',
-    color: string,
-    dots_only = false
-): TDojiLevelPoint[] => {
-    const levels = new Map<number, { value: number; is_last: boolean }>();
-    doji.forEach(d =>
-        d.candle_times.forEach((time, i) =>
-            levels.set(time, { value: d[level], is_last: i === d.candle_times.length - 1 })
-        )
-    );
-    const closes = new Map<number, number>();
-    candles.forEach(c => closes.set(c.epoch, c.close));
-    return [...closes.keys()]
-        .sort((a, b) => a - b)
-        .map(time => {
-            const on = levels.get(time);
-            if (!on) return { time, value: closes.get(time), color: 'transparent' };
-            return { time, value: on.value, color: on.is_last && !dots_only ? 'transparent' : color };
-        });
+export type TDojiLines = {
+    open: TDojiLevelPoint[];
+    close: TDojiLevelPoint[];
+    high: TDojiLevelPoint[];
+    low: TDojiLevelPoint[];
 };
 
-/** The wick tips as points (time and price): highs and lows. */
-export const dojiWickTips = (doji: TDoji[]) => ({
-    highs: doji.map(d => ({ time: d.high_time, value: d.high })),
-    lows: doji.map(d => ({ time: d.low_time, value: d.low })),
-});
+/**
+ * The newest doji's levels carried forward to the current candle (`now`): the open from where the half hour opened,
+ * the close from its last candle, and each wick tip from the candle that reached it. A level that starts on the
+ * current candle is a single point.
+ */
+export const latestDojiLines = (doji: TDoji[], now: number): TDojiLines | null => {
+    const latest = doji[doji.length - 1];
+    if (!latest) return null;
+    const line = (from: number, value: number): TDojiLevelPoint[] =>
+        now > from
+            ? [
+                  { time: from, value },
+                  { time: now, value },
+              ]
+            : [{ time: from, value }];
+    return {
+        open: line(latest.candle_times[0], latest.open),
+        close: line(latest.candle_times[latest.candle_times.length - 1], latest.close),
+        high: line(latest.high_time, latest.high),
+        low: line(latest.low_time, latest.low),
+    };
+};

@@ -1,4 +1,4 @@
-import { canFindDoji, dojiLevelSeries, dojiWickTips, findDoji, isDoji } from '../doji';
+import { canFindDoji, findDoji, isDoji, latestDojiLines } from '../doji';
 
 const HALF_HOUR = 1800;
 const T0 = 1_700_000_000 - (1_700_000_000 % HALF_HOUR); // a half-hour boundary
@@ -72,7 +72,7 @@ describe('30-minute doji', () => {
         expect(doji[0]).toMatchObject({ frame_start: T0, high_time: T0, low_time: T0, candle_times: [T0] });
     });
 
-    it('colours only the segments inside each doji, hiding the joins between them', () => {
+    it("carries the newest doji's open, close and wick tips to the current candle", () => {
         const candles = [
             ...halfHour(T0, { open: 100, close: 100, high: 101, low: 99 }),
             ...halfHour(T0 + HALF_HOUR, { open: 100, close: 100.05, high: 100.8, low: 99.5 }),
@@ -81,27 +81,37 @@ describe('30-minute doji', () => {
         const doji = findDoji(candles, 60);
         expect(doji).toHaveLength(2);
 
-        const open = dojiLevelSeries(doji, candles, 'open', 'blue');
-        expect(open).toHaveLength(90);
-        // Both doji sit at 100: coloured up to their last minute, which starts a hidden segment.
-        expect(open.slice(0, 29).every(p => p.value === 100 && p.color === 'blue')).toBe(true);
-        expect(open[29]).toMatchObject({ value: 100, color: 'transparent' });
-        expect(open.slice(30, 59).every(p => p.value === 100 && p.color === 'blue')).toBe(true);
-        expect(open[59].color).toBe('transparent');
-        // Outside a doji: hidden, on the candle's own close.
-        expect(open.slice(60).every((p, i) => p.color === 'transparent' && p.value === candles[60 + i].close)).toBe(
-            true
+        const now = T0 + 3 * HALF_HOUR - 60; // the last candle on the chart
+        const start = T0 + HALF_HOUR; // the newest doji: the second half hour
+        expect(latestDojiLines(doji, now)).toEqual({
+            open: [
+                { time: start, value: 100 },
+                { time: now, value: 100 },
+            ],
+            close: [
+                { time: start + 29 * 60, value: 100.05 },
+                { time: now, value: 100.05 },
+            ],
+            high: [
+                { time: start + 600, value: 100.8 },
+                { time: now, value: 100.8 },
+            ],
+            low: [
+                { time: start + 1200, value: 99.5 },
+                { time: now, value: 99.5 },
+            ],
+        });
+    });
+
+    it('draws a single point for a level that starts on the current candle, and nothing without a doji', () => {
+        const [doji] = findDoji(
+            [
+                { epoch: T0, open: 100, close: 100.01, high: 100.5, low: 99.5 },
+                { epoch: T0 + HALF_HOUR, open: 1, close: 2, high: 2, low: 1 },
+            ],
+            1800
         );
-
-        // One candle per doji (30-minute chart): the doji candle itself is coloured, shown as a dot.
-        const single = dojiLevelSeries([doji[0]], [{ epoch: T0, close: 100 }], 'close', 'pink', true);
-        expect(single).toEqual([{ time: T0, value: 100, color: 'pink' }]);
-
-        const tips = dojiWickTips(doji);
-        expect(tips.highs).toEqual([
-            { time: T0 + 600, value: 101 },
-            { time: T0 + HALF_HOUR + 600, value: 100.8 },
-        ]);
-        expect(tips.lows.map(p => p.value)).toEqual([99, 99.5]);
+        expect(latestDojiLines([doji], T0)?.open).toEqual([{ time: T0, value: 100 }]);
+        expect(latestDojiLines([], T0)).toBeNull();
     });
 });

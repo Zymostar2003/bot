@@ -133,25 +133,6 @@
         pointer-events: none;
     }
 
-    &__doji-key {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.3rem;
-
-        i {
-            display: inline-block;
-            width: 1.2rem;
-            height: 0.3rem;
-            border-radius: 0.2rem;
-        }
-
-        i.signal-engine-chart__doji-dot {
-            width: 0.7rem;
-            height: 0.7rem;
-            border-radius: 50%;
-        }
-    }
-
     // Digit circles panel, under the buttons; spans the chart left of the price axis.
     &__digits-wrap {
         position: absolute;
