@@ -1,5 +1,5 @@
 import { TFullHistoryTick } from '@/utils/signal-engine/types';
-import { ATOM_RECENT, ATOM_WINDOW, atomSides, checkAtomFlow, readAtoms } from '../digit-atoms';
+import { ATOM_RECENT, ATOM_WINDOW, atomSides, checkAtomFlow, readAtoms, scanAtoms } from '../digit-atoms';
 
 const tick = (digit: number, diff = 1): TFullHistoryTick => ({ price: 100 + digit / 100, digit, diff, time: 0 });
 
@@ -68,5 +68,24 @@ describe('checkAtomFlow', () => {
         const history = [...randomDigits(500, 3), ...randomDigits(500, 5).map((t, i) => (i % 2 ? tick(9) : t))];
         const check = checkAtomFlow(history, atomSides('digits', null));
         expect(check.gaining.held / check.gaining.samples).toBeGreaterThan(check.gaining.chance + 0.2);
+    });
+});
+
+describe('scanAtoms', () => {
+    it('ranks markets by their fastest gaining side and skips thin ones', () => {
+        const calm = randomDigits(1000, 21);
+        const surging = [...randomDigits(900, 23), ...Array.from({ length: ATOM_RECENT }, () => tick(4))];
+        const rows = scanAtoms(
+            new Map([
+                ['R_10', calm],
+                ['R_50', surging],
+                ['R_25', randomDigits(50, 2)],
+            ]),
+            atomSides('even_odd', null)
+        );
+        expect(rows.map(r => r.symbol)).toEqual(['R_50', 'R_10']);
+        expect(rows[0].top.key).toBe('even');
+        expect(rows[0].top.state).toBe('gaining');
+        expect(rows[0].giver?.key).toBe('odd');
     });
 });

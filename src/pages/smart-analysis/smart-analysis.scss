@@ -667,11 +667,6 @@ $smart-analysis-compact-width: 640px;
         font-weight: 700;
     }
 
-    &__intro,
-    &__note {
-        color: var(--text-less-prominent);
-    }
-
     &__group {
         padding: 1.2rem;
         border: 1px solid var(--border-normal);
@@ -790,5 +785,117 @@ $smart-analysis-compact-width: 640px;
         &__grid {
             grid-template-columns: repeat(10, minmax(0, 1fr));
         }
+    }
+}
+
+// Atomic scan (components/atomic-scan.tsx), at the top of the Atoms view.
+.atomic-scan {
+    padding: 1.2rem;
+    border: 1px solid var(--border-normal);
+    border-radius: 0.8rem;
+
+    h3 {
+        margin: 0;
+    }
+
+    &__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.8rem;
+    }
+
+    &__run {
+        padding: 0.8rem 1.4rem;
+        font-size: var(--text-size-xxs);
+        font-weight: 700;
+        color: #fff;
+        background: var(--status-success);
+        border: none;
+        border-radius: 0.8rem;
+        cursor: pointer;
+
+        &:disabled {
+            opacity: 0.6;
+            cursor: progress;
+        }
+    }
+
+    &__empty {
+        margin-top: 0.8rem !important;
+        color: var(--text-less-prominent);
+    }
+
+    &__list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        margin: 1rem 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__row {
+        --scan-color: var(--text-less-prominent);
+
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+        gap: 0.8rem;
+        align-items: center;
+        width: 100%;
+        padding: 0.8rem 1rem;
+        font: inherit;
+        font-size: var(--text-size-xxs);
+        text-align: left;
+        color: var(--text-general);
+        background: var(--general-section-1);
+        border: 1px solid transparent;
+        border-left: 0.4rem solid var(--scan-color);
+        border-radius: 0.6rem;
+        cursor: pointer;
+
+        small {
+            font-size: 1rem;
+            color: var(--text-less-prominent);
+        }
+
+        &--gaining {
+            --scan-color: rgba(var(--status-success-rgb, 75, 180, 179), 0.55);
+        }
+
+        &--strong {
+            --scan-color: var(--status-success);
+        }
+
+        &--current {
+            border-color: var(--border-hover, var(--border-normal));
+        }
+    }
+
+    &__market {
+        font-weight: 700;
+    }
+
+    &__side {
+        font-weight: 700;
+        color: var(--scan-color);
+
+        small {
+            font-weight: 400;
+        }
+    }
+
+    &__numbers {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__time {
+        display: block;
+        margin-top: 0.6rem;
+        font-size: 1rem;
+        color: var(--text-less-prominent);
     }
 }

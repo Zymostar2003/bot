@@ -189,3 +189,25 @@ export const checkAtomFlow = (
     result.losing.chance = base ? base_below / base : 0;
     return result;
 };
+
+export type TAtomScanRow = {
+    symbol: string;
+    ticks: number;
+    // The side gaining fastest on this market (highest flow z), and whether that is beyond noise.
+    top: TAtom;
+    giver?: TAtom;
+};
+
+// Atomic scan: reads every market's last 1000 ticks and ranks them by the strongest gaining side, the
+// markets where one side is taking the most from the others first. Markets with too little history are left
+// out.
+export const scanAtoms = (histories: Map<string, TFullHistoryTick[]>, sides: TAtomSide[]): TAtomScanRow[] => {
+    const rows: TAtomScanRow[] = [];
+    histories.forEach((history, symbol) => {
+        if (history.length < ATOM_RECENT * 3) return;
+        const reading = readAtoms(history, sides);
+        const top = [...reading.atoms].sort((a, b) => b.flow_z - a.flow_z)[0];
+        if (top) rows.push({ symbol, ticks: reading.ticks, top, giver: reading.giver });
+    });
+    return rows.sort((a, b) => b.top.flow_z - a.top.flow_z);
+};
