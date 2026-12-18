@@ -3,7 +3,6 @@ import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
 import {
-    ATOM_CHECK_AHEAD,
     ATOM_CHECK_MIN_SAMPLES,
     ATOM_RECENT,
     atomSides,
@@ -14,6 +13,7 @@ import {
     TAtomReading,
 } from '@/utils/smart-analysis/digit-atoms';
 import { localize } from '@deriv-com/translations';
+import AtomicScan from './atomic-scan';
 
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
 const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${-value}` : '0');
@@ -143,7 +143,12 @@ const DigitAtomsPanel = observer(() => {
     );
 
     if (full_history.length < ATOM_RECENT * 3) {
-        return <div className='smart-analysis-loading'>{localize('Gathering market data…')}</div>;
+        return (
+            <div className='digit-atoms'>
+                <AtomicScan />
+                <div className='smart-analysis-loading'>{localize('Gathering market data…')}</div>
+            </div>
+        );
     }
 
     const digits = readAtoms(full_history, digit_sides);
@@ -153,12 +158,7 @@ const DigitAtomsPanel = observer(() => {
 
     return (
         <div className='digit-atoms'>
-            <p className='digit-atoms__intro'>
-                {localize(
-                    'Last {{ticks}} ticks. Each side is an atom; its fair share of ticks is neutral. e⁻ is how many ticks it holds above (+) or below (−) that share. Gaining or losing compares the latest {{recent}} ticks with the ones before them; dots on the orbit are its ticks among those {{recent}}.',
-                    { ticks: digits.ticks.toLocaleString(), recent: ATOM_RECENT }
-                )}
-            </p>
+            <AtomicScan />
 
             {sides && (
                 <section className='digit-atoms__group'>
@@ -183,13 +183,6 @@ const DigitAtomsPanel = observer(() => {
                 <Reaction reading={digits} />
                 <CheckLine check={digits_check} />
             </section>
-
-            <p className='digit-atoms__note'>
-                {localize(
-                    'The two check lines score this reading on the same ticks: how often a side flagged as gaining (losing) then beat (fell short of) its fair share over the next {{ahead}} ticks, next to how often any side does. Deriv digits are random, so expect the two to sit close together; trust a side only when its rate stays clearly above chance across markets and days.',
-                    { ahead: ATOM_CHECK_AHEAD }
-                )}
-            </p>
         </div>
     );
 });
