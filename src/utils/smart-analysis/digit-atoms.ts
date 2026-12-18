@@ -195,6 +195,8 @@ export const checkAtomFlow = (
 // The barrier digit of Over/Under is on neither side.
 export const DIGIT_SIGNAL_MIN = 3;
 
+const DIGIT_SIDES = atomSides('digits', null);
+
 // Digits gaining right now: the green ones in the Atoms view.
 export const gainingDigits = (digit_atoms: TAtom[]) =>
     digit_atoms.filter(a => a.state === 'gaining').map(a => Number(a.key));
@@ -231,6 +233,61 @@ export const digitSignal = (
     return first.digits.length >= DIGIT_SIGNAL_MIN && first.digits.length > second.digits.length ? first : null;
 };
 
+// ── Warnings: how close the digits are to turning green ──
+// Nothing here predicts a tick: it works out what the next tick(s) would do if they landed on a given digit, by
+// reading the history with those ticks added, exactly as the Atoms view would read it then.
+
+// Hits in a row a grey digit needs to turn green; above this it is not shown.
+export const HITS_TO_GREEN_MAX = 3;
+
+const withNext = (history: TFullHistoryTick[], digits: number[]): TFullHistoryTick[] => [
+    ...history.slice(-ATOM_WINDOW),
+    ...digits.map(digit => ({ price: 0, digit, diff: 0, time: 0 })),
+];
+
+const isGreen = (history: TFullHistoryTick[], digit: number) =>
+    readAtoms(history, DIGIT_SIDES).atoms[digit].state === 'gaining';
+
+// For each digit: 0 when it is green now, else how many of the next ticks landing on it in a row would turn it
+// green (1 to HITS_TO_GREEN_MAX), or null when it needs more.
+export const hitsToGreen = (history: TFullHistoryTick[]): (number | null)[] => {
+    const green = gainingDigits(readAtoms(history, DIGIT_SIDES).atoms);
+    return DIGITS.map(digit => {
+        if (green.includes(digit)) return 0;
+        for (let k = 1; k <= HITS_TO_GREEN_MAX; k++) {
+            if (isGreen(withNext(history, Array(k).fill(digit)), digit)) return k;
+        }
+        return null;
+    });
+};
+
+export type TSignalWarning = {
+    key: string;
+    label: string;
+    // The digits that, as the next tick, would fire this side's signal.
+    digits: number[];
+};
+
+// Sides one tick away from a signal: for each digit, the signal the next tick would give if it landed on it.
+// A side already signalled is not warned about.
+export const signalWarnings = (
+    history: TFullHistoryTick[],
+    contract_type: TSaContractType | 'digits',
+    barrier: number | null
+): TSignalWarning[] => {
+    if (contract_type !== 'even_odd' && contract_type !== 'over_under') return [];
+    const now = digitSignal(readAtoms(history, DIGIT_SIDES).atoms, contract_type, barrier);
+    const warnings = new Map<string, TSignalWarning>();
+    DIGITS.forEach(digit => {
+        const next = digitSignal(readAtoms(withNext(history, [digit]), DIGIT_SIDES).atoms, contract_type, barrier);
+        if (!next || next.key === now?.key) return;
+        const warning = warnings.get(next.key) ?? { key: next.key, label: next.label, digits: [] };
+        warning.digits.push(digit);
+        warnings.set(next.key, warning);
+    });
+    return [...warnings.values()].sort((a, b) => b.digits.length - a.digits.length);
+};
+
 export type TAtomScanRow = {
     symbol: string;
     ticks: number;
@@ -241,12 +298,14 @@ export type TAtomScanRow = {
     // sit on one side (Even/Odd, Over/Under only).
     gaining_digits: number[];
     signal: TDigitSignal | null;
+    // Sides the next tick could signal (see signalWarnings).
+    warnings: TSignalWarning[];
 };
 
 // Atomic scan: reads every market's last 1000 ticks and ranks them by the strongest gaining side, the
 // markets where one side is taking the most from the others first. Markets with too little history are left
-// out. Markets with a digit signal come first, the most gaining digits first.
-const DIGIT_SIDES = atomSides('digits', null);
+// out. Markets with a digit signal come first, the most gaining digits first, then markets one tick away from
+// one (a warning).
 
 export const scanAtoms = (
     histories: Map<string, TFullHistoryTick[]>,
@@ -271,8 +330,11 @@ export const scanAtoms = (
                 giver: reading.giver,
                 gaining_digits: gainingDigits(digit_atoms),
                 signal,
+                warnings: signalWarnings(history, contract_type, barrier),
             });
     });
-    const strength = (row: TAtomScanRow) => row.signal?.digits.length ?? 0;
+    // Signals first (the most green digits first), then warnings (the most firing digits first).
+    const strength = (row: TAtomScanRow) =>
+        row.signal ? 100 + row.signal.digits.length : (row.warnings[0]?.digits.length ?? 0);
     return rows.sort((a, b) => strength(b) - strength(a) || b.top.flow_z - a.top.flow_z);
 };

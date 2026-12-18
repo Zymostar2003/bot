@@ -6,8 +6,10 @@ import {
     checkAtomFlow,
     digitSignal,
     gainingDigits,
+    hitsToGreen,
     readAtoms,
     scanAtoms,
+    signalWarnings,
 } from '../digit-atoms';
 
 const tick = (digit: number, diff = 1): TFullHistoryTick => ({ price: 100 + digit / 100, digit, diff, time: 0 });
@@ -193,5 +195,53 @@ describe('digit signal matches the green digits everywhere', () => {
             expect(row.gaining_digits).toEqual(gainingDigits(view));
             expect(row.signal).toEqual(digitSignal(view, 'over_under', 6));
         });
+    });
+});
+
+describe('warnings: how close digits are to turning green', () => {
+    const digitSides = atomSides('digits', null);
+    const append = (history: TFullHistoryTick[], digits: number[]) => [...history, ...digits.map(digit => tick(digit))];
+    const green = (history: TFullHistoryTick[]) => gainingDigits(readAtoms(history, digitSides).atoms);
+    // Random histories whose last 100 ticks lean on a few digits, so some digits sit near the green line.
+    const histories = Array.from({ length: 40 }, (_, seed) => [
+        ...randomDigits(900, seed + 1),
+        ...randomDigits(100, seed + 500).map((t, i) => (i % 4 ? t : tick((seed * 3 + i) % 10))),
+    ]);
+
+    it('says how many hits in a row each grey digit needs, exactly', () => {
+        let shown = 0;
+        histories.slice(0, 15).forEach(history => {
+            hitsToGreen(history).forEach((hits, digit) => {
+                if (hits === 0) expect(green(history)).toContain(digit);
+                if (!hits) return;
+                shown++;
+                expect(green(append(history, Array(hits).fill(digit)))).toContain(digit);
+                if (hits > 1) expect(green(append(history, Array(hits - 1).fill(digit)))).not.toContain(digit);
+            });
+        });
+        expect(shown).toBeGreaterThan(10);
+    });
+
+    it('warns exactly about the digits whose next tick would fire a signal', () => {
+        let warned = 0;
+        (['even_odd', 'over_under'] as const).forEach(contract => {
+            histories.forEach(history => {
+                const now = digitSignal(readAtoms(history, digitSides).atoms, contract, 5);
+                const warnings = signalWarnings(history, contract, 5);
+                for (let digit = 0; digit <= 9; digit++) {
+                    const next = digitSignal(readAtoms(append(history, [digit]), digitSides).atoms, contract, 5);
+                    const listed = warnings.find(w => w.digits.includes(digit));
+                    if (listed) {
+                        warned++;
+                        expect(next?.key).toBe(listed.key);
+                    } else {
+                        expect(next === null || next.key === now?.key).toBe(true);
+                    }
+                }
+                warnings.forEach(w => expect(w.key).not.toBe(now?.key));
+            });
+        });
+        expect(warned).toBeGreaterThan(0);
+        expect(signalWarnings(histories[0], 'rise_fall', null)).toEqual([]);
     });
 });

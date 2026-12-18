@@ -6,7 +6,17 @@ import { streamTickHistories } from '@/utils/deriv-websocket';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { TFullHistoryTick, TTick } from '@/utils/signal-engine/types';
 import { filterSymbolsByCategory } from '@/utils/smart-analysis/category';
-import { ATOM_RECENT, ATOM_WINDOW, atomSides, DIGIT_SIGNAL_MIN, scanAtoms } from '@/utils/smart-analysis/digit-atoms';
+import {
+    ATOM_RECENT,
+    ATOM_WINDOW,
+    atomSides,
+    DIGIT_SIGNAL_MIN,
+    digitSignal,
+    readAtoms,
+    scanAtoms,
+    signalWarnings,
+    TSignalWarning,
+} from '@/utils/smart-analysis/digit-atoms';
 import { localize } from '@deriv-com/translations';
 
 // A gainer this many standard errors above its earlier share is called strong.
@@ -25,6 +35,22 @@ const decimalsOf = (pip: number | undefined, ticks: TTick[]) =>
         ? Math.round(-Math.log10(pip))
         : Math.max(0, ...ticks.map(t => (String(t.quote).split('.')[1] ?? '').length));
 
+const DIGIT_SIDES = atomSides('digits', null);
+
+// "7 or 8": the digits as a readable list.
+const orList = (digits: number[]) =>
+    digits.length > 1
+        ? localize('{{first}} or {{last}}', {
+              first: digits.slice(0, -1).join(', '),
+              last: digits[digits.length - 1],
+          })
+        : String(digits[0]);
+
+// The warnings' live score: each warning is checked on the market's very next tick. `chance` adds up each
+// warning's own odds (its firing digits / 10), so fired and chance compare directly.
+type TWarningTally = { checked: number; fired: number; chance: number };
+const NO_TALLY: TWarningTally = { checked: 0, fired: 0, chance: 0 };
+
 // Atomic scan: follows the last 1000 ticks of every volatility index live and ranks them by the side (of the
 // selected contract) that is gaining fastest, with a signal when 3+ digits gain on one side. Tapping a market
 // opens it above.
@@ -37,8 +63,15 @@ const AtomicScan = observer(() => {
     const [is_live, setIsLive] = React.useState(false);
     const [has_stopped, setHasStopped] = React.useState(false);
     const [updated_at, setUpdatedAt] = React.useState<Date | null>(null);
-    const latest = React.useRef(new Map<string, { ticks: TTick[]; pip?: number }>());
+    const [tally, setTally] = React.useState<TWarningTally>(NO_TALLY);
+    const latest = React.useRef(new Map<string, TFullHistoryTick[]>());
     const stop_stream = React.useRef<(() => void) | null>(null);
+    // Each market's warnings as of its last tick, to be checked on its next one.
+    const pending = React.useRef(new Map<string, { epoch: number; warnings: TSignalWarning[] }>());
+    const tally_ref = React.useRef<TWarningTally>(NO_TALLY);
+    // What the stream callback needs from the latest render.
+    const now = React.useRef({ contract_type, active_barrier, symbol, pip_size });
+    now.current = { contract_type, active_barrier, symbol, pip_size };
 
     const markets = React.useMemo(() => filterSymbolsByCategory(available_symbols, 'volatility'), [available_symbols]);
     const names = React.useMemo(() => new Map(markets.map(m => [m.symbol, m.display_name])), [markets]);
@@ -60,6 +93,7 @@ const AtomicScan = observer(() => {
         return scanAtoms(current, sides, { contract_type, barrier: active_barrier });
     }, [histories, live_history, symbol, sides, contract_type, active_barrier]);
     const signals = rows.filter(row => row.signal).length;
+    const watches = rows.filter(row => !row.signal && row.warnings.length).length;
     const has_signals = contract_type === 'even_odd' || contract_type === 'over_under';
 
     const stop = React.useCallback(() => {
@@ -68,10 +102,44 @@ const AtomicScan = observer(() => {
         setIsLive(false);
     }, []);
 
+    const resetTally = () => {
+        pending.current = new Map();
+        tally_ref.current = NO_TALLY;
+        setTally(NO_TALLY);
+    };
+
+    // A new tick (or the first history) of one market: score the warnings it had, then work out its new ones.
+    const onMarketUpdate = (market: string, ticks: TTick[], pip?: number) => {
+        const { contract_type: ct, active_barrier: barrier, symbol: open, pip_size: open_pip } = now.current;
+        const pips = markets.find(m => m.symbol === market)?.pip;
+        // The open market uses the store's decimals, as the Atoms view does, so the digits match.
+        const decimals = market === open ? open_pip : (pip ?? decimalsOf(pips, ticks));
+        const history = toFullHistoryTicks(ticks, decimals);
+        latest.current.set(market, history);
+        if (history.length < ATOM_RECENT * 3) return;
+
+        const before = pending.current.get(market);
+        // Only when exactly one new tick followed the one the warnings were made on.
+        if (before?.warnings.length && ticks.length > 1 && ticks[ticks.length - 2].epoch === before.epoch) {
+            const fired = digitSignal(readAtoms(history, DIGIT_SIDES).atoms, ct, barrier)?.key;
+            const t = tally_ref.current;
+            tally_ref.current = {
+                checked: t.checked + before.warnings.length,
+                fired: t.fired + before.warnings.filter(w => w.key === fired).length,
+                chance: t.chance + before.warnings.reduce((sum, w) => sum + w.digits.length / 10, 0),
+            };
+        }
+        pending.current.set(market, {
+            epoch: ticks[ticks.length - 1].epoch,
+            warnings: signalWarnings(history, ct, barrier),
+        });
+    };
+
     const start = () => {
         if (!markets.length) return;
         stop_stream.current?.();
         latest.current = new Map();
+        resetTally();
         setHistories(new Map());
         setHasStopped(false);
         setIsLive(true);
@@ -79,7 +147,7 @@ const AtomicScan = observer(() => {
             markets.map(m => m.symbol),
             ATOM_WINDOW,
             {
-                onUpdate: (market, ticks, pip) => latest.current.set(market, { ticks, pip }),
+                onUpdate: onMarketUpdate,
                 onClose: () => {
                     stop_stream.current = null;
                     setIsLive(false);
@@ -89,22 +157,21 @@ const AtomicScan = observer(() => {
         );
     };
 
+    // A new contract or barrier changes what is warned about: score afresh.
+    React.useEffect(() => {
+        resetTally();
+    }, [contract_type, active_barrier]);
+
     // Redraw from the latest ticks once a second while live.
     React.useEffect(() => {
         if (!is_live) return undefined;
-        const pips = new Map(markets.map(m => [m.symbol, m.pip]));
         const timer = setInterval(() => {
-            const next = new Map<string, TFullHistoryTick[]>();
-            latest.current.forEach(({ ticks, pip }, market) => {
-                // The open market uses the store's decimals, as the Atoms view below does, so the digits match.
-                const decimals = market === symbol ? pip_size : (pip ?? decimalsOf(pips.get(market), ticks));
-                next.set(market, toFullHistoryTicks(ticks, decimals));
-            });
-            setHistories(next);
+            setHistories(new Map(latest.current));
+            setTally(tally_ref.current);
             setUpdatedAt(new Date());
         }, REDRAW_MS);
         return () => clearInterval(timer);
-    }, [is_live, markets, symbol, pip_size]);
+    }, [is_live]);
 
     // Leaving the Atoms view (or Smart Analysis) closes the feed.
     React.useEffect(() => () => stop_stream.current?.(), []);
@@ -143,14 +210,21 @@ const AtomicScan = observer(() => {
                         : localize('No signal: no market has {{min}}+ digits gaining on one side', {
                               min: DIGIT_SIGNAL_MIN,
                           })}
+                    {watches > 0 && (
+                        <span className='atomic-scan__summary-watch'>
+                            {' · '}
+                            {localize('{{count}} to watch', { count: watches })}
+                        </span>
+                    )}
                 </p>
             )}
 
             {rows.length > 0 && (
                 <>
                     <ol className='atomic-scan__list'>
-                        {rows.map(({ symbol: market, top, giver, signal, gaining_digits }) => {
+                        {rows.map(({ symbol: market, top, giver, signal, gaining_digits, warnings }) => {
                             const gaining = top.state === 'gaining';
+                            const watch = !signal ? warnings[0] : undefined;
                             return (
                                 <li key={market}>
                                     <button
@@ -160,6 +234,7 @@ const AtomicScan = observer(() => {
                                             'atomic-scan__row--strong': top.flow_z >= STRONG_Z,
                                             'atomic-scan__row--current': market === symbol,
                                             'atomic-scan__row--signal': !!signal,
+                                            'atomic-scan__row--watch': !!watch,
                                         })}
                                         onClick={() => setSymbol(market)}
                                     >
@@ -190,6 +265,14 @@ const AtomicScan = observer(() => {
                                                     : localize('No green digits')}
                                             </span>
                                         )}
+                                        {watch && (
+                                            <span className='atomic-scan__watch'>
+                                                {localize('WATCH: {{side}} · next tick {{digits}} fires it', {
+                                                    side: watch.label,
+                                                    digits: orList(watch.digits),
+                                                })}
+                                            </span>
+                                        )}
                                         <span className='atomic-scan__numbers'>
                                             {pct(top.recent_share)} <small>/ {pct(top.fair)}</small>
                                             <small>
@@ -201,6 +284,19 @@ const AtomicScan = observer(() => {
                             );
                         })}
                     </ol>
+                    {has_signals && tally.checked > 0 && (
+                        <small className='atomic-scan__score'>
+                            {localize(
+                                'Warnings checked on the next tick: fired {{fired}} of {{checked}} ({{rate}}) · chance alone {{chance}}',
+                                {
+                                    fired: tally.fired,
+                                    checked: tally.checked,
+                                    rate: pct(tally.fired / tally.checked),
+                                    chance: pct(tally.chance / tally.checked),
+                                }
+                            )}
+                        </small>
+                    )}
                     {updated_at && (
                         <small className='atomic-scan__time'>
                             {is_live
