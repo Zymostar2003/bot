@@ -15,12 +15,16 @@ import {
 import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
-import { canFindDoji, DOJI_FRAME_SECONDS, latestDojiLines, TDojiLevelPoint } from '@/utils/signal-engine/doji';
-import { tallyBreakouts, TDojiBreakout } from '@/utils/signal-engine/doji-breakout';
+import {
+    DOJI_AVERAGE_PERIOD,
+    dojiFrameSeconds,
+    tallyDojiCrosses,
+    TDojiAveragePoint,
+    TDojiCross,
+} from '@/utils/signal-engine/doji-averages';
 import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
-import { DojiLevelsPrimitive } from './doji-levels-primitive';
 import './signal-engine-chart.scss';
 
 // Candle spacing in px (the candle body is ~80% of it). Phones get 8px (~40 candles on screen)
@@ -157,46 +161,52 @@ const toLineData = (points: (TGravitonPoint | TPulsePoint)[]): LineData<Time>[] 
         .map(p => ({ time: p.time as UTCTimestamp, value: p.value }))
         .sort((a, b) => (a.time as number) - (b.time as number));
 
-// Latest 30-minute doji colours: opening level, closing level, wick tips.
-export const DOJI_COLORS = { open: '#2563eb', close: '#d946ef', tip: '#f59e0b' };
-// Doji breakouts: up and down, and one that failed (closed back across the doji's body).
-export const BREAKOUT_COLORS = { up: '#16a34a', down: '#dc2626', failed: '#9ca3af' };
+// The doji strategy's two lines: the average open and the average close of the last 30-minute candles.
+export const DOJI_COLORS = { open: '#2563eb', close: '#d946ef' };
+// Where they cross: Rise and Fall, and grey once a cross lost when it was scored.
+export const DOJI_CROSS_COLORS = { rise: '#16a34a', fall: '#dc2626', lost: '#9ca3af' };
 
 const hhmm = (epoch: number) =>
     new Date(epoch * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
-// An arrow on each breakout candle: green up, red down, grey once it failed. The latest doji's is labelled.
-const toBreakoutMarkers = (breakouts: TDojiBreakout[], latest_doji_start?: number): SeriesMarker<Time>[] =>
-    breakouts
-        .map(b => ({
-            time: b.time as UTCTimestamp,
-            position: b.direction === 'up' ? ('belowBar' as const) : ('aboveBar' as const),
-            shape: b.direction === 'up' ? ('arrowUp' as const) : ('arrowDown' as const),
-            color: b.outcome === 'failed' ? BREAKOUT_COLORS.failed : BREAKOUT_COLORS[b.direction],
-            text: b.doji_start === latest_doji_start ? localize('Breakout') : '',
-        }))
-        .sort((a, b) => (a.time as number) - (b.time as number));
+// "30m", or "1h" on longer time frames.
+const frameLabel = (seconds: number) => (seconds % 3600 === 0 ? `${seconds / 3600}h` : `${seconds / 60}m`);
 
-// How the latest doji's breakout stands, for the legend.
-const breakoutState = (breakout: TDojiBreakout | undefined) => {
-    if (!breakout) return localize('Waiting for a breakout close');
-    const way = breakout.direction === 'up' ? `▲ ${localize('Broke up')}` : `▼ ${localize('Broke down')}`;
-    if (breakout.outcome === 'hit') return `${way} ${hhmm(breakout.time)} · ${localize('target hit')}`;
-    if (breakout.outcome === 'failed') return `${way} ${hhmm(breakout.time)} · ${localize('failed')}`;
-    return `${way} ${hhmm(breakout.time)} · ${localize('in play')}`;
+// An arrow on each candle where the lines crossed: green up for Rise, red down for Fall, grey once it lost.
+// The newest one is labelled.
+const toCrossMarkers = (crosses: TDojiCross[]): SeriesMarker<Time>[] =>
+    crosses.map((c, i) => ({
+        time: c.time as UTCTimestamp,
+        position: c.direction === 'rise' ? ('belowBar' as const) : ('aboveBar' as const),
+        shape: c.direction === 'rise' ? ('arrowUp' as const) : ('arrowDown' as const),
+        color: c.outcome === 'lost' ? DOJI_CROSS_COLORS.lost : DOJI_CROSS_COLORS[c.direction],
+        text: i === crosses.length - 1 ? (c.direction === 'rise' ? localize('Rise') : localize('Fall')) : '',
+    }));
+
+// Which side of the open line the close line is on now.
+const sideText = (point: TDojiAveragePoint | undefined) => {
+    if (!point) return localize('needs {{period}} candles', { period: DOJI_AVERAGE_PERIOD });
+    if (point.close > point.open) return `▲ ${localize('close above open')}`;
+    if (point.close < point.open) return `▼ ${localize('close below open')}`;
+    return localize('lines touching: doji');
 };
 
-// "▲ 14/22" — breakouts that reached their target out of those settled (still open ones aren't counted).
-const tallyText = (arrow: string, tally: { hit: number; failed: number }) => {
-    const settled = tally.hit + tally.failed;
-    return settled ? `${arrow} ${tally.hit}/${settled} (${Math.round((100 * tally.hit) / settled)}%)` : `${arrow} 0/0`;
+// The newest cross, and how it stands.
+const crossText = (cross: TDojiCross | undefined) => {
+    if (!cross) return localize('No cross in the loaded history');
+    const way = cross.direction === 'rise' ? `▲ ${localize('Rise')}` : `▼ ${localize('Fall')}`;
+    const outcome = { won: localize('won'), lost: localize('lost'), open: localize('in play') }[cross.outcome];
+    return `${localize('Last cross')} ${way} ${hhmm(cross.time)} · ${outcome}`;
 };
 
-const toLevelData = (points: TDojiLevelPoint[]): LineData<Time>[] =>
-    points.map(p => ({ time: p.time as UTCTimestamp, value: p.value }));
+// "▲ 14/22 (64%)": crosses that won out of those settled (ones still in play aren't counted).
+const tallyText = (arrow: string, tally: { won: number; lost: number }) => {
+    const settled = tally.won + tally.lost;
+    return settled ? `${arrow} ${tally.won}/${settled} (${Math.round((100 * tally.won) / settled)}%)` : `${arrow} 0/0`;
+};
 
-// The half hour a doji covers, in local time: "14:30–15:00".
-const formatHalfHour = (start: number) => `${hhmm(start)}–${hhmm(start + DOJI_FRAME_SECONDS)}`;
+const averageData = (points: TDojiAveragePoint[], key: 'open' | 'close'): LineData<Time>[] =>
+    points.map(p => ({ time: p.time as UTCTimestamp, value: p[key] }));
 
 const toMarkers = (markers: TChartMarker[]): SeriesMarker<Time>[] =>
     markers.map(m => ({
@@ -294,25 +304,24 @@ const SignalEngineChart = observer(() => {
         smart_tuning,
         smart_regime,
         last_smart_signal,
-        doji_30m,
-        doji_breakouts,
+        doji_averages,
+        doji_crosses,
         toggleIndicator,
     } = signal_engine;
     const show_doji = indicator_visibility.doji;
-    const latest_doji = doji_30m[doji_30m.length - 1];
-    const latest_breakout = latest_doji
-        ? doji_breakouts.find(b => b.doji_start === latest_doji.frame_start)
-        : undefined;
-    const breakout_tally = tallyBreakouts(doji_breakouts);
+    const latest_average = doji_averages[doji_averages.length - 1];
+    const last_cross = doji_crosses[doji_crosses.length - 1];
+    const cross_tally = tallyDojiCrosses(doji_crosses);
+    const frame_label = frameLabel(dojiFrameSeconds(granularity));
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
     const candle_series_ref = React.useRef<ISeriesApi<'Candlestick'> | null>(null);
     const graviton_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
-    // Latest doji: opening, closing and wick-tip levels carried to the current candle, dots on the tips.
-    const doji_series_ref = React.useRef<Record<string, ISeriesApi<'Line'>> | null>(null);
-    const doji_levels_ref = React.useRef<DojiLevelsPrimitive | null>(null);
+    // The doji strategy: average open and average close lines.
+    const doji_open_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
+    const doji_close_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
     const [v_scale, setVScale] = React.useState(1);
@@ -410,43 +419,18 @@ const SignalEngineChart = observer(() => {
             title: 'PULSE',
         });
 
-        // A level's price label on the axis; the line itself is drawn by the primitive below, out to the scale.
-        const levelSeries = (color: string, title: string) =>
+        const averageLine = (color: string, title: string) =>
             chart.addLineSeries({
                 color,
-                lineVisible: false,
+                lineWidth: 2,
                 crosshairMarkerVisible: false,
                 lastValueVisible: true,
                 priceLineVisible: false,
                 priceScaleId: 'right',
                 title,
             });
-        // A dot (no line) on the exact price of a wick's tip.
-        const tipDot = () =>
-            chart.addLineSeries({
-                color: DOJI_COLORS.tip,
-                lineVisible: false,
-                pointMarkersVisible: true,
-                pointMarkersRadius: 4,
-                crosshairMarkerVisible: false,
-                lastValueVisible: false,
-                priceLineVisible: false,
-                priceScaleId: 'right',
-            });
-        doji_series_ref.current = {
-            open: levelSeries(DOJI_COLORS.open, 'DOJI OPEN'),
-            close: levelSeries(DOJI_COLORS.close, 'DOJI CLOSE'),
-            high: levelSeries(DOJI_COLORS.tip, 'WICK HIGH'),
-            low: levelSeries(DOJI_COLORS.tip, 'WICK LOW'),
-            high_tip: tipDot(),
-            low_tip: tipDot(),
-            target: levelSeries(BREAKOUT_COLORS.up, 'TARGET'),
-            invalid: levelSeries(BREAKOUT_COLORS.failed, 'FAILS AT'),
-        };
-
-        const doji_levels = new DojiLevelsPrimitive();
-        candle_series.attachPrimitive(doji_levels);
-        doji_levels_ref.current = doji_levels;
+        doji_open_ref.current = averageLine(DOJI_COLORS.open, 'OPEN AVG');
+        doji_close_ref.current = averageLine(DOJI_COLORS.close, 'CLOSE AVG');
 
         chart_ref.current = chart;
         candle_series_ref.current = candle_series;
@@ -459,8 +443,8 @@ const SignalEngineChart = observer(() => {
             candle_series_ref.current = null;
             graviton_series_ref.current = null;
             pulse_series_ref.current = null;
-            doji_series_ref.current = null;
-            doji_levels_ref.current = null;
+            doji_open_ref.current = null;
+            doji_close_ref.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -483,9 +467,8 @@ const SignalEngineChart = observer(() => {
         candle_series.applyOptions({ priceFormat: price_format });
         graviton_series_ref.current?.applyOptions({ priceFormat: price_format });
         pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
-        Object.values(doji_series_ref.current ?? {}).forEach(series =>
-            series.applyOptions({ priceFormat: price_format })
-        );
+        doji_open_ref.current?.applyOptions({ priceFormat: price_format });
+        doji_close_ref.current?.applyOptions({ priceFormat: price_format });
         // No forced auto-fit here: it would undo the user's own vertical zoom on every tick.
         candle_series.setData(data);
 
@@ -510,57 +493,16 @@ const SignalEngineChart = observer(() => {
         pulse_series.setData(indicator_visibility.pulse ? toLineData(pulse_data) : []);
     }, [pulse_data, indicator_visibility.pulse]);
 
-    // ── Latest 30-minute doji: its open, close and wick tips carried across to the price scale ──
+    // ── Doji strategy: the average open and the average close of the last 30-minute candles ──
     React.useEffect(() => {
-        const series = doji_series_ref.current;
-        if (!series) return;
-        const now = candle_history.reduce((latest, c) => Math.max(latest, c.epoch), 0);
-        const lines = show_doji ? latestDojiLines(doji_30m, now) : null;
-        series.open.setData(lines ? toLevelData(lines.open) : []);
-        series.close.setData(lines ? toLevelData(lines.close) : []);
-        series.high.setData(lines ? toLevelData(lines.high) : []);
-        series.low.setData(lines ? toLevelData(lines.low) : []);
-        series.high_tip.setData(lines ? toLevelData(lines.high.slice(0, 1)) : []);
-        series.low_tip.setData(lines ? toLevelData(lines.low.slice(0, 1)) : []);
-        // Once the latest doji breaks out: its target, and the level a close across fails it, from the breakout on.
-        const breakout = lines ? latest_breakout : undefined;
-        const target_color = breakout ? BREAKOUT_COLORS[breakout.direction] : BREAKOUT_COLORS.up;
-        series.target.applyOptions({ color: target_color });
-        series.target.setData(
-            breakout ? toLevelData([{ time: Math.max(breakout.time, now), value: breakout.target }]) : []
-        );
-        series.invalid.setData(
-            breakout ? toLevelData([{ time: Math.max(breakout.time, now), value: breakout.invalid }]) : []
-        );
-        doji_levels_ref.current?.setLevels(
-            lines
-                ? [
-                      { from: lines.high[0].time, price: lines.high[0].value, color: DOJI_COLORS.tip, dashed: true },
-                      { from: lines.low[0].time, price: lines.low[0].value, color: DOJI_COLORS.tip, dashed: true },
-                      { from: lines.open[0].time, price: lines.open[0].value, color: DOJI_COLORS.open },
-                      { from: lines.close[0].time, price: lines.close[0].value, color: DOJI_COLORS.close },
-                      ...(breakout
-                          ? [
-                                { from: breakout.time, price: breakout.target, color: target_color, dashed: true },
-                                {
-                                    from: breakout.time,
-                                    price: breakout.invalid,
-                                    color: BREAKOUT_COLORS.failed,
-                                    dashed: true,
-                                },
-                            ]
-                          : []),
-                  ]
-                : []
-        );
-    }, [doji_30m, latest_breakout, show_doji, candle_history]);
+        doji_open_ref.current?.setData(show_doji ? averageData(doji_averages, 'open') : []);
+        doji_close_ref.current?.setData(show_doji ? averageData(doji_averages, 'close') : []);
+    }, [doji_averages, show_doji]);
 
-    // ── Doji breakouts: an arrow on each breakout candle in the history ──
+    // ── Where the lines crossed: a Rise or Fall arrow on the candle ──
     React.useEffect(() => {
-        candle_series_ref.current?.setMarkers(
-            show_doji ? toBreakoutMarkers(doji_breakouts, latest_doji?.frame_start) : []
-        );
-    }, [doji_breakouts, latest_doji, show_doji]);
+        candle_series_ref.current?.setMarkers(show_doji ? toCrossMarkers(doji_crosses) : []);
+    }, [doji_crosses, show_doji]);
 
     // ── Graviton×Pulse crossover markers (reference: _fireGravitonPulseSignal, line 12730) ──
     React.useEffect(() => {
@@ -594,7 +536,7 @@ const SignalEngineChart = observer(() => {
                 </button>
                 <button
                     type='button'
-                    aria-label='Mark the latest 30-minute doji'
+                    aria-label='Show the doji open and close averages'
                     aria-pressed={show_doji}
                     className={`signal-engine-chart__doji-toggle${
                         show_doji ? ' signal-engine-chart__doji-toggle--active' : ''
@@ -606,31 +548,22 @@ const SignalEngineChart = observer(() => {
             </div>
             {show_doji && candle_history.length > 0 && (
                 <div className='signal-engine-chart__doji' role='status'>
-                    {canFindDoji(granularity) ? (
-                        <>
-                            <span className='signal-engine-chart__doji-row'>
-                                <strong>{localize('Latest doji 30m')}</strong>
-                                <span>
-                                    {latest_doji
-                                        ? formatHalfHour(latest_doji.frame_start)
-                                        : localize('none in the loaded history')}
-                                </span>
-                            </span>
-                            {latest_doji && (
-                                <span className='signal-engine-chart__doji-row'>{breakoutState(latest_breakout)}</span>
-                            )}
-                            {doji_breakouts.length > 0 && (
-                                <span className='signal-engine-chart__doji-row'>
-                                    {localize('1:1 hits')} {tallyText('▲', breakout_tally.up)}{' '}
-                                    {tallyText('▼', breakout_tally.down)}
-                                    <span className='signal-engine-chart__doji-note'>
-                                        {localize('coin flip = 50%')}
-                                    </span>
-                                </span>
-                            )}
-                        </>
-                    ) : (
-                        localize('Doji 30m: pick a time frame of 30 min or less')
+                    <span className='signal-engine-chart__doji-row'>
+                        <strong>
+                            {localize('Doji averages {{frame}} × {{period}}', {
+                                frame: frame_label,
+                                period: DOJI_AVERAGE_PERIOD,
+                            })}
+                        </strong>
+                        <span>{sideText(latest_average)}</span>
+                    </span>
+                    {latest_average && <span className='signal-engine-chart__doji-row'>{crossText(last_cross)}</span>}
+                    {doji_crosses.length > 0 && (
+                        <span className='signal-engine-chart__doji-row'>
+                            {localize('{{frame}} later', { frame: frame_label })} {tallyText('▲', cross_tally.rise)}{' '}
+                            {tallyText('▼', cross_tally.fall)}
+                            <span className='signal-engine-chart__doji-note'>{localize('coin flip = 50%')}</span>
+                        </span>
                     )}
                 </div>
             )}

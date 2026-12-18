@@ -13,8 +13,7 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
-import { findDoji, TDoji } from '@/utils/signal-engine/doji';
-import { findDojiBreakouts, TDojiBreakout } from '@/utils/signal-engine/doji-breakout';
+import { dojiAverages, findDojiCrosses, TDojiAveragePoint, TDojiCross } from '@/utils/signal-engine/doji-averages';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
 import { calcPulse } from '@/utils/signal-engine/pulse';
@@ -138,8 +137,8 @@ export default class SignalEngineStore {
             full_history: computed,
             graviton_data: computed,
             pulse_data: computed,
-            doji_30m: computed,
-            doji_breakouts: computed,
+            doji_averages: computed,
+            doji_crosses: computed,
             vfpi_results: computed,
             vfpi_bias: computed,
             rf_gating: computed,
@@ -254,14 +253,14 @@ export default class SignalEngineStore {
         return calcPulse(this.candle_history, { period: this.smart_tuning?.config.pulse_period });
     }
 
-    // 30-minute doji (opening, closing and wick tips), marked on the chart; empty on time frames above 30 min.
-    get doji_30m(): TDoji[] {
-        return findDoji(this.candle_history, this.granularity);
+    // The doji strategy's two lines: the average open and the average close of the last 30-minute candles.
+    get doji_averages(): TDojiAveragePoint[] {
+        return dojiAverages(this.candle_history, this.granularity);
     }
 
-    // Each doji's first close beyond its wick tips (by a share of the ATR), scored by whether it reached its target.
-    get doji_breakouts(): TDojiBreakout[] {
-        return findDojiBreakouts(this.candle_history, this.doji_30m);
+    // Where the two lines crossed (the averaged candle a doji): Rise or Fall, scored half an hour on.
+    get doji_crosses(): TDojiCross[] {
+        return findDojiCrosses(this.candle_history, this.doji_averages, this.granularity);
     }
 
     // Changes only when a candle closes (the last candle in candle_history is still forming).
