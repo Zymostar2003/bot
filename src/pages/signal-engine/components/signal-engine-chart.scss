@@ -110,7 +110,7 @@
         }
     }
 
-    // 30-minute doji legend, bottom left above the time axis.
+    // Doji averages legend, bottom left above the time axis.
     &__doji {
         position: absolute;
         bottom: 3.6rem;
@@ -123,8 +123,8 @@
         gap: 0.1rem;
         width: fit-content;
 
-        // Clear of the price scale and the level labels drawn beside it (DOJI OPEN, WICK LOW…).
-        max-width: calc(100% - 21rem);
+        // Clear of the price scale and the line labels drawn beside it (OPEN AVG 30m, CLOSE AVG 30m).
+        max-width: calc(100% - 18rem);
         padding: 0.3rem 0.7rem;
         border-radius: 0.8rem;
         background: var(--general-main-1);
@@ -144,6 +144,47 @@
 
     &__doji-note {
         color: var(--text-less-prominent);
+    }
+
+    // One button per frame (5m … 1h): picks the frame drawn, and shows where its close line is (▲ / ▼).
+    &__doji-frames {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+        margin-block: 0.2rem;
+        pointer-events: auto;
+    }
+
+    &__doji-frame {
+        min-width: 3.2rem;
+        min-height: 2.4rem;
+        padding: 0 0.3rem;
+        border: 1px solid var(--border-normal);
+        border-radius: 0.6rem;
+        background: var(--general-main-1);
+        font-size: 1.1rem;
+        font-weight: 700;
+        white-space: nowrap;
+        cursor: pointer;
+        touch-action: manipulation;
+
+        &--rise {
+            color: #16a34a;
+        }
+
+        &--fall {
+            color: #dc2626;
+        }
+
+        &--flat {
+            color: var(--text-less-prominent);
+        }
+
+        &--active {
+            border-color: #d946ef;
+            background: rgb(217 70 239 / 15%);
+            box-shadow: inset 0 0 0 1px #d946ef;
+        }
     }
 
     // Digit circles panel, under the buttons; spans the chart left of the price axis.

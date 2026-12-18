@@ -17,10 +17,11 @@ import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
 import {
     DOJI_AVERAGE_PERIOD,
-    dojiFrameSeconds,
+    frameLabel,
     tallyDojiCrosses,
     TDojiAveragePoint,
     TDojiCross,
+    TDojiFrameRead,
 } from '@/utils/signal-engine/doji-averages';
 import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
@@ -161,16 +162,13 @@ const toLineData = (points: (TGravitonPoint | TPulsePoint)[]): LineData<Time>[] 
         .map(p => ({ time: p.time as UTCTimestamp, value: p.value }))
         .sort((a, b) => (a.time as number) - (b.time as number));
 
-// The doji strategy's two lines: the average open and the average close of the last 30-minute candles.
+// The doji strategy's two lines: the average open and the average close of the last frame candles.
 export const DOJI_COLORS = { open: '#2563eb', close: '#d946ef' };
 // Where they cross: Rise and Fall, and grey once a cross lost when it was scored.
 export const DOJI_CROSS_COLORS = { rise: '#16a34a', fall: '#dc2626', lost: '#9ca3af' };
 
 const hhmm = (epoch: number) =>
     new Date(epoch * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-
-// "30m", or "1h" on longer time frames.
-const frameLabel = (seconds: number) => (seconds % 3600 === 0 ? `${seconds / 3600}h` : `${seconds / 60}m`);
 
 // An arrow on each candle where the lines crossed: green up for Rise, red down for Fall, grey once it lost.
 // The newest one is labelled.
@@ -183,12 +181,17 @@ const toCrossMarkers = (crosses: TDojiCross[]): SeriesMarker<Time>[] =>
         text: i === crosses.length - 1 ? (c.direction === 'rise' ? localize('Rise') : localize('Fall')) : '',
     }));
 
-// Which side of the open line the close line is on now.
-const sideText = (point: TDojiAveragePoint | undefined) => {
-    if (!point) return localize('needs {{period}} candles', { period: DOJI_AVERAGE_PERIOD });
-    if (point.close > point.open) return `▲ ${localize('close above open')}`;
-    if (point.close < point.open) return `▼ ${localize('close below open')}`;
-    return localize('lines touching: doji');
+// A frame's button: ▲ when its close line is above its open line, ▼ below, = touching, … before the lines start.
+const SIDE_ARROW = { '1': '▲', '-1': '▼', '0': '=', null: '…' };
+const sideClass = (side: TDojiFrameRead['side']) => (side === 1 ? 'rise' : side === -1 ? 'fall' : 'flat');
+
+// How many frames have the close line above the open line, and how many below.
+const agreementText = (reads: TDojiFrameRead[]) => {
+    const rises = reads.filter(read => read.side === 1).length;
+    const falls = reads.filter(read => read.side === -1).length;
+    if (rises === reads.length) return `▲ ${localize('All {{count}} frames: close above open', { count: rises })}`;
+    if (falls === reads.length) return `▼ ${localize('All {{count}} frames: close below open', { count: falls })}`;
+    return `${localize('Frames')} ▲ ${rises} · ▼ ${falls}`;
 };
 
 // The newest cross, and how it stands.
@@ -304,15 +307,18 @@ const SignalEngineChart = observer(() => {
         smart_tuning,
         smart_regime,
         last_smart_signal,
+        doji_reads,
+        active_doji_frame,
         doji_averages,
         doji_crosses,
+        setDojiFrame,
         toggleIndicator,
     } = signal_engine;
     const show_doji = indicator_visibility.doji;
-    const latest_average = doji_averages[doji_averages.length - 1];
+    const has_averages = doji_averages.length > 0;
     const last_cross = doji_crosses[doji_crosses.length - 1];
     const cross_tally = tallyDojiCrosses(doji_crosses);
-    const frame_label = frameLabel(dojiFrameSeconds(granularity));
+    const frame_label = active_doji_frame ? frameLabel(active_doji_frame) : '';
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
@@ -495,9 +501,11 @@ const SignalEngineChart = observer(() => {
 
     // ── Doji strategy: the average open and the average close of the last 30-minute candles ──
     React.useEffect(() => {
+        doji_open_ref.current?.applyOptions({ title: `OPEN AVG ${frame_label}` });
+        doji_close_ref.current?.applyOptions({ title: `CLOSE AVG ${frame_label}` });
         doji_open_ref.current?.setData(show_doji ? averageData(doji_averages, 'open') : []);
         doji_close_ref.current?.setData(show_doji ? averageData(doji_averages, 'close') : []);
-    }, [doji_averages, show_doji]);
+    }, [doji_averages, show_doji, frame_label]);
 
     // ── Where the lines crossed: a Rise or Fall arrow on the candle ──
     React.useEffect(() => {
@@ -548,16 +556,36 @@ const SignalEngineChart = observer(() => {
             </div>
             {show_doji && candle_history.length > 0 && (
                 <div className='signal-engine-chart__doji' role='status'>
-                    <span className='signal-engine-chart__doji-row'>
-                        <strong>
-                            {localize('Doji averages {{frame}} × {{period}}', {
-                                frame: frame_label,
-                                period: DOJI_AVERAGE_PERIOD,
-                            })}
-                        </strong>
-                        <span>{sideText(latest_average)}</span>
+                    <span className='signal-engine-chart__doji-frames'>
+                        {doji_reads.map(read => (
+                            <button
+                                key={read.frame}
+                                type='button'
+                                aria-pressed={read.frame === active_doji_frame}
+                                aria-label={localize('Draw the doji averages on {{frame}} candles', {
+                                    frame: frameLabel(read.frame),
+                                })}
+                                className={`signal-engine-chart__doji-frame signal-engine-chart__doji-frame--${sideClass(
+                                    read.side
+                                )}${read.frame === active_doji_frame ? ' signal-engine-chart__doji-frame--active' : ''}`}
+                                onClick={() => setDojiFrame(read.frame)}
+                            >
+                                {frameLabel(read.frame)}
+                                {SIDE_ARROW[String(read.side) as keyof typeof SIDE_ARROW]}
+                            </button>
+                        ))}
                     </span>
-                    {latest_average && <span className='signal-engine-chart__doji-row'>{crossText(last_cross)}</span>}
+                    {doji_reads.length > 1 && (
+                        <span className='signal-engine-chart__doji-row'>{agreementText(doji_reads)}</span>
+                    )}
+                    <span className='signal-engine-chart__doji-row'>
+                        <strong>{`${frame_label} × ${DOJI_AVERAGE_PERIOD}`}</strong>
+                        <span>
+                            {has_averages
+                                ? crossText(last_cross)
+                                : localize('needs {{period}} candles', { period: DOJI_AVERAGE_PERIOD })}
+                        </span>
+                    </span>
                     {doji_crosses.length > 0 && (
                         <span className='signal-engine-chart__doji-row'>
                             {localize('{{frame}} later', { frame: frame_label })} {tallyText('▲', cross_tally.rise)}{' '}
