@@ -1,6 +1,7 @@
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
 import ContractTypeNav from './components/contract-type-nav';
+import DigitAtomsPanel from './components/digit-atoms-panel';
 import DigitStatsPanel from './components/digit-stats-panel';
 import LastFiftyPanel from './components/last-50-panel';
 import LivePriceHeader from './components/live-price-header';
@@ -27,6 +28,7 @@ const SmartAnalysis = observer(() => {
                 <LivePriceHeader />
                 <ViewToggle />
                 {active_view === 'digits' && <DigitStatsPanel />}
+                {active_view === 'atoms' && <DigitAtomsPanel />}
                 {active_view === 'worm' && <LastFiftyPanel />}
                 {active_view === 'tester' ? <PatternTesterPanel /> : <TradeShortcuts />}
             </div>

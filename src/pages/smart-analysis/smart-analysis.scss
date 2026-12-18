@@ -641,3 +641,152 @@ $smart-analysis-compact-width: 640px;
         color: var(--status-danger);
     }
 }
+
+// Atoms view (components/digit-atoms-panel.tsx).
+.digit-atoms {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 60rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+    font-size: var(--text-size-xs);
+    color: var(--text-general);
+
+    p {
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    h3 {
+        margin: 0 0 0.8rem;
+        font-size: var(--text-size-xs);
+        font-weight: 700;
+    }
+
+    &__intro,
+    &__note {
+        color: var(--text-less-prominent);
+    }
+
+    &__group {
+        padding: 1.2rem;
+        border: 1px solid var(--border-normal);
+        border-radius: 0.8rem;
+    }
+
+    &__grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.6rem;
+    }
+
+    &__pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem;
+    }
+
+    &__atom {
+        --atom-color: var(--text-less-prominent);
+
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.2rem;
+        padding: 0.8rem 0.4rem;
+        border-radius: 0.8rem;
+        background: var(--general-section-1);
+        font-variant-numeric: tabular-nums;
+
+        small {
+            font-size: 1rem;
+            color: var(--text-less-prominent);
+        }
+
+        &--gaining {
+            --atom-color: var(--status-success);
+        }
+
+        &--losing {
+            --atom-color: var(--status-danger);
+        }
+
+        &--wide .digit-atoms__core {
+            width: 7.2rem;
+        }
+    }
+
+    &__core {
+        position: relative;
+        width: 5.6rem;
+        aspect-ratio: 1;
+    }
+
+    &__glyph {
+        width: 100%;
+        height: 100%;
+    }
+
+    &__orbit {
+        fill: none;
+        stroke: var(--border-normal);
+        stroke-width: 1;
+    }
+
+    &__electron {
+        fill: var(--atom-color);
+    }
+
+    &__nucleus {
+        fill: var(--general-main-1);
+        stroke: var(--atom-color);
+        stroke-width: 2;
+    }
+
+    &__label {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.1rem;
+        font-weight: 800;
+        text-align: center;
+        line-height: 1.1;
+    }
+
+    &__charge {
+        color: var(--atom-color);
+    }
+
+    .digit-atoms__state {
+        font-weight: 700;
+        color: var(--atom-color);
+    }
+
+    &__reaction {
+        margin-top: 1rem !important;
+        font-weight: 700;
+
+        &--calm {
+            font-weight: 400;
+            color: var(--text-less-prominent);
+        }
+    }
+
+    &__check {
+        display: block;
+        margin-top: 0.6rem;
+        font-size: 1rem;
+        line-height: 1.5;
+        color: var(--text-less-prominent);
+    }
+
+    @media (width >= 600px) {
+        &__grid {
+            grid-template-columns: repeat(10, minmax(0, 1fr));
+        }
+    }
+}

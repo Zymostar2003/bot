@@ -5,7 +5,7 @@ import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 
 // Faithful port of #sa-view-toggle / saSetView (reference: index-335-black-bars.html, lines
-// 4538-4580 markup, 10908-10924 logic) — switches between the Digit Stats and Last 50 views, plus the Pattern
+// 4538-4580 markup, 10908-10924 logic) — switches between the Digit Stats, Atoms (digits gaining and losing share) and Last 50 views, plus the Pattern
 // test (does candle movement predict the next digit?).
 const ViewToggle = observer(() => {
     const { smart_analysis } = useStore();
@@ -24,6 +24,18 @@ const ViewToggle = observer(() => {
             >
                 <AppIcon name='bar-chart' className='icon-text__icon' />
                 <Localize i18n_default_text='Digit Stats' />
+            </button>
+            <button
+                type='button'
+                role='tab'
+                aria-selected={active_view === 'atoms'}
+                className={classNames('smart-analysis-view-toggle__tab', {
+                    'smart-analysis-view-toggle__tab--active': active_view === 'atoms',
+                })}
+                onClick={() => setActiveView('atoms')}
+            >
+                <AppIcon name='arrows-up-down' className='icon-text__icon' />
+                <Localize i18n_default_text='Atoms' />
             </button>
             <button
                 type='button'
