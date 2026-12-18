@@ -190,24 +190,74 @@ export const checkAtomFlow = (
     return result;
 };
 
+// Digit signal: when at least DIGIT_SIGNAL_MIN digits are gaining at once and they gather on one side of an
+// Even/Odd or Over/Under contract (more gaining digits there than on the other side), that side is signalled.
+// The barrier digit of Over/Under is on neither side.
+export const DIGIT_SIGNAL_MIN = 3;
+
+export type TDigitSignal = {
+    key: string;
+    label: string;
+    // The gaining digits on the signalled side.
+    digits: number[];
+};
+
+export const digitSignal = (
+    digit_atoms: TAtom[],
+    contract_type: TSaContractType | 'digits',
+    barrier: number | null
+): TDigitSignal | null => {
+    const gaining = digit_atoms.filter(a => a.state === 'gaining').map(a => Number(a.key));
+    let groups: TDigitSignal[];
+    if (contract_type === 'even_odd') {
+        groups = [
+            { key: 'even', label: 'Even', digits: gaining.filter(d => d % 2 === 0) },
+            { key: 'odd', label: 'Odd', digits: gaining.filter(d => d % 2 === 1) },
+        ];
+    } else if (contract_type === 'over_under') {
+        const b = barrier ?? 4;
+        groups = [
+            { key: 'over', label: `Over ${b}`, digits: gaining.filter(d => d > b) },
+            { key: 'under', label: `Under ${b}`, digits: gaining.filter(d => d < b) },
+        ];
+    } else {
+        return null;
+    }
+    const [first, second] = [...groups].sort((x, y) => y.digits.length - x.digits.length);
+    return first.digits.length >= DIGIT_SIGNAL_MIN && first.digits.length > second.digits.length ? first : null;
+};
+
 export type TAtomScanRow = {
     symbol: string;
     ticks: number;
     // The side gaining fastest on this market (highest flow z), and whether that is beyond noise.
     top: TAtom;
     giver?: TAtom;
+    // Set when DIGIT_SIGNAL_MIN or more digits are gaining on one side (Even/Odd, Over/Under only).
+    signal: TDigitSignal | null;
 };
 
 // Atomic scan: reads every market's last 1000 ticks and ranks them by the strongest gaining side, the
 // markets where one side is taking the most from the others first. Markets with too little history are left
-// out.
-export const scanAtoms = (histories: Map<string, TFullHistoryTick[]>, sides: TAtomSide[]): TAtomScanRow[] => {
+// out. Markets with a digit signal come first, the most gaining digits first.
+const DIGIT_SIDES = atomSides('digits', null);
+
+export const scanAtoms = (
+    histories: Map<string, TFullHistoryTick[]>,
+    sides: TAtomSide[],
+    {
+        contract_type = 'digits',
+        barrier = null,
+    }: { contract_type?: TSaContractType | 'digits'; barrier?: number | null } = {}
+): TAtomScanRow[] => {
     const rows: TAtomScanRow[] = [];
     histories.forEach((history, symbol) => {
         if (history.length < ATOM_RECENT * 3) return;
         const reading = readAtoms(history, sides);
         const top = [...reading.atoms].sort((a, b) => b.flow_z - a.flow_z)[0];
-        if (top) rows.push({ symbol, ticks: reading.ticks, top, giver: reading.giver });
+        const signal = digitSignal(readAtoms(history, DIGIT_SIDES).atoms, contract_type, barrier);
+        if (top) rows.push({ symbol, ticks: reading.ticks, top, giver: reading.giver, signal });
     });
-    return rows.sort((a, b) => b.top.flow_z - a.top.flow_z);
+    const strength = (row: TAtomScanRow) => row.signal?.digits.length ?? 0;
+    return rows.sort((a, b) => strength(b) - strength(a) || b.top.flow_z - a.top.flow_z);
 };

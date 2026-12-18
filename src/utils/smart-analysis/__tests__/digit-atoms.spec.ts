@@ -1,5 +1,5 @@
 import { TFullHistoryTick } from '@/utils/signal-engine/types';
-import { ATOM_RECENT, ATOM_WINDOW, atomSides, checkAtomFlow, readAtoms, scanAtoms } from '../digit-atoms';
+import { ATOM_RECENT, ATOM_WINDOW, atomSides, checkAtomFlow, digitSignal, readAtoms, scanAtoms } from '../digit-atoms';
 
 const tick = (digit: number, diff = 1): TFullHistoryTick => ({ price: 100 + digit / 100, digit, diff, time: 0 });
 
@@ -87,5 +87,48 @@ describe('scanAtoms', () => {
         expect(rows[0].top.key).toBe('even');
         expect(rows[0].top.state).toBe('gaining');
         expect(rows[0].giver?.key).toBe('odd');
+    });
+});
+
+describe('digitSignal', () => {
+    const atomsWithGaining = (gaining: number[]) =>
+        readAtoms(randomDigits(1000, 5), atomSides('digits', null)).atoms.map(a => ({
+            ...a,
+            state: gaining.includes(Number(a.key)) ? ('gaining' as const) : ('stable' as const),
+        }));
+
+    it('signals the side holding 3 or more gaining digits', () => {
+        expect(digitSignal(atomsWithGaining([0, 2, 8]), 'even_odd', null)).toMatchObject({
+            key: 'even',
+            digits: [0, 2, 8],
+        });
+        expect(digitSignal(atomsWithGaining([6, 7, 9, 1]), 'over_under', 5)).toMatchObject({
+            label: 'Over 5',
+            digits: [6, 7, 9],
+        });
+    });
+
+    it('stays quiet below 3, on a tie, for the barrier digit and for other contracts', () => {
+        expect(digitSignal(atomsWithGaining([0, 2]), 'even_odd', null)).toBeNull();
+        expect(digitSignal(atomsWithGaining([0, 2, 4, 1, 3, 5]), 'even_odd', null)).toBeNull();
+        expect(digitSignal(atomsWithGaining([5, 6, 7]), 'over_under', 5)).toBeNull();
+        expect(digitSignal(atomsWithGaining([0, 2, 8]), 'rise_fall', null)).toBeNull();
+    });
+
+    it('puts markets with a signal first in the scan', () => {
+        const surge = (digits: number[]) => [
+            ...randomDigits(900, 31),
+            ...Array.from({ length: ATOM_RECENT }, (_, i) => tick(digits[i % digits.length])),
+        ];
+        const rows = scanAtoms(
+            new Map([
+                ['R_10', randomDigits(1000, 21)],
+                ['R_75', surge([1, 3, 5, 7])],
+            ]),
+            atomSides('even_odd', null),
+            { contract_type: 'even_odd' }
+        );
+        expect(rows[0].symbol).toBe('R_75');
+        expect(rows[0].signal?.key).toBe('odd');
     });
 });

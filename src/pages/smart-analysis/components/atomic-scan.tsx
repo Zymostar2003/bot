@@ -6,7 +6,7 @@ import { fetchHistoryBatch } from '@/utils/deriv-websocket';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { TFullHistoryTick } from '@/utils/signal-engine/types';
 import { filterSymbolsByCategory } from '@/utils/smart-analysis/category';
-import { ATOM_WINDOW, atomSides, scanAtoms } from '@/utils/smart-analysis/digit-atoms';
+import { ATOM_WINDOW, atomSides, DIGIT_SIGNAL_MIN, scanAtoms } from '@/utils/smart-analysis/digit-atoms';
 import { localize } from '@deriv-com/translations';
 
 // A gainer this many standard errors above its earlier share is called strong.
@@ -38,7 +38,12 @@ const AtomicScan = observer(() => {
                 : atomSides(contract_type, active_barrier),
         [contract_type, active_barrier]
     );
-    const rows = React.useMemo(() => (histories ? scanAtoms(histories, sides) : []), [histories, sides]);
+    const rows = React.useMemo(
+        () => (histories ? scanAtoms(histories, sides, { contract_type, barrier: active_barrier }) : []),
+        [histories, sides, contract_type, active_barrier]
+    );
+    const signals = rows.filter(row => row.signal).length;
+    const has_signals = contract_type === 'even_odd' || contract_type === 'over_under';
 
     const scan = async () => {
         if (!markets.length || progress) return;
@@ -76,10 +81,23 @@ const AtomicScan = observer(() => {
 
             {histories && !rows.length && <p className='atomic-scan__empty'>{localize('No market answered.')}</p>}
 
+            {rows.length > 0 && has_signals && (
+                <p className={classNames('atomic-scan__summary', { 'atomic-scan__summary--on': signals > 0 })}>
+                    {signals
+                        ? localize('{{count}} signal(s): {{min}}+ digits gaining on one side', {
+                              count: signals,
+                              min: DIGIT_SIGNAL_MIN,
+                          })
+                        : localize('No signal: no market has {{min}}+ digits gaining on one side', {
+                              min: DIGIT_SIGNAL_MIN,
+                          })}
+                </p>
+            )}
+
             {rows.length > 0 && (
                 <>
                     <ol className='atomic-scan__list'>
-                        {rows.map(({ symbol: market, top, giver }) => {
+                        {rows.map(({ symbol: market, top, giver, signal }) => {
                             const gaining = top.state === 'gaining';
                             return (
                                 <li key={market}>
@@ -89,6 +107,7 @@ const AtomicScan = observer(() => {
                                             'atomic-scan__row--gaining': gaining,
                                             'atomic-scan__row--strong': top.flow_z >= STRONG_Z,
                                             'atomic-scan__row--current': market === symbol,
+                                            'atomic-scan__row--signal': !!signal,
                                         })}
                                         onClick={() => setSymbol(market)}
                                     >
@@ -99,6 +118,16 @@ const AtomicScan = observer(() => {
                                                 <small> {localize('from {{giver}}', { giver: giver.label })}</small>
                                             )}
                                         </span>
+                                        {signal && (
+                                            <span className='atomic-scan__signal'>
+                                                {localize('SIGNAL: {{side}}', { side: signal.label })}
+                                                <small>
+                                                    {localize('digits {{digits}} gaining', {
+                                                        digits: signal.digits.join(', '),
+                                                    })}
+                                                </small>
+                                            </span>
+                                        )}
                                         <span className='atomic-scan__numbers'>
                                             {pct(top.recent_share)} <small>/ {pct(top.fair)}</small>
                                             <small>

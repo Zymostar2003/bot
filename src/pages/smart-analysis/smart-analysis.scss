@@ -870,6 +870,34 @@ $smart-analysis-compact-width: 640px;
         &--current {
             border-color: var(--border-hover, var(--border-normal));
         }
+
+        &--signal {
+            border-color: var(--status-success);
+            background: rgba(var(--status-success-rgb, 75, 180, 179), 0.1);
+        }
+    }
+
+    &__signal {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        font-weight: 800;
+        color: var(--status-success);
+
+        small {
+            margin-inline-start: 0.6rem;
+            font-weight: 400;
+        }
+    }
+
+    &__summary {
+        margin-top: 0.8rem !important;
+        font-size: var(--text-size-xxs);
+        color: var(--text-less-prominent);
+
+        &--on {
+            font-weight: 700;
+            color: var(--status-success);
+        }
     }
 
     &__market {
