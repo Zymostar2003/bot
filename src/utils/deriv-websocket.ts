@@ -163,6 +163,95 @@ export async function fetchHistoryBatch(
     });
 }
 
+// ── Live histories of several markets (used by the Smart Analysis atomic scan) ──────
+// One dedicated socket: the last `count` ticks of each market, then every new tick, keeping `count` per market.
+// `onUpdate` gets the market, its ticks (oldest first) and its decimal places after every change; `onClose`
+// fires once if the socket closes on its own. Returns a function that stops everything.
+export function streamTickHistories(
+    symbols: string[],
+    count: number,
+    {
+        onUpdate,
+        onClose,
+    }: { onUpdate: (symbol: string, ticks: TTick[], pip_size?: number) => void; onClose?: () => void }
+): () => void {
+    const buffers = new Map<string, TTick[]>();
+    const pips = new Map<string, number>();
+    let ws: WebSocket | null = null;
+    let stopped = false;
+
+    const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        if (!ws) return;
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        try {
+            ws.close();
+        } catch {
+            /* ignore */
+        }
+        ws = null;
+    };
+
+    try {
+        ws = openDerivSocket();
+    } catch {
+        onClose?.();
+        return stop;
+    }
+
+    ws.onopen = () => {
+        symbols.forEach(symbol =>
+            ws?.send(JSON.stringify({ ticks_history: symbol, count, end: 'latest', style: 'ticks', subscribe: 1 }))
+        );
+    };
+    ws.onmessage = (event: MessageEvent) => {
+        let d: any;
+        try {
+            d = JSON.parse(event.data);
+        } catch {
+            return;
+        }
+        if (d?.msg_type === 'history' && d.history) {
+            const symbol: string | undefined = d.echo_req?.ticks_history;
+            if (!symbol) return;
+            if (typeof d.pip_size === 'number') pips.set(symbol, d.pip_size);
+            const prices: (number | string)[] = d.history.prices || [];
+            const times: number[] = d.history.times || [];
+            const ticks = prices.map((price, i) => ({
+                epoch: times[i],
+                quote: typeof price === 'number' ? price : parseFloat(price),
+            }));
+            buffers.set(symbol, ticks.slice(-count));
+            onUpdate(symbol, buffers.get(symbol) as TTick[], pips.get(symbol));
+        } else if (d?.msg_type === 'tick' && d.tick) {
+            const symbol: string | undefined = d.tick.symbol;
+            const buffer = symbol ? buffers.get(symbol) : undefined;
+            if (!symbol || !buffer) return;
+            const tick = {
+                epoch: d.tick.epoch,
+                quote: typeof d.tick.quote === 'number' ? d.tick.quote : parseFloat(d.tick.quote),
+            };
+            if (buffer.length && buffer[buffer.length - 1].epoch >= tick.epoch) return;
+            const next = [...buffer.slice(-(count - 1)), tick];
+            buffers.set(symbol, next);
+            onUpdate(symbol, next, pips.get(symbol));
+        }
+    };
+    ws.onerror = () => {
+        stop();
+        onClose?.();
+    };
+    ws.onclose = () => {
+        stop();
+        onClose?.();
+    };
+    return stop;
+}
+
 // ── Long history (used by the Smart Analysis pattern tester) ─────────────
 // Deriv returns a limited number of ticks per request (HISTORY_PAGE at most), so this pages backwards from the latest tick over one
 // dedicated socket until `total` ticks are in, the market has no older ticks, or `timeoutMs` runs out. Resolves

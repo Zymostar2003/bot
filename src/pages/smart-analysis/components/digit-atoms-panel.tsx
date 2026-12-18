@@ -7,6 +7,9 @@ import {
     ATOM_RECENT,
     atomSides,
     checkAtomFlow,
+    DIGIT_SIGNAL_MIN,
+    digitSignal,
+    gainingDigits,
     readAtoms,
     TAtom,
     TAtomCheck,
@@ -120,6 +123,38 @@ const CheckLine = ({ check }: { check: TAtomCheck }) => {
     );
 };
 
+// The Atomic scan's signal for the open market, from the same digits as the circles above it.
+const DigitSignalLine = ({
+    green,
+    signal,
+    shown,
+}: {
+    green: number[];
+    signal: ReturnType<typeof digitSignal>;
+    shown: boolean;
+}) => {
+    if (!shown) return null;
+    if (signal)
+        return (
+            <p className='digit-atoms__signal digit-atoms__signal--on'>
+                {localize('SIGNAL: {{side}} · green digits {{digits}}', {
+                    side: signal.label,
+                    digits: green.join(', '),
+                })}
+            </p>
+        );
+    return (
+        <p className='digit-atoms__signal'>
+            {green.length
+                ? localize('No signal: green digits {{digits}} (needs {{min}}+ on one side)', {
+                      digits: green.join(', '),
+                      min: DIGIT_SIGNAL_MIN,
+                  })
+                : localize('No signal: no green digits')}
+        </p>
+    );
+};
+
 const SIDE_TITLES = {
     rise_fall: () => localize('Rise / Fall'),
     even_odd: () => localize('Even / Odd'),
@@ -181,6 +216,11 @@ const DigitAtomsPanel = observer(() => {
                     ))}
                 </div>
                 <Reaction reading={digits} />
+                <DigitSignalLine
+                    green={gainingDigits(digits.atoms)}
+                    signal={digitSignal(digits.atoms, contract_type, active_barrier)}
+                    shown={contract_type === 'even_odd' || contract_type === 'over_under'}
+                />
                 <CheckLine check={digits_check} />
             </section>
         </div>
