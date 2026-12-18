@@ -1,5 +1,14 @@
 import { TFullHistoryTick } from '@/utils/signal-engine/types';
-import { ATOM_RECENT, ATOM_WINDOW, atomSides, checkAtomFlow, digitSignal, readAtoms, scanAtoms } from '../digit-atoms';
+import {
+    ATOM_RECENT,
+    ATOM_WINDOW,
+    atomSides,
+    checkAtomFlow,
+    digitSignal,
+    gainingDigits,
+    readAtoms,
+    scanAtoms,
+} from '../digit-atoms';
 
 const tick = (digit: number, diff = 1): TFullHistoryTick => ({ price: 100 + digit / 100, digit, diff, time: 0 });
 
@@ -130,5 +139,59 @@ describe('digitSignal', () => {
         );
         expect(rows[0].symbol).toBe('R_75');
         expect(rows[0].signal?.key).toBe('odd');
+    });
+});
+
+describe('digit signal matches the green digits everywhere', () => {
+    const base = readAtoms(randomDigits(1000, 5), atomSides('digits', null)).atoms;
+    const withGreen = (green: number[]) =>
+        base.map(a => ({ ...a, state: green.includes(Number(a.key)) ? ('gaining' as const) : ('stable' as const) }));
+
+    // Written independently of digitSignal: the side holding 3+ green digits and more than the other side.
+    const expected = (green: number[], contract: 'even_odd' | 'over_under', barrier: number) => {
+        const [a_name, b_name, in_a, in_b] =
+            contract === 'even_odd'
+                ? ['Even', 'Odd', (d: number) => d % 2 === 0, (d: number) => d % 2 === 1]
+                : [`Over ${barrier}`, `Under ${barrier}`, (d: number) => d > barrier, (d: number) => d < barrier];
+        const a = green.filter(in_a).length;
+        const b = green.filter(in_b).length;
+        if (a >= 3 && a > b) return a_name;
+        if (b >= 3 && b > a) return b_name;
+        return null;
+    };
+
+    it('agrees with the rule for every set of green digits, every barrier and both contracts', () => {
+        for (let mask = 0; mask < 1024; mask++) {
+            const green = Array.from({ length: 10 }, (_, d) => d).filter(d => mask & (1 << d));
+            const atoms = withGreen(green);
+            expect(gainingDigits(atoms)).toEqual(green);
+            expect(digitSignal(atoms, 'even_odd', null)?.label ?? null).toBe(expected(green, 'even_odd', 0));
+            for (let barrier = 0; barrier <= 9; barrier++) {
+                const signal = digitSignal(atoms, 'over_under', barrier);
+                expect(signal?.label ?? null).toBe(expected(green, 'over_under', barrier));
+                signal?.digits.forEach(d => expect(green).toContain(d));
+            }
+            // No barrier picked: Over/Under 4, as in the trade box.
+            expect(digitSignal(atoms, 'over_under', null)?.label ?? null).toBe(expected(green, 'over_under', 4));
+        }
+    });
+
+    it('reports for every scanned market the same green digits as the Atoms view would show', () => {
+        const markets = new Map(
+            [3, 9, 17, 23, 41].map(seed => [
+                `R_${seed}`,
+                [
+                    ...randomDigits(900, seed),
+                    ...randomDigits(100, seed + 100).map((t, i) => (i % 3 ? t : tick(seed % 10))),
+                ],
+            ])
+        );
+        const rows = scanAtoms(markets, atomSides('over_under', 6), { contract_type: 'over_under', barrier: 6 });
+        expect(rows).toHaveLength(5);
+        rows.forEach(row => {
+            const view = readAtoms(markets.get(row.symbol) as TFullHistoryTick[], atomSides('digits', null)).atoms;
+            expect(row.gaining_digits).toEqual(gainingDigits(view));
+            expect(row.signal).toEqual(digitSignal(view, 'over_under', 6));
+        });
     });
 });

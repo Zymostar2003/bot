@@ -773,6 +773,17 @@ $smart-analysis-compact-width: 640px;
         }
     }
 
+    &__signal {
+        margin-top: 0.6rem !important;
+        font-size: var(--text-size-xxs);
+        color: var(--text-less-prominent);
+
+        &--on {
+            font-weight: 800;
+            color: var(--status-success);
+        }
+    }
+
     &__check {
         display: block;
         margin-top: 0.6rem;
@@ -815,9 +826,10 @@ $smart-analysis-compact-width: 640px;
         border-radius: 0.8rem;
         cursor: pointer;
 
-        &:disabled {
-            opacity: 0.6;
-            cursor: progress;
+        &--stop {
+            color: var(--text-general);
+            background: var(--general-section-1);
+            border: 1px solid var(--border-normal);
         }
     }
 
@@ -884,9 +896,15 @@ $smart-analysis-compact-width: 640px;
         color: var(--status-success);
 
         small {
-            margin-inline-start: 0.6rem;
             font-weight: 400;
         }
+    }
+
+    &__green {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        font-size: 1rem;
+        color: var(--text-less-prominent);
     }
 
     &__summary {

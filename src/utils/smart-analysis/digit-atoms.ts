@@ -195,6 +195,10 @@ export const checkAtomFlow = (
 // The barrier digit of Over/Under is on neither side.
 export const DIGIT_SIGNAL_MIN = 3;
 
+// Digits gaining right now: the green ones in the Atoms view.
+export const gainingDigits = (digit_atoms: TAtom[]) =>
+    digit_atoms.filter(a => a.state === 'gaining').map(a => Number(a.key));
+
 export type TDigitSignal = {
     key: string;
     label: string;
@@ -207,7 +211,7 @@ export const digitSignal = (
     contract_type: TSaContractType | 'digits',
     barrier: number | null
 ): TDigitSignal | null => {
-    const gaining = digit_atoms.filter(a => a.state === 'gaining').map(a => Number(a.key));
+    const gaining = gainingDigits(digit_atoms);
     let groups: TDigitSignal[];
     if (contract_type === 'even_odd') {
         groups = [
@@ -233,7 +237,9 @@ export type TAtomScanRow = {
     // The side gaining fastest on this market (highest flow z), and whether that is beyond noise.
     top: TAtom;
     giver?: TAtom;
-    // Set when DIGIT_SIGNAL_MIN or more digits are gaining on one side (Even/Odd, Over/Under only).
+    // The digits gaining (green in the Atoms view), and the signal when DIGIT_SIGNAL_MIN or more of them
+    // sit on one side (Even/Odd, Over/Under only).
+    gaining_digits: number[];
     signal: TDigitSignal | null;
 };
 
@@ -255,8 +261,17 @@ export const scanAtoms = (
         if (history.length < ATOM_RECENT * 3) return;
         const reading = readAtoms(history, sides);
         const top = [...reading.atoms].sort((a, b) => b.flow_z - a.flow_z)[0];
-        const signal = digitSignal(readAtoms(history, DIGIT_SIDES).atoms, contract_type, barrier);
-        if (top) rows.push({ symbol, ticks: reading.ticks, top, giver: reading.giver, signal });
+        const digit_atoms = readAtoms(history, DIGIT_SIDES).atoms;
+        const signal = digitSignal(digit_atoms, contract_type, barrier);
+        if (top)
+            rows.push({
+                symbol,
+                ticks: reading.ticks,
+                top,
+                giver: reading.giver,
+                gaining_digits: gainingDigits(digit_atoms),
+                signal,
+            });
     });
     const strength = (row: TAtomScanRow) => row.signal?.digits.length ?? 0;
     return rows.sort((a, b) => strength(b) - strength(a) || b.top.flow_z - a.top.flow_z);
