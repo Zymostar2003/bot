@@ -1,0 +1,191 @@
+import { TFullHistoryTick } from '@/utils/signal-engine/types';
+import { TSaContractType } from './types';
+
+// "Digit atoms": the last 1000 ticks read like a chemistry picture. Every side of a contract (each digit,
+// Even and Odd, Over and Under, Rise and Fall) is an atom. Its fair share of ticks is its neutral state.
+//  - charge: ticks it holds above (+) or below (−) its fair share over the whole window, the electrons it
+//    has gained from, or lost to, the other sides;
+//  - flow: whether it is gaining or losing right now, its share in the latest ticks against the ticks
+//    before them, as a z-score, so that only a shift bigger than noise counts.
+// The page also scores the reading on the same 1000 ticks (see checkAtomFlow): Deriv's digits are random,
+// so the check is what says whether "gaining" has meant anything on this market.
+
+export const ATOM_WINDOW = 1000;
+export const ATOM_RECENT = 100;
+// |z| at which a side counts as gaining or losing rather than stable.
+export const ATOM_FLOW_Z = 1;
+// The check: how far ahead a reading is scored.
+export const ATOM_CHECK_AHEAD = 25;
+// Fewer flagged readings than this and the check says it cannot judge yet.
+export const ATOM_CHECK_MIN_SAMPLES = 30;
+
+export type TAtomSide = {
+    key: string;
+    label: string;
+    // Fair share of ticks, 0–1.
+    fair: number;
+    has: (tick: TFullHistoryTick) => boolean;
+};
+
+export type TAtomState = 'gaining' | 'losing' | 'stable';
+
+export type TAtom = {
+    key: string;
+    label: string;
+    fair: number;
+    // Share over the whole window and over the latest ATOM_RECENT ticks, 0–1.
+    share: number;
+    recent_share: number;
+    // Ticks held above (+) or below (−) the fair share over the window: electrons gained or lost.
+    charge: number;
+    // Ticks it had in the latest ATOM_RECENT, against fair × ATOM_RECENT.
+    recent_count: number;
+    flow_z: number;
+    state: TAtomState;
+};
+
+export type TAtomReading = {
+    ticks: number;
+    atoms: TAtom[];
+    // Strongest gainer and strongest loser, when any side is moving beyond noise.
+    taker?: TAtom;
+    giver?: TAtom;
+};
+
+export type TAtomCheck = {
+    // Readings that flagged a side as gaining (losing), and how often it then went on to beat (miss) its
+    // fair share over the next ATOM_CHECK_AHEAD ticks.
+    gaining: { samples: number; held: number; chance: number };
+    losing: { samples: number; held: number; chance: number };
+};
+
+const DIGITS = Array.from({ length: 10 }, (_, i) => i);
+
+export const atomSides = (contract_type: TSaContractType | 'digits', barrier: number | null): TAtomSide[] => {
+    if (contract_type === 'even_odd') {
+        return [
+            { key: 'even', label: 'Even', fair: 0.5, has: t => t.digit % 2 === 0 },
+            { key: 'odd', label: 'Odd', fair: 0.5, has: t => t.digit % 2 === 1 },
+        ];
+    }
+    if (contract_type === 'over_under') {
+        const b = barrier ?? 4;
+        // The barrier digit itself is neither over nor under, so the two fair shares add up to 0.9.
+        return [
+            { key: 'over', label: `Over ${b}`, fair: (9 - b) / 10, has: t => t.digit > b },
+            { key: 'under', label: `Under ${b}`, fair: b / 10, has: t => t.digit < b },
+        ];
+    }
+    if (contract_type === 'matches_differs' && barrier !== null) {
+        return [
+            { key: 'match', label: `Match ${barrier}`, fair: 0.1, has: t => t.digit === barrier },
+            { key: 'differ', label: `Differ ${barrier}`, fair: 0.9, has: t => t.digit !== barrier },
+        ];
+    }
+    if (contract_type === 'rise_fall') {
+        return [
+            { key: 'rise', label: 'Rise', fair: 0.5, has: t => t.diff > 0 },
+            { key: 'fall', label: 'Fall', fair: 0.5, has: t => t.diff < 0 },
+        ];
+    }
+    return DIGITS.map(d => ({ key: String(d), label: String(d), fair: 0.1, has: t => t.digit === d }));
+};
+
+const count = (ticks: TFullHistoryTick[], side: TAtomSide) => ticks.reduce((n, t) => n + (side.has(t) ? 1 : 0), 0);
+
+// z of the recent share against the earlier one (two-proportion test on the pooled share).
+const flowZ = (recent: number, n_recent: number, earlier: number, n_earlier: number) => {
+    if (!n_recent || !n_earlier) return 0;
+    const pooled = (recent + earlier) / (n_recent + n_earlier);
+    const se = Math.sqrt(pooled * (1 - pooled) * (1 / n_recent + 1 / n_earlier));
+    return se > 0 ? (recent / n_recent - earlier / n_earlier) / se : 0;
+};
+
+const stateOf = (z: number): TAtomState => (z >= ATOM_FLOW_Z ? 'gaining' : z <= -ATOM_FLOW_Z ? 'losing' : 'stable');
+
+export const readAtoms = (history: TFullHistoryTick[], sides: TAtomSide[], recent = ATOM_RECENT): TAtomReading => {
+    const window = history.slice(-ATOM_WINDOW);
+    const n = window.length;
+    const n_recent = Math.min(recent, Math.floor(n / 2));
+    const latest = window.slice(n - n_recent);
+    const earlier = window.slice(0, n - n_recent);
+
+    const atoms = sides.map(side => {
+        const total = count(window, side);
+        const recent_count = count(latest, side);
+        const flow_z = flowZ(recent_count, n_recent, total - recent_count, earlier.length);
+        return {
+            key: side.key,
+            label: side.label,
+            fair: side.fair,
+            share: n ? total / n : 0,
+            recent_share: n_recent ? recent_count / n_recent : 0,
+            charge: Math.round(total - side.fair * n),
+            recent_count,
+            flow_z,
+            state: stateOf(flow_z),
+        };
+    });
+
+    const by_flow = [...atoms].sort((a, b) => b.flow_z - a.flow_z);
+    const top = by_flow[0];
+    const bottom = by_flow[by_flow.length - 1];
+    return {
+        ticks: n,
+        atoms,
+        taker: top?.state === 'gaining' ? top : undefined,
+        giver: bottom?.state === 'losing' ? bottom : undefined,
+    };
+};
+
+// Walks through the history: at each point it reads every side's flow from the ticks before it, then looks
+// at the next ATOM_CHECK_AHEAD ticks. A gaining side "held" if it then beat its fair share, a losing side if
+// it then fell short. `chance` is how often any side beat (fell short of) its fair share over the same
+// stretches whatever its flow, the rate to compare against. The stretches scored do not overlap (step =
+// ahead), so one lucky run is not counted several times.
+export const checkAtomFlow = (
+    history: TFullHistoryTick[],
+    sides: TAtomSide[],
+    {
+        recent = ATOM_RECENT,
+        ahead = ATOM_CHECK_AHEAD,
+        min_earlier = 200,
+        step = ahead,
+    }: { recent?: number; ahead?: number; min_earlier?: number; step?: number } = {}
+): TAtomCheck => {
+    const ticks = history.slice(-ATOM_WINDOW);
+    const hits = sides.map(side => ticks.map(t => (side.has(t) ? 1 : 0)));
+    const sums = hits.map(h => h.reduce<number[]>((acc, v, i) => (acc.push((acc[i] ?? 0) + v), acc), [0]));
+    const between = (s: number, from: number, to: number) => sums[s][to] - sums[s][from];
+
+    const result: TAtomCheck = {
+        gaining: { samples: 0, held: 0, chance: 0 },
+        losing: { samples: 0, held: 0, chance: 0 },
+    };
+    let base = 0;
+    let base_above = 0;
+    let base_below = 0;
+
+    for (let t = recent + min_earlier; t + ahead <= ticks.length; t += step) {
+        sides.forEach((side, s) => {
+            const z = flowZ(between(s, t - recent, t), recent, between(s, 0, t - recent), t - recent);
+            const next = between(s, t, t + ahead);
+            const above = next > side.fair * ahead;
+            const below = next < side.fair * ahead;
+            base++;
+            if (above) base_above++;
+            if (below) base_below++;
+            const state = stateOf(z);
+            if (state === 'gaining') {
+                result.gaining.samples++;
+                if (above) result.gaining.held++;
+            } else if (state === 'losing') {
+                result.losing.samples++;
+                if (below) result.losing.held++;
+            }
+        });
+    }
+    result.gaining.chance = base ? base_above / base : 0;
+    result.losing.chance = base ? base_below / base : 0;
+    return result;
+};
