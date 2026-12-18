@@ -1,8 +1,14 @@
 import {
+    averageSide,
+    canBuildFrame,
     DOJI_AVERAGE_PERIOD,
+    DOJI_FRAMES,
     dojiAverages,
-    dojiFrameSeconds,
+    dojiFrames,
     findDojiCrosses,
+    frameLabel,
+    pickDojiFrame,
+    readDojiFrame,
     tallyDojiCrosses,
     TDojiAveragePoint,
 } from '../doji-averages';
@@ -38,20 +44,20 @@ const minuteCandles = (count: number, seed: number, offset = 0): TCandle[] => {
     return list;
 };
 
-// The same averages worked out the long way: build each 30-minute candle up to this chart candle, then average.
-const slowAverages = (candles: TCandle[], period: number): TDojiAveragePoint[] => {
+// The same averages worked out the long way: build each frame candle up to this chart candle, then average.
+const slowAverages = (candles: TCandle[], period: number, frame = HALF_HOUR): TDojiAveragePoint[] => {
     const result: TDojiAveragePoint[] = [];
     candles.forEach((c, i) => {
         const seen = candles.slice(0, i + 1);
         const frames = new Map<number, TCandle[]>();
         seen.forEach(s => {
-            const start = s.epoch - (s.epoch % HALF_HOUR);
+            const start = s.epoch - (s.epoch % frame);
             frames.set(start, [...(frames.get(start) ?? []), s]);
         });
         const whole = [...frames.entries()]
             .filter(([start, list]) => list[0].epoch === start)
             .map(([, list]) => ({ open: list[0].open, close: list[list.length - 1].close }));
-        const current_start = c.epoch - (c.epoch % HALF_HOUR);
+        const current_start = c.epoch - (c.epoch % frame);
         if (frames.get(current_start)?.[0].epoch !== current_start || whole.length < period) return;
         const window = whole.slice(-period);
         result.push({
@@ -64,9 +70,27 @@ const slowAverages = (candles: TCandle[], period: number): TDojiAveragePoint[] =
 };
 
 describe('doji averages', () => {
-    it('builds on 30-minute candles on time frames that divide it, and on the chart candles otherwise', () => {
-        expect([60, 120, 180, 300, 600, 900, 1800].map(dojiFrameSeconds)).toEqual(Array(7).fill(HALF_HOUR));
-        expect([3600, 7200, 86400].map(dojiFrameSeconds)).toEqual([3600, 7200, 86400]);
+    it('offers the frames the chart candles group into exactly, and the chart candles above 1 hour', () => {
+        expect(DOJI_FRAMES.map(frameLabel)).toEqual(['5m', '10m', '15m', '30m', '1h']);
+        expect(dojiFrames(60)).toEqual([300, 600, 900, 1800, 3600]);
+        expect(dojiFrames(120)).toEqual([600, 1800, 3600]);
+        expect(dojiFrames(180)).toEqual([900, 1800, 3600]);
+        expect(dojiFrames(300)).toEqual([300, 600, 900, 1800, 3600]);
+        expect(dojiFrames(600)).toEqual([600, 1800, 3600]);
+        expect(dojiFrames(900)).toEqual([900, 1800, 3600]);
+        expect(dojiFrames(1800)).toEqual([1800, 3600]);
+        expect(dojiFrames(3600)).toEqual([3600]);
+        expect(dojiFrames(14400)).toEqual([14400]);
+        expect(canBuildFrame(600, 300)).toBe(false);
+        expect(canBuildFrame(120, 300)).toBe(false);
+    });
+
+    it('draws the frame picked, or the next longer one the chart can build', () => {
+        expect(pickDojiFrame(60, 300)).toBe(300);
+        expect(pickDojiFrame(600, 300)).toBe(600);
+        expect(pickDojiFrame(180, 600)).toBe(900);
+        expect(pickDojiFrame(1800, 900)).toBe(1800);
+        expect(pickDojiFrame(14400, 1800)).toBe(14400);
     });
 
     it('averages the opens and the closes of the last half hours', () => {
@@ -85,17 +109,18 @@ describe('doji averages', () => {
             candle(T0 + HALF_HOUR, 14, 16),
             candle(T0 + HALF_HOUR + 60, 16, 13),
         ];
-        expect(dojiAverages(minutes, 60, 2)).toEqual([
+        expect(dojiAverages(minutes, HALF_HOUR, 2)).toEqual([
             { time: T0 + HALF_HOUR, open: 12, close: 15 },
             { time: T0 + HALF_HOUR + 60, open: 12, close: 13.5 },
         ]);
     });
 
-    it('matches the averages worked out the long way, starting mid half hour', () => {
-        for (let seed = 1; seed <= 10; seed++) {
-            const candles = minuteCandles(400, seed, seed * 3);
-            const fast = dojiAverages(candles, 60, 4);
-            const slow = slowAverages(candles, 4);
+    it.each(DOJI_FRAMES)('matches the averages worked out the long way on %ss frames, starting mid frame', frame => {
+        for (let seed = 1; seed <= 6; seed++) {
+            const candles = minuteCandles(frame >= 3600 ? 700 : 400, seed, seed * 7);
+            const fast = dojiAverages(candles, frame, 4);
+            const slow = slowAverages(candles, 4, frame);
+            expect(fast.length).toBeGreaterThan(0);
             expect(fast.length).toBe(slow.length);
             fast.forEach((p, i) => {
                 expect(p.time).toBe(slow[i].time);
@@ -107,7 +132,7 @@ describe('doji averages', () => {
 
     it(`waits for ${DOJI_AVERAGE_PERIOD} half hours by default`, () => {
         const candles = minuteCandles(30 * DOJI_AVERAGE_PERIOD, 7);
-        const points = dojiAverages(candles, 60);
+        const points = dojiAverages(candles, HALF_HOUR);
         expect(points[0].time).toBe(T0 + (DOJI_AVERAGE_PERIOD - 1) * HALF_HOUR);
     });
 });
@@ -126,6 +151,21 @@ describe('doji average crosses', () => {
             ['rise', 2 * HALF_HOUR],
             ['fall', 4 * HALF_HOUR],
         ]);
+    });
+
+    it('counts an exact doji as touching despite rounding in the sums, so it marks no false cross', () => {
+        // 0.1 + 0.2 sums to 0.30000000000000004: the averages of these opens and closes differ by rounding only.
+        expect(averageSide({ open: (0.1 + 0.2) / 2, close: 0.3 / 2 })).toBe(0);
+        expect(averageSide({ open: 2263.21, close: 2263.21 + 1e-12 })).toBe(0);
+        expect(averageSide({ open: 2263.21, close: 2263.22 })).toBe(1);
+        expect(averageSide({ open: 0.5, close: 0.4999 })).toBe(-1);
+        const candles = [1, 2, 3, 4, 5].map(i => candle(T0 + i * HALF_HOUR, i, i));
+        const averages = candles.map((c, i) => ({
+            time: c.epoch,
+            open: 100,
+            close: 100 + [-1, 1e-13, -1e-13, -1, -1][i],
+        }));
+        expect(findDojiCrosses(candles, averages, HALF_HOUR)).toEqual([]);
     });
 
     it('waits for the lines to part after touching, and ignores the candle still forming', () => {
@@ -152,16 +192,27 @@ describe('doji average crosses', () => {
         });
     });
 
-    it('scores minute-chart crosses half an hour on, not on the next minute', () => {
-        const candles = minuteCandles(600, 3);
-        const crosses = findDojiCrosses(candles, dojiAverages(candles, 60, 4), 60);
+    it.each(DOJI_FRAMES)('scores minute-chart crosses one %ss frame on, not on the next minute', frame => {
+        const candles = minuteCandles(900, 3);
+        const crosses = findDojiCrosses(candles, dojiAverages(candles, frame, 4), frame);
         expect(crosses.length).toBeGreaterThan(0);
         crosses.forEach(c => {
             if (c.outcome === 'open') return;
-            expect(c.outcome_time).toBe(c.time + HALF_HOUR);
+            expect(c.outcome_time).toBe(c.time + frame);
             const exit = candles.find(k => k.epoch === c.outcome_time) as TCandle;
             const won = c.direction === 'rise' ? exit.close > c.price : exit.close < c.price;
             expect(c.outcome).toBe(won ? 'won' : 'lost');
         });
+    });
+
+    it("reads a frame's side from where its close line is now", () => {
+        const candles = minuteCandles(900, 5);
+        DOJI_FRAMES.forEach(frame => {
+            const read = readDojiFrame(candles, frame, 4);
+            const latest = read.averages[read.averages.length - 1];
+            expect(read.side).toBe(Math.sign(latest.close - latest.open));
+            expect(read.crosses).toEqual(findDojiCrosses(candles, read.averages, frame));
+        });
+        expect(readDojiFrame(candles.slice(0, 20), 3600).side).toBeNull();
     });
 });
