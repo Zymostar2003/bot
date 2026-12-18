@@ -36,8 +36,14 @@ $smart-analysis-compact-width: 640px;
         @include dbot-centered-content;
     }
 
+    // Phones: the visible height (dvh, without the address bar, which 100vh includes) stopping above the
+    // pinned run panel (expand handle + Run bar), as on the Agent and TradingView tabs, so the whole
+    // page can be scrolled into view.
     @include mobile-or-tablet-screen {
-        height: calc(100vh - 11rem);
+        height: calc(100vh - 20.4rem);
+        // stylelint-disable-next-line unit-allowed-list -- dvh tracks the visible area as the address bar shows/hides
+        height: calc(100dvh - 20.4rem);
+        padding-bottom: 0;
     }
 
     &__body {
@@ -47,11 +53,7 @@ $smart-analysis-compact-width: 640px;
         display: flex;
         flex-direction: column;
         gap: 1.2rem;
-
-        // Clears dbot's global mobile Run/Stop bar (.controls__section, run-panel.scss) —
-        // position: fixed, bottom: 0, full width — same rationale as signal-engine.scss's
-        // `.signal-engine__main` padding-bottom.
-        padding-bottom: 7.6rem;
+        padding-bottom: 1.6rem;
     }
 }
 
