@@ -10,10 +10,13 @@ import {
     DIGIT_SIGNAL_MIN,
     digitSignal,
     gainingDigits,
+    hitsToGreen,
     readAtoms,
+    signalWarnings,
     TAtom,
     TAtomCheck,
     TAtomReading,
+    TSignalWarning,
 } from '@/utils/smart-analysis/digit-atoms';
 import { localize } from '@deriv-com/translations';
 import AtomicScan from './atomic-scan';
@@ -53,7 +56,7 @@ const STATE_TEXT = {
     stable: () => localize('Stable'),
 };
 
-const AtomCard = ({ atom, wide }: { atom: TAtom; wide?: boolean }) => (
+const AtomCard = ({ atom, wide, hits }: { atom: TAtom; wide?: boolean; hits?: number | null }) => (
     <div
         className={classNames('digit-atoms__atom', `digit-atoms__atom--${atom.state}`, {
             'digit-atoms__atom--wide': wide,
@@ -69,7 +72,35 @@ const AtomCard = ({ atom, wide }: { atom: TAtom; wide?: boolean }) => (
             {atom.state === 'gaining' ? '▲ ' : atom.state === 'losing' ? '▼ ' : ''}
             {STATE_TEXT[atom.state]()}
         </small>
+        {!!hits && (
+            <small className='digit-atoms__hits'>
+                {hits === 1 ? localize('needs 1 hit') : localize('needs {{hits}} hits', { hits })}
+            </small>
+        )}
     </div>
+);
+
+// "Next tick 7 or 8": the digits as a readable list.
+const orList = (digits: number[]) =>
+    digits.length > 1
+        ? localize('{{first}} or {{last}}', {
+              first: digits.slice(0, -1).join(', '),
+              last: digits[digits.length - 1],
+          })
+        : String(digits[0]);
+
+// Sides the next tick could signal. Whether it lands on those digits is chance.
+const WarningLines = ({ warnings }: { warnings: TSignalWarning[] }) => (
+    <>
+        {warnings.map(warning => (
+            <p key={warning.key} className='digit-atoms__signal digit-atoms__signal--watch'>
+                {localize('WATCH: {{side}} · next tick {{digits}} fires it', {
+                    side: warning.label,
+                    digits: orList(warning.digits),
+                })}
+            </p>
+        ))}
+    </>
 );
 
 const Reaction = ({ reading }: { reading: TAtomReading }) => {
@@ -187,6 +218,8 @@ const DigitAtomsPanel = observer(() => {
     }
 
     const digits = readAtoms(full_history, digit_sides);
+    // How many hits in a row each grey digit needs to turn green.
+    const hits = hitsToGreen(full_history);
     const digits_check = checkAtomFlow(full_history, digit_sides);
     const sides = contract_sides && readAtoms(full_history, contract_sides);
     const sides_check = contract_sides && checkAtomFlow(full_history, contract_sides);
@@ -211,8 +244,8 @@ const DigitAtomsPanel = observer(() => {
             <section className='digit-atoms__group'>
                 <h3>{localize('Digits')}</h3>
                 <div className='digit-atoms__grid'>
-                    {digits.atoms.map(atom => (
-                        <AtomCard key={atom.key} atom={atom} />
+                    {digits.atoms.map((atom, digit) => (
+                        <AtomCard key={atom.key} atom={atom} hits={hits[digit]} />
                     ))}
                 </div>
                 <Reaction reading={digits} />
@@ -221,6 +254,7 @@ const DigitAtomsPanel = observer(() => {
                     signal={digitSignal(digits.atoms, contract_type, active_barrier)}
                     shown={contract_type === 'even_odd' || contract_type === 'over_under'}
                 />
+                <WarningLines warnings={signalWarnings(full_history, contract_type, active_barrier)} />
                 <CheckLine check={digits_check} />
             </section>
         </div>
