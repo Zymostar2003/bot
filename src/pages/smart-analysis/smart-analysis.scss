@@ -846,6 +846,10 @@ $smart-analysis-compact-width: 640px;
     &__empty {
         margin-top: 0.8rem !important;
         color: var(--text-less-prominent);
+
+        &--reconnecting {
+            color: var(--status-warning);
+        }
     }
 
     &__list {

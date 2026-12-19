@@ -28,6 +28,11 @@ export const PAGE_SIZE = 500;
 export const BATCH_PAGES = 20;
 /** Seconds waited each time Deriv answers that the profit table was asked for too often, before giving up. */
 export const RATE_LIMIT_WAITS = [15, 30, 45, 60, 60];
+/** Seconds waited each time the connection drops while reading (Wi-Fi off and on), before giving up: the account
+ * connection comes back by itself, and the reading carries on from the page it was on. */
+export const RECONNECT_WAITS = [3, 5, 10, 15, 20];
+/** The account connection is not up (yet): thrown by the journal's connect() after waiting for it. */
+export const NOT_CONNECTED = 'NotConnected';
 /** Past the end of a month or day, how long trades bought in it are still looked for (the profit table may go by
  * sell time). */
 export const SELL_MARGIN = 3600;
@@ -42,6 +47,10 @@ export const isRateLimited = (error: unknown) => {
     const { code = '', message = '' } = errorOf(error);
     return code === 'RateLimit' || /rate limit/i.test(message);
 };
+
+/** The request failed because the connection dropped, or there was none: worth trying again once it is back. */
+export const isDisconnected = (error: unknown) =>
+    ['DisconnectError', NOT_CONNECTED].includes(errorOf(error).code ?? '');
 
 const errorMessage = (error: unknown) =>
     errorOf(error).message || (error instanceof Error ? error.message : '') || 'Could not load your trades.';
@@ -241,8 +250,10 @@ export class TradeJournalStore {
     notes: TAccountJournal = { days: {}, trades: {} };
     /** False when the browser refused to save (storage full or blocked). */
     is_saved = true;
-    /** While Deriv makes the journal wait (asked too often): when it carries on, in ms. */
+    /** While the journal waits (Deriv asked it to slow down, or the connection dropped): when it carries on, in ms. */
     wait_until = 0;
+    /** Why it waits: Deriv's rate limit, or the connection coming back. */
+    wait_reason: 'rate_limit' | 'connection' | '' = '';
     /** The month whose reading waits for the calendar to settle on it. */
     scheduled = '';
     private months = observable.map<string, TSpan>(undefined, { deep: false });
@@ -600,33 +611,44 @@ export class TradeJournalStore {
 
     /** Reads pages of a span until it is complete, a batch is read, or it is no longer wanted. */
     private async readPages(start: TSpan, wanted: () => boolean, onPage: (span: TSpan) => boolean) {
-        const send = await this.connect();
+        let send: TSend | null = null;
         let span = start;
         let waits = 0;
+        let drops = 0;
         while (span.next_to !== null && span.pages < span.max_pages && wanted()) {
             const read_at = seconds(this.now());
             let page: TPage;
             try {
+                send = send ?? (await this.connect());
                 page = await fetchPage(send, span.from, span.next_to);
             } catch (error) {
+                if (isDisconnected(error) && drops < RECONNECT_WAITS.length) {
+                    // The next try waits for the account connection again (it signs in anew after a drop).
+                    send = null;
+                    await this.pause(RECONNECT_WAITS[drops++], 'connection');
+                    continue;
+                }
                 if (!isRateLimited(error) || waits >= RATE_LIMIT_WAITS.length) throw error;
-                await this.pause(RATE_LIMIT_WAITS[waits++]);
+                await this.pause(RATE_LIMIT_WAITS[waits++], 'rate_limit');
                 continue;
             }
             waits = 0;
+            drops = 0;
             span = addPage(span, page, read_at);
             if (!onPage(span)) break;
         }
         return span;
     }
 
-    private async pause(wait: number) {
+    private async pause(wait: number, reason: 'rate_limit' | 'connection') {
         runInAction(() => {
             this.wait_until = Date.now() + wait * 1000;
+            this.wait_reason = reason;
         });
         await this.sleep(wait * 1000);
         runInAction(() => {
             this.wait_until = 0;
+            this.wait_reason = '';
         });
     }
 

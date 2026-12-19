@@ -61,10 +61,13 @@ const AtomicScan = observer(() => {
 
     const [histories, setHistories] = React.useState<Map<string, TFullHistoryTick[]> | null>(null);
     const [is_live, setIsLive] = React.useState(false);
-    const [has_stopped, setHasStopped] = React.useState(false);
+    // The feed lost its connection and is getting it back by itself (see streamTickHistories).
+    const [is_reconnecting, setIsReconnecting] = React.useState(false);
     const [updated_at, setUpdatedAt] = React.useState<Date | null>(null);
     const [tally, setTally] = React.useState<TWarningTally>(NO_TALLY);
     const latest = React.useRef(new Map<string, TFullHistoryTick[]>());
+    // When the last tick (or history) came in: "updated" shows this, so a feed that is down never looks live.
+    const last_data_at = React.useRef(0);
     const stop_stream = React.useRef<(() => void) | null>(null);
     // Each market's warnings as of its last tick, to be checked on its next one.
     const pending = React.useRef(new Map<string, { epoch: number; warnings: TSignalWarning[] }>());
@@ -100,6 +103,7 @@ const AtomicScan = observer(() => {
         stop_stream.current?.();
         stop_stream.current = null;
         setIsLive(false);
+        setIsReconnecting(false);
     }, []);
 
     const resetTally = () => {
@@ -116,6 +120,7 @@ const AtomicScan = observer(() => {
         const decimals = market === open ? open_pip : (pip ?? decimalsOf(pips, ticks));
         const history = toFullHistoryTicks(ticks, decimals);
         latest.current.set(market, history);
+        last_data_at.current = Date.now();
         if (history.length < ATOM_RECENT * 3) return;
 
         const before = pending.current.get(market);
@@ -139,20 +144,18 @@ const AtomicScan = observer(() => {
         if (!markets.length) return;
         stop_stream.current?.();
         latest.current = new Map();
+        last_data_at.current = 0;
         resetTally();
         setHistories(new Map());
-        setHasStopped(false);
+        setUpdatedAt(null);
+        setIsReconnecting(false);
         setIsLive(true);
         stop_stream.current = streamTickHistories(
             markets.map(m => m.symbol),
             ATOM_WINDOW,
             {
                 onUpdate: onMarketUpdate,
-                onClose: () => {
-                    stop_stream.current = null;
-                    setIsLive(false);
-                    setHasStopped(true);
-                },
+                onStatus: status => setIsReconnecting(status === 'reconnecting'),
             }
         );
     };
@@ -168,7 +171,7 @@ const AtomicScan = observer(() => {
         const timer = setInterval(() => {
             setHistories(new Map(latest.current));
             setTally(tally_ref.current);
-            setUpdatedAt(new Date());
+            if (last_data_at.current) setUpdatedAt(new Date(last_data_at.current));
         }, REDRAW_MS);
         return () => clearInterval(timer);
     }, [is_live]);
@@ -191,13 +194,15 @@ const AtomicScan = observer(() => {
                 </button>
             </div>
 
-            {is_live && loaded < markets.length && (
+            {is_live && is_reconnecting && (
+                <p className='atomic-scan__empty atomic-scan__empty--reconnecting' role='status'>
+                    {localize('Connection lost: reconnecting to the live feed…')}
+                </p>
+            )}
+            {is_live && !is_reconnecting && loaded < markets.length && (
                 <p className='atomic-scan__empty'>
                     {localize('Loading {{loaded}} / {{total}} markets…', { loaded, total: markets.length })}
                 </p>
-            )}
-            {has_stopped && (
-                <p className='atomic-scan__empty'>{localize('The live feed stopped. Tap Scan to start it again.')}</p>
             )}
 
             {rows.length > 0 && has_signals && (
@@ -299,11 +304,15 @@ const AtomicScan = observer(() => {
                     )}
                     {updated_at && (
                         <small className='atomic-scan__time'>
-                            {is_live
-                                ? localize('Live, updated {{time}} · tap a market to open it', {
-                                      time: updated_at.toLocaleTimeString(),
-                                  })
-                                : localize('Stopped at {{time}}', { time: updated_at.toLocaleTimeString() })}
+                            {!is_live
+                                ? localize('Stopped at {{time}}', { time: updated_at.toLocaleTimeString() })
+                                : is_reconnecting
+                                  ? localize('Reconnecting · last update {{time}}', {
+                                        time: updated_at.toLocaleTimeString(),
+                                    })
+                                  : localize('Live, updated {{time}} · tap a market to open it', {
+                                        time: updated_at.toLocaleTimeString(),
+                                    })}
                         </small>
                     )}
                 </>

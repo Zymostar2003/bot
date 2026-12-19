@@ -164,11 +164,14 @@ describe('trade journal loading and notes', () => {
     // and refusing requests that come too often (the `limited` request numbers).
     const fakeDeriv = (
         rows: TProfitTableRow[],
-        { by = 'purchase_time' as TBy, limited = [] as number[], to_exclusive = false } = {}
+        { by = 'purchase_time' as TBy, limited = [] as number[], dropped = [] as number[], to_exclusive = false } = {}
     ) => {
         const requests: Record<string, unknown>[] = [];
         const send: TSend = async request => {
             requests.push(request);
+            // The connection dropped while this request was out (as appId.js fails it).
+            if (dropped.includes(requests.length))
+                throw { error: { code: 'DisconnectError', message: 'The connection to the server was lost.' } };
             if (request.offset) return { error: OFFSET_ERROR };
             if (limited.includes(requests.length)) return { error: RATE_LIMIT };
             const from = Number(request.date_from);
@@ -207,21 +210,29 @@ describe('trade journal loading and notes', () => {
         {
             by = 'purchase_time' as TBy,
             limited = [] as number[],
+            dropped = [] as number[],
             to_exclusive = false,
             today = new Date(2026, 11, 18, 10),
         } = {}
     ) => {
-        const deriv = fakeDeriv(rows, { by, limited, to_exclusive });
+        const deriv = fakeDeriv(rows, { by, limited, dropped, to_exclusive });
         const waits: number[] = [];
-        const store = new TradeJournalStore(async () => deriv.send, {
-            now: () => today,
-            sleep: async ms => {
-                waits.push(ms);
+        const connects = { count: 0 };
+        const store = new TradeJournalStore(
+            async () => {
+                connects.count += 1;
+                return deriv.send;
             },
-            load_delay_ms: 10,
-            refresh_gap_ms: 0,
-        });
-        return { store, deriv, waits };
+            {
+                now: () => today,
+                sleep: async ms => {
+                    waits.push(ms);
+                },
+                load_delay_ms: 10,
+                refresh_gap_ms: 0,
+            }
+        );
+        return { store, deriv, waits, connects };
     };
 
     const settle = () => new Promise(resolve => setTimeout(resolve, 30));
@@ -323,6 +334,41 @@ describe('trade journal loading and notes', () => {
         expect(store.error).toBe('');
         expect(store.wait_until).toBe(0);
         expect(store.month_stats.trades).toBe(boughtIn(rows, 2026, 11).length);
+    });
+
+    it('waits for the connection when it drops mid-read, and carries on from the same page', async () => {
+        const rows = busyMonth(1200);
+        const { store, waits, deriv, connects } = storeWith(rows, { dropped: [2, 3] });
+        store.open('VRTC1', 'USD');
+        await settle();
+        expect(waits).toEqual([3000, 5000]);
+        expect(connects.count).toBe(3); // signs in again after each drop
+        expect(store).toMatchObject({ error: '', wait_until: 0, wait_reason: '' });
+        expect(store.month_stats.trades).toBe(boughtIn(rows, 2026, 11).length);
+        // The page that failed is asked for again, not skipped.
+        expect(deriv.requests[2]).toEqual(deriv.requests[1]);
+    });
+
+    it('waits for a connection that is not up yet, then gives up with a Try again', async () => {
+        const waits: number[] = [];
+        const store = new TradeJournalStore(
+            async () => {
+                throw { error: { code: 'NotConnected', message: 'Not connected to your Deriv account yet.' } };
+            },
+            {
+                now: () => new Date(2026, 11, 18, 10),
+                sleep: async ms => {
+                    waits.push(ms);
+                },
+                load_delay_ms: 10,
+                refresh_gap_ms: 0,
+            }
+        );
+        store.open('VRTC1', 'USD');
+        await settle();
+        expect(waits).toEqual([3000, 5000, 10000, 15000, 20000]);
+        expect(store.error).toBe('Not connected to your Deriv account yet.');
+        expect(store.is_loading).toBe(false);
     });
 
     it('gives up after waiting a few times, keeping what it read, and tries again', async () => {

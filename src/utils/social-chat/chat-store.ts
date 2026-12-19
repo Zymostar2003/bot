@@ -2,6 +2,8 @@
 // users get the chat. The database connection (and the Firebase SDK) is loaded the first time someone opens it;
 // after that it reconnects by itself on later visits so the unread badge works.
 
+import { NETWORK_RESTORED_EVENT } from '../network-recovery';
+import { PAGE_WAKE_EVENT } from '../page-lifecycle';
 import { mentions } from './features';
 import {
     AVATAR_COLORS,
@@ -235,6 +237,8 @@ export class SocialChat {
     private listeners = new Set<() => void>();
     private backend: TChatBackend | null = null;
     private connecting: Promise<void> | null = null;
+    /** The last connect() failed (e.g. it ran while the network was down): retried when the network is back. */
+    private connect_failed = false;
     private last_sent = 0;
     /** Every message the room sent, before "Delete for me" hides some on this device. */
     private all: TChatMessage[] = [];
@@ -284,6 +288,7 @@ export class SocialChat {
             this.backend?.disconnect();
             this.backend = null;
             this.connecting = null;
+            this.connect_failed = false;
             this.last_sent = 0;
             this.newest = 0;
             this.clearTimers();
@@ -337,9 +342,16 @@ export class SocialChat {
         this.connect();
     }
 
+    /** The network is back or the page woke: a connection that failed meanwhile is tried again, so the chat does
+     * not stay on its error until someone taps Retry. A working one recovers by itself (see firebase-backend.ts). */
+    recover = () => {
+        if (this.state.logged_in && this.connect_failed) this.retry();
+    };
+
     connect(): Promise<void> {
         if (this.connecting) return this.connecting;
         this.set({ status: 'connecting', error: null });
+        this.connect_failed = false;
         this.connecting = (async () => {
             try {
                 const backend = this.backend ?? (await this.loadBackend());
@@ -362,6 +374,7 @@ export class SocialChat {
                 this.syncProfile();
             } catch (error) {
                 this.connecting = null;
+                this.connect_failed = true;
                 this.set({ status: 'error', error: describeError(error) });
             }
         })();
@@ -678,3 +691,9 @@ export class SocialChat {
 export const socialChat = new SocialChat(() =>
     import(/* webpackChunkName: "social-chat-firebase" */ './firebase-backend').then(m => m.createFirebaseBackend())
 );
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('online', socialChat.recover);
+    window.addEventListener(NETWORK_RESTORED_EVENT, socialChat.recover);
+    window.addEventListener(PAGE_WAKE_EVENT, socialChat.recover);
+}
