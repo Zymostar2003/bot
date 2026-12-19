@@ -34,6 +34,12 @@ export default Engine =>
                     const contract = data.proposal_open_contract;
                     if (!contract) return;
 
+                    // One of two contracts bought together (PurchasePair.js).
+                    if (this.isPairContract?.(contract.contract_id)) {
+                        this.onPairContract(contract);
+                        return;
+                    }
+
                     // A contract the engine already finished (on its expiry, or from the tick stream): pass on Deriv's
                     // later update (the sale) while no new contract is open, without running the bot again. Once the
                     // next contract is open it is dropped, so it can't replace that contract in the summary card.
@@ -84,6 +90,10 @@ export default Engine =>
         }
 
         recoverOpenContract() {
+            if (this.isPairContract?.(this.contractId)) {
+                this.recoverPairContracts();
+                return;
+            }
             const contract_id = this.contractId;
             if (!contract_id || this.isSold || !api_base.api) return;
             Promise.resolve(api_base.api.send({ proposal_open_contract: 1, contract_id })).catch(() => undefined);
@@ -117,6 +127,10 @@ export default Engine =>
         // (tick-settle.js), instead of waiting for Deriv to report it. Called on every tick and contract update.
         settleFromTickStream(ticks) {
             if (!this.contractId || this.isSold) return;
+            if (this.isPairContract?.(this.contractId)) {
+                this.settlePairFromTicks(ticks);
+                return;
+            }
             const contract = this.data.contract;
             if (!contract || contract.contract_id !== this.contractId) return;
             if (!canSettleFromTicks(contract.contract_type)) return;

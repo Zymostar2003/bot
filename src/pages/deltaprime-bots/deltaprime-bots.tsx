@@ -4,7 +4,6 @@ import { DBOT_TABS } from '@/constants/bot-contents';
 import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 import { DELTAPRIME_BOTS, NORMAL_BOTS, TDeltaprimeBot } from './bots';
-import MultiMatchPanel from './multi-match-panel';
 import { loadBotIntoBuilder } from './open-bot';
 import './deltaprime-bots.scss';
 
@@ -30,15 +29,13 @@ const StarIcon = () => (
     </svg>
 );
 
-// The tab has three sections: the scalper bots and the normal (tick-skipping) bots, both loaded into Bot Builder,
-// and the Multi-Digit Matches bot, which runs here.
-type TSection = 'scalper' | 'normal' | 'multi-match';
+// The tab has two sections, the scalper bots and the normal (tick-skipping) bots, both loaded into Bot Builder.
+type TSection = 'scalper' | 'normal';
 const SECTIONS: { id: TSection; label: string }[] = [
     { id: 'scalper', label: 'Scalper bots' },
     { id: 'normal', label: 'Normal bots' },
-    { id: 'multi-match', label: 'Multi-Digit Matches' },
 ];
-const BOT_LISTS: Record<Exclude<TSection, 'multi-match'>, TDeltaprimeBot[]> = {
+const BOT_LISTS: Record<TSection, TDeltaprimeBot[]> = {
     scalper: DELTAPRIME_BOTS,
     normal: NORMAL_BOTS,
 };
@@ -105,52 +102,42 @@ const DeltaprimeBots = observer(() => {
                     </button>
                 ))}
             </div>
-            {section === 'multi-match' ? (
-                <div
-                    role='tabpanel'
-                    id='deltaprime-bots-panel-multi-match'
-                    aria-labelledby='deltaprime-bots-tab-multi-match'
-                >
-                    <MultiMatchPanel />
-                </div>
-            ) : (
-                <div
-                    className='deltaprime-bots__list'
-                    role='tabpanel'
-                    id={`deltaprime-bots-panel-${section}`}
-                    aria-labelledby={`deltaprime-bots-tab-${section}`}
-                >
-                    {BOT_LISTS[section].map(bot => (
-                        <article key={bot.id} className='deltaprime-bots__card'>
-                            <span className='deltaprime-bots__badge'>{bot.badge}</span>
-                            <header className='deltaprime-bots__header'>
-                                <RobotIcon />
-                                <h3 className='deltaprime-bots__name'>{bot.name}</h3>
-                            </header>
-                            <div className='deltaprime-bots__stars' aria-label='Rated 5 out of 5'>
-                                {[0, 1, 2, 3, 4].map(index => (
-                                    <StarIcon key={index} />
-                                ))}
-                            </div>
-                            <p className='deltaprime-bots__description'>{bot.description}</p>
-                            <button
-                                type='button'
-                                className='deltaprime-bots__load'
-                                onClick={() => openBot(bot)}
-                                disabled={loading_id !== null}
-                                aria-busy={loading_id === bot.id}
-                                aria-label={`Load ${bot.name}`}
-                            >
-                                {loading_id === bot.id ? (
-                                    <Localize i18n_default_text='Loading…' />
-                                ) : (
-                                    <Localize i18n_default_text='Load bot' />
-                                )}
-                            </button>
-                        </article>
-                    ))}
-                </div>
-            )}
+            <div
+                className='deltaprime-bots__list'
+                role='tabpanel'
+                id={`deltaprime-bots-panel-${section}`}
+                aria-labelledby={`deltaprime-bots-tab-${section}`}
+            >
+                {BOT_LISTS[section].map(bot => (
+                    <article key={bot.id} className='deltaprime-bots__card'>
+                        <span className='deltaprime-bots__badge'>{bot.badge}</span>
+                        <header className='deltaprime-bots__header'>
+                            <RobotIcon />
+                            <h3 className='deltaprime-bots__name'>{bot.name}</h3>
+                        </header>
+                        <div className='deltaprime-bots__stars' aria-label='Rated 5 out of 5'>
+                            {[0, 1, 2, 3, 4].map(index => (
+                                <StarIcon key={index} />
+                            ))}
+                        </div>
+                        <p className='deltaprime-bots__description'>{bot.description}</p>
+                        <button
+                            type='button'
+                            className='deltaprime-bots__load'
+                            onClick={() => openBot(bot)}
+                            disabled={loading_id !== null}
+                            aria-busy={loading_id === bot.id}
+                            aria-label={`Load ${bot.name}`}
+                        >
+                            {loading_id === bot.id ? (
+                                <Localize i18n_default_text='Loading…' />
+                            ) : (
+                                <Localize i18n_default_text='Load bot' />
+                            )}
+                        </button>
+                    </article>
+                ))}
+            </div>
         </div>
     );
 });

@@ -91,7 +91,7 @@ let busy_check: () => boolean = () => false;
 export const setNetworkBusyCheck = (check: () => boolean) => {
     busy_check = check;
 };
-// Other things that must not be interrupted by a refresh (e.g. the Multi-Digit Matches bot while it trades).
+// Other things that must not be interrupted by a refresh (e.g. a bot that trades outside Bot Builder).
 const extra_busy_checks = new Set<() => boolean>();
 /** Adds a check; returns a function that removes it. */
 export const addNetworkBusyCheck = (check: () => boolean) => {

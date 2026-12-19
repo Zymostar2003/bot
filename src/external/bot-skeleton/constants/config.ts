@@ -213,6 +213,8 @@ export const config = () => ({
     ],
     mainBlocks: ['trade_definition', 'before_purchase', 'during_purchase', 'after_purchase'],
     mandatoryMainBlocks: ['trade_definition', 'purchase', 'before_purchase'],
+    // Blocks that can stand in for a mandatory block: "Purchase two at the same time" instead of Purchase.
+    mandatoryBlockAlternatives: { purchase: ['purchase_pair'] } as Record<string, string[]>,
     procedureDefinitionBlocks: ['procedures_defnoreturn', 'procedures_defreturn'],
     single_instance_blocks: ['trade_definition', 'before_purchase', 'during_purchase', 'after_purchase'],
     TRADE_TYPE_TO_CONTRACT_CATEGORY_MAPPING: {

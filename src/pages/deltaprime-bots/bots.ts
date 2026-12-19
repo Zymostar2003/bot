@@ -34,20 +34,6 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
         badge: 'NEW',
         loadXml: () => import('@/xml/deltaprime/over-one-recovery.xml').then(module => module.default),
     },
-    {
-        id: 'tick-momentum',
-        name: 'Tick Momentum',
-        description: 'Rise/Fall on 3-tick momentum',
-        badge: 'NEW',
-        loadXml: () => import('@/xml/deltaprime/tick-momentum.xml').then(module => module.default),
-    },
-    {
-        id: 'cold-digit-differs',
-        name: 'Cold Digit Differs',
-        description: 'Differs on the coldest digit',
-        badge: 'NEW',
-        loadXml: () => import('@/xml/deltaprime/cold-digit-differs.xml').then(module => module.default),
-    },
 ];
 
 // The Normal bots never buy on every tick: after each trade they let as many ticks pass as the contract lasts, then

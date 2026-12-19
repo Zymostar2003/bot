@@ -43,6 +43,8 @@ export default Engine =>
                 });
 
                 this.contractId = buy.contract_id;
+                // A single contract now: Deriv's updates for an earlier pair (PurchasePair.js) are no longer followed.
+                this.pair = null;
                 // The payout, in case Deriv's open contract leaves it out (tick-settle.js).
                 this.purchase_payout = buy.payout;
                 this.store.dispatch(purchaseSuccessful());

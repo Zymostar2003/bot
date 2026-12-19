@@ -12,12 +12,15 @@ import Balance from './Balance';
 import OpenContract from './OpenContract';
 import Proposal from './Proposal';
 import Purchase from './Purchase';
+import PurchasePair from './PurchasePair';
 import Sell from './Sell';
 import Ticks from './Ticks';
 import Total from './Total';
 import { watchBefore, watchDuring } from './watch-scope';
 
-export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Proposal(Ticks(Total(class {}))))))) {
+export default class TradeEngine extends Balance(
+    PurchasePair(Purchase(Sell(OpenContract(Proposal(Ticks(Total(class {})))))))
+) {
     constructor($scope) {
         super();
         this.observer = $scope.observer;
