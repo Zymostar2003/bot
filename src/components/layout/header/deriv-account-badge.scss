@@ -2,44 +2,41 @@
     position: relative;
     margin-inline-end: 0.8rem;
 
+    // Like Deriv's account switcher: no outline, the balance in bold green beside the account's coin.
     &__button {
         display: flex;
         align-items: center;
-        gap: 0.6rem;
-        height: 3.6rem;
-        padding: 0 1rem;
-        border: 0.1rem solid var(--border-normal);
-        border-radius: 1.8rem;
-        background: var(--general-main-1);
-        color: var(--text-prominent);
-        font-size: 1.3rem;
+        gap: 0.8rem;
+        height: 4rem;
+        padding: 0 0.8rem;
+        border: 0;
+        border-radius: 0.4rem;
+        background: none;
         cursor: pointer;
         white-space: nowrap;
-    }
 
-    &__type {
-        padding: 0.2rem 0.6rem;
-        border-radius: 0.8rem;
-        font-size: 1.1rem;
-        font-weight: 700;
-        color: #fff;
-        background: #7c3aed;
-
-        &--real {
-            background: #16a34a;
+        &:hover {
+            background: var(--general-hover);
         }
     }
 
+    &__icon {
+        display: flex;
+        flex-shrink: 0;
+    }
+
     &__balance {
+        font-size: 1.6rem;
         font-weight: 700;
+        color: var(--text-profit-success);
     }
 
     &__caret {
-        width: 0.6rem;
-        height: 0.6rem;
-        border-right: 0.15rem solid currentcolor;
-        border-bottom: 0.15rem solid currentcolor;
-        transform: rotate(45deg) translateY(-0.2rem);
+        display: flex;
+
+        svg path {
+            fill: var(--text-general);
+        }
     }
 
     &__menu {
@@ -58,7 +55,6 @@
 
     &__item {
         display: flex;
-        justify-content: space-between;
         align-items: center;
         gap: 0.8rem;
         width: 100%;
@@ -83,6 +79,7 @@
 
     &__item-name {
         display: flex;
+        flex: 1;
         flex-direction: column;
 
         small {
@@ -127,8 +124,11 @@
     @media (width <= 600px) {
         &__button {
             height: 3.8rem;
-            padding: 0 1rem;
-            font-size: 1.3rem;
+            padding: 0 0.6rem;
+        }
+
+        &__balance {
+            font-size: 1.4rem;
         }
     }
 }

@@ -1,9 +1,11 @@
 import React from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
+import { CurrencyIcon } from '@/components/currency/currency-icon';
 import { useStore } from '@/hooks/useStore';
 import { options_account_store as store } from '@/utils/options-trading/account-store';
 import { setOptionsAccessToken, TOptionsAccount } from '@/utils/options-trading/options-auth';
+import { LegacyChevronDown2pxIcon, LegacyChevronUp2pxIcon } from '@deriv/quill-icons/Legacy';
 import { Localize, localize } from '@deriv-com/translations';
 import './deriv-account-badge.scss';
 
@@ -16,7 +18,15 @@ export const formatBalance = (account: TOptionsAccount) =>
 const accountLabel = (account: TOptionsAccount) =>
     account.account_type === 'real' ? localize('Real') : localize('Demo');
 
-// Header view of the new Deriv login: the selected account and balance, a demo/real switch and Log out.
+// Deriv's own look: the demo coin for a demo account, else the currency's coin.
+const AccountIcon = ({ account }: { account: TOptionsAccount }) => (
+    <span className='deriv-account__icon' aria-hidden>
+        <CurrencyIcon currency={account.currency} isVirtual={account.account_type !== 'real'} />
+    </span>
+);
+
+// Header view of the new Deriv login, styled like Deriv's account switcher: the account's coin, the balance and an
+// arrow; it opens a demo/real switch and Log out.
 // One login for the whole site: Bot Builder and the DTrader tab trade on the account picked here.
 const DerivAccountBadge = observer(() => {
     const [is_open, setOpen] = React.useState(false);
@@ -46,9 +56,7 @@ const DerivAccountBadge = observer(() => {
     if (account) {
         summary = (
             <>
-                <span className={clsx('deriv-account__type', `deriv-account__type--${account.account_type}`)}>
-                    {accountLabel(account)}
-                </span>
+                <AccountIcon account={account} />
                 <span className='deriv-account__balance'>{formatBalance(account)}</span>
             </>
         );
@@ -65,10 +73,13 @@ const DerivAccountBadge = observer(() => {
                 className='deriv-account__button'
                 aria-haspopup='menu'
                 aria-expanded={is_open}
+                aria-label={account ? `${accountLabel(account)} ${formatBalance(account)}` : undefined}
                 onClick={() => setOpen(open => !open)}
             >
                 {summary}
-                <span className='deriv-account__caret' aria-hidden />
+                <span className='deriv-account__caret' aria-hidden>
+                    {is_open ? <LegacyChevronUp2pxIcon iconSize='xs' /> : <LegacyChevronDown2pxIcon iconSize='xs' />}
+                </span>
             </button>
             {is_open && (
                 <div className='deriv-account__menu' role='menu'>
@@ -93,6 +104,7 @@ const DerivAccountBadge = observer(() => {
                                 setOpen(false);
                             }}
                         >
+                            <AccountIcon account={item} />
                             <span className='deriv-account__item-name'>
                                 {accountLabel(item)}
                                 <small>{item.account_id}</small>
