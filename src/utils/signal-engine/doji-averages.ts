@@ -1,6 +1,7 @@
 import { TCandle } from './types';
 
-// The doji strategy as two moving averages on the Signal Engine chart, on a frame of 5, 10, 15 or 30 minutes or 1 hour.
+// The doji strategy as two moving averages on the Signal Engine chart, on a frame of 5, 10, 15 or 30 minutes or 1 hour,
+// or ("Avg") every frame's lines averaged into one pair.
 //
 // The chart's candles are grouped into candles of the frame (30 minutes: :00-:29 and :30-:59, as Deriv's own). One
 // line is the average OPEN of the last 8 of them, the other their average CLOSE; the frame candle still forming counts
@@ -155,7 +156,10 @@ export const tallyDojiCrosses = (crosses: TDojiCross[]): TDojiCrossStats => {
 };
 
 export type TDojiFrameRead = {
+    /** The frame (seconds), or DOJI_ALL_FRAMES for the frames' lines averaged. */
     frame: number;
+    /** How long after a cross it is scored: the frame itself, or the middle frame of those averaged. */
+    horizon: number;
     averages: TDojiAveragePoint[];
     crosses: TDojiCross[];
     /** Where the close line is now: 1 above the open line, -1 below, 0 touching, null before the lines start. */
@@ -168,8 +172,65 @@ export const readDojiFrame = (candles: TCandle[], frame: number, period = DOJI_A
     const latest = averages[averages.length - 1];
     return {
         frame,
+        horizon: frame,
         averages,
         crosses: findDojiCrosses(candles, averages, frame),
         side: latest ? averageSide(latest) : null,
     };
+};
+
+/** The "Avg" choice: every frame's lines averaged into one pair. */
+export const DOJI_ALL_FRAMES = 0;
+
+/** The middle of the frames (15 minutes of 5m, 10m, 15m, 30m and 1h; the shorter one of two in the middle). */
+export const middleFrame = (frames: number[]) => {
+    const sorted = [...frames].sort((a, b) => a - b);
+    return sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
+};
+
+/**
+ * The frames' lines averaged: at each chart candle where every frame has its lines, the mean of their open lines
+ * and the mean of their close lines. The gap between the two is the frames' average body, so they cross where the
+ * frames' candles average out to a doji. A frame without lines yet (the 1 hour needs 8 hours of history) holds the
+ * averaged lines back until it has them, so they don't jump when it joins.
+ */
+export const combineDojiAverages = (lines: TDojiAveragePoint[][]): TDojiAveragePoint[] => {
+    if (!lines.length || lines.some(points => !points.length)) return [];
+    const by_time = lines.map(points => new Map(points.map(point => [point.time, point])));
+    const shortest = lines.reduce((a, b) => (b.length < a.length ? b : a));
+    const result: TDojiAveragePoint[] = [];
+    shortest.forEach(({ time }) => {
+        const points = by_time.map(map => map.get(time));
+        if (points.some(point => !point)) return;
+        let open = 0;
+        let close = 0;
+        points.forEach(point => {
+            open += (point as TDojiAveragePoint).open;
+            close += (point as TDojiAveragePoint).close;
+        });
+        result.push({ time, open: open / points.length, close: close / points.length });
+    });
+    return result;
+};
+
+/** The frames' lines averaged, with their crosses (scored one middle frame on) and where the close line is. */
+export const readDojiAllFrames = (candles: TCandle[], reads: TDojiFrameRead[]): TDojiFrameRead => {
+    const horizon = middleFrame(reads.map(read => read.frame));
+    const averages = combineDojiAverages(reads.map(read => read.averages));
+    const latest = averages[averages.length - 1];
+    return {
+        frame: DOJI_ALL_FRAMES,
+        horizon,
+        averages,
+        crosses: findDojiCrosses(candles, averages, horizon),
+        side: latest ? averageSide(latest) : null,
+    };
+};
+
+/** "5m–1h": the frames an average spans. */
+export const frameRangeLabel = (frames: number[]) => {
+    if (!frames.length) return '';
+    const sorted = [...frames].sort((a, b) => a - b);
+    const first = frameLabel(sorted[0]);
+    return sorted.length > 1 ? `${first}–${frameLabel(sorted[sorted.length - 1])}` : first;
 };

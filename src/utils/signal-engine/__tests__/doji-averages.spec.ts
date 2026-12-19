@@ -1,13 +1,18 @@
 import {
     averageSide,
     canBuildFrame,
+    combineDojiAverages,
+    DOJI_ALL_FRAMES,
     DOJI_AVERAGE_PERIOD,
     DOJI_FRAMES,
     dojiAverages,
     dojiFrames,
     findDojiCrosses,
     frameLabel,
+    frameRangeLabel,
+    middleFrame,
     pickDojiFrame,
+    readDojiAllFrames,
     readDojiFrame,
     tallyDojiCrosses,
     TDojiAveragePoint,
@@ -214,5 +219,55 @@ describe('doji average crosses', () => {
             expect(read.crosses).toEqual(findDojiCrosses(candles, read.averages, frame));
         });
         expect(readDojiFrame(candles.slice(0, 20), 3600).side).toBeNull();
+    });
+
+    describe('Avg: every frame together', () => {
+        it('averages the open lines and the close lines where every frame has them', () => {
+            const a = [
+                { time: 1, open: 10, close: 12 },
+                { time: 2, open: 11, close: 13 },
+                { time: 3, open: 12, close: 11 },
+            ];
+            const b = [
+                { time: 2, open: 20, close: 18 },
+                { time: 3, open: 21, close: 19 },
+            ];
+            expect(combineDojiAverages([a, b])).toEqual([
+                { time: 2, open: 15.5, close: 15.5 },
+                { time: 3, open: 16.5, close: 15 },
+            ]);
+            // A frame without lines yet holds the average back.
+            expect(combineDojiAverages([a, []])).toEqual([]);
+            expect(combineDojiAverages([])).toEqual([]);
+        });
+
+        it('scores its crosses over the middle frame and labels the frames it spans', () => {
+            expect(middleFrame([3600, 300, 900, 600, 1800])).toBe(900);
+            expect(middleFrame([900, 1800, 3600])).toBe(1800);
+            expect(middleFrame([1800, 3600])).toBe(1800);
+            expect(frameRangeLabel([300, 600, 900, 1800, 3600])).toBe('5m–1h');
+            expect(frameRangeLabel([1800])).toBe('30m');
+        });
+
+        it('reads the frames together like one frame: lines, crosses one middle frame on, and the side now', () => {
+            const candles = minuteCandles(1200, 5);
+            const reads = DOJI_FRAMES.map(frame => readDojiFrame(candles, frame, 4));
+            const all = readDojiAllFrames(candles, reads);
+            expect(all).toMatchObject({ frame: DOJI_ALL_FRAMES, horizon: 900 });
+            // It starts once the longest frame (1 hour) has its lines.
+            const hour = reads[reads.length - 1].averages;
+            expect(all.averages[0].time).toBe(hour[0].time);
+            expect(all.averages).toHaveLength(hour.length);
+            all.averages.forEach(point => {
+                const at = reads.map(read => read.averages.find(p => p.time === point.time) as TDojiAveragePoint);
+                expect(point.open).toBeCloseTo(at.reduce((sum, p) => sum + p.open, 0) / at.length, 9);
+                expect(point.close).toBeCloseTo(at.reduce((sum, p) => sum + p.close, 0) / at.length, 9);
+            });
+            expect(all.crosses).toEqual(findDojiCrosses(candles, all.averages, 900));
+            expect(all.crosses.length).toBeGreaterThan(0);
+            all.crosses.filter(c => c.outcome !== 'open').forEach(c => expect(c.outcome_time).toBe(c.time + 900));
+            const latest = all.averages[all.averages.length - 1];
+            expect(all.side).toBe(averageSide(latest));
+        });
     });
 });

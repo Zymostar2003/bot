@@ -16,8 +16,10 @@ import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
 import {
+    DOJI_ALL_FRAMES,
     DOJI_AVERAGE_PERIOD,
     frameLabel,
+    frameRangeLabel,
     tallyDojiCrosses,
     TDojiAveragePoint,
     TDojiCross,
@@ -308,7 +310,9 @@ const SignalEngineChart = observer(() => {
         smart_regime,
         last_smart_signal,
         doji_reads,
+        doji_all_read,
         active_doji_frame,
+        active_doji_read,
         doji_averages,
         doji_crosses,
         setDojiFrame,
@@ -318,7 +322,15 @@ const SignalEngineChart = observer(() => {
     const has_averages = doji_averages.length > 0;
     const last_cross = doji_crosses[doji_crosses.length - 1];
     const cross_tally = tallyDojiCrosses(doji_crosses);
-    const frame_label = active_doji_frame ? frameLabel(active_doji_frame) : '';
+    const is_all_frames = active_doji_frame === DOJI_ALL_FRAMES;
+    // "30m", or for "Avg" the frames it spans ("5m–1h").
+    const frame_label = is_all_frames
+        ? frameRangeLabel(doji_reads.map(read => read.frame))
+        : active_doji_frame
+          ? frameLabel(active_doji_frame)
+          : '';
+    // How long after a cross it is scored: one frame, or for "Avg" the middle frame.
+    const horizon_label = active_doji_read ? frameLabel(active_doji_read.horizon) : frame_label;
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
@@ -574,12 +586,32 @@ const SignalEngineChart = observer(() => {
                                 {SIDE_ARROW[String(read.side) as keyof typeof SIDE_ARROW]}
                             </button>
                         ))}
+                        {doji_all_read && (
+                            <button
+                                type='button'
+                                aria-pressed={is_all_frames}
+                                aria-label={localize('Draw the doji averages of all {{count}} frames together', {
+                                    count: doji_reads.length,
+                                })}
+                                className={`signal-engine-chart__doji-frame signal-engine-chart__doji-frame--all signal-engine-chart__doji-frame--${sideClass(
+                                    doji_all_read.side
+                                )}${is_all_frames ? ' signal-engine-chart__doji-frame--active' : ''}`}
+                                onClick={() => setDojiFrame(DOJI_ALL_FRAMES)}
+                            >
+                                {localize('Avg')}
+                                {SIDE_ARROW[String(doji_all_read.side) as keyof typeof SIDE_ARROW]}
+                            </button>
+                        )}
                     </span>
                     {doji_reads.length > 1 && (
                         <span className='signal-engine-chart__doji-row'>{agreementText(doji_reads)}</span>
                     )}
                     <span className='signal-engine-chart__doji-row'>
-                        <strong>{`${frame_label} × ${DOJI_AVERAGE_PERIOD}`}</strong>
+                        <strong>
+                            {is_all_frames
+                                ? localize('Avg {{frames}}', { frames: frame_label })
+                                : `${frame_label} × ${DOJI_AVERAGE_PERIOD}`}
+                        </strong>
                         <span>
                             {has_averages
                                 ? crossText(last_cross)
@@ -588,7 +620,7 @@ const SignalEngineChart = observer(() => {
                     </span>
                     {doji_crosses.length > 0 && (
                         <span className='signal-engine-chart__doji-row'>
-                            {localize('{{frame}} later', { frame: frame_label })} {tallyText('▲', cross_tally.rise)}{' '}
+                            {localize('{{frame}} later', { frame: horizon_label })} {tallyText('▲', cross_tally.rise)}{' '}
                             {tallyText('▼', cross_tally.fall)}
                             <span className='signal-engine-chart__doji-note'>{localize('coin flip = 50%')}</span>
                         </span>
