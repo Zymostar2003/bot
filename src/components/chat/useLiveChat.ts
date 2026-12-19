@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import Cookies from 'js-cookie';
 import useRemoteConfig from '@/hooks/growthbook/useRemoteConfig';
+import { skipOutsideScript } from '@/utils/debug-console';
 import { URLUtils } from '@deriv-com/utils';
 
 type TLiveChatClientInformation = {
@@ -37,7 +38,7 @@ const useLiveChat = (client_information: TLiveChatClientInformation) => {
     const { cs_chat_livechat } = data;
 
     useEffect(() => {
-        if (is_client_store_initialized && cs_chat_livechat) {
+        if (is_client_store_initialized && cs_chat_livechat && !skipOutsideScript('LiveChat')) {
             window.LiveChatWidget?.init();
         }
     }, [is_client_store_initialized, cs_chat_livechat]);

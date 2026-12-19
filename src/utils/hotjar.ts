@@ -1,7 +1,9 @@
 import { epochToMoment, toMoment } from '@/components/shared/utils/date/date-time';
+import { skipOutsideScript } from '@/utils/debug-console';
 import { TStores } from '@deriv/stores/types';
 
 const initHotjar = (client: TStores['client']) => {
+    if (skipOutsideScript('Hotjar')) return;
     // To initialize only on staging and production links
 
     /**

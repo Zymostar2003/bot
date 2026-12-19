@@ -21,6 +21,30 @@ export const isDebugMode = (): boolean => {
     return is_debug;
 };
 
+// A test for the on-phone console: ?debug=1&outside=off opens the site without the outside scripts (Google Tag
+// Manager, Hotjar, Survicate, LiveChat, Google's sign-in scripts, Datadog), to see whether one of them is what
+// stops the page after a network switch; ?outside=on brings them back. Kept for the tab's own reloads, like debug.
+const OUTSIDE_KEY = 'debug_outside_off';
+let is_outside_off: boolean | null = null;
+
+const readOutsideFlag = (): boolean => {
+    try {
+        const param = new URLSearchParams(window.location.search).get('outside');
+        if (param === 'off') window.sessionStorage.setItem(OUTSIDE_KEY, '1');
+        if (param === 'on') window.sessionStorage.removeItem(OUTSIDE_KEY);
+        return window.sessionStorage.getItem(OUTSIDE_KEY) === '1';
+    } catch {
+        return false;
+    }
+};
+
+/** True while testing without the outside scripts (only in debug mode). */
+export const areOutsideScriptsOff = (): boolean => {
+    if (!isDebugMode()) return false;
+    if (is_outside_off === null) is_outside_off = readOutsideFlag();
+    return is_outside_off;
+};
+
 const time = () => new Date().toTimeString().slice(0, 8);
 
 // Steps logged before the console has loaded, shown once it opens.
@@ -34,6 +58,8 @@ const ALIVE_KEY = 'debug_alive_at';
 const BOX_SIZE = 300;
 let box: string[] = [];
 let box_dirty = false;
+// Set once the lines saved by the previous load are back in the box: saving before that would wipe them.
+let box_ready = false;
 
 const saveBox = () => {
     try {
@@ -53,8 +79,18 @@ export const debugLog = (area: string, message: string) => {
     box.push(line);
     if (box.length > BOX_SIZE) box.shift();
     box_dirty = true;
+    // Saved at once, not at the next second: when the page's code gets stuck, the lines written just before it
+    // (what it was doing) would otherwise be lost with it.
+    if (box_ready) saveBox();
     if (early) early.push(line);
     else console.info(line); // eslint-disable-line no-console
+};
+
+/** Says so in the log, and returns true, when an outside script is left out for the test without them. */
+export const skipOutsideScript = (name: string): boolean => {
+    if (!areOutsideScriptsOff()) return false;
+    debugLog('outside', `${name} not loaded (test without outside scripts)`);
+    return true;
 };
 
 /** The saved lines from earlier loads of the page and the last time it showed a sign of life. */
@@ -90,6 +126,7 @@ const startFreezeWatch = () => {
         if (now - last > STALL_MS) debugLog('freeze', `page did not respond for ${((now - last) / 1000).toFixed(1)}s`);
         last = now;
         saveBox();
+        watcher?.postMessage(now);
     }, ALIVE_MS);
     try {
         new PerformanceObserver(list => {
@@ -111,6 +148,108 @@ const startFreezeWatch = () => {
     document.addEventListener('visibilitychange', saveBox);
 };
 
+// The watcher: a small background thread (a web worker) that the page tells "still running" every second, and that
+// writes down when it last heard from the page and when it last ran itself. It runs apart from the page's code, so
+// after a freeze it tells two very different cases apart:
+// - the watcher went on running after the page fell silent: the page's own code got stuck (a script that never
+//   finished, e.g. an endless loop), and the time it fell silent is when;
+// - both stopped together: Chrome stopped the whole tab (or it was closed), and no script of the page is to blame.
+// Kept in the browser's database (IndexedDB), which the watcher can write and the log page (/log.html) can read.
+export const WATCH_DB = 'debug_watch';
+const WATCH_STORE = 'state';
+const WATCH_KEY = 'watch';
+export type TWatch = { page_at: number; watcher_at: number };
+
+const WATCHER_CODE = `
+var db = null, page_at = 0;
+var open = indexedDB.open('${WATCH_DB}', 1);
+open.onupgradeneeded = function () { open.result.createObjectStore('${WATCH_STORE}'); };
+open.onsuccess = function () { db = open.result; };
+onmessage = function (event) { page_at = event.data; };
+setInterval(function () {
+    if (!db || !page_at) return;
+    try {
+        db.transaction('${WATCH_STORE}', 'readwrite').objectStore('${WATCH_STORE}')
+            .put({ page_at: page_at, watcher_at: Date.now() }, '${WATCH_KEY}');
+    } catch (e) {}
+}, 1000);
+`;
+
+let watcher: Worker | null = null;
+
+/** What the watcher wrote down during the previous load of the page, if anything. */
+export const readWatch = (): Promise<TWatch | null> =>
+    new Promise(resolve => {
+        try {
+            const open = indexedDB.open(WATCH_DB, 1);
+            open.onupgradeneeded = () => open.result.createObjectStore(WATCH_STORE);
+            open.onerror = () => resolve(null);
+            open.onsuccess = () => {
+                const db = open.result;
+                try {
+                    const get = db.transaction(WATCH_STORE, 'readonly').objectStore(WATCH_STORE).get(WATCH_KEY);
+                    get.onsuccess = () => resolve((get.result as TWatch) ?? null);
+                    get.onerror = () => resolve(null);
+                } catch {
+                    resolve(null);
+                } finally {
+                    db.close();
+                }
+            };
+        } catch {
+            resolve(null);
+        }
+    });
+
+const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 8);
+
+/** A watcher gap this long means the page's code was stuck while the watcher still ran. */
+export const STUCK_GAP_MS = 5000;
+
+/** The watcher's record in words, for the log. */
+export const describeWatch = (watch: TWatch | null): string => {
+    if (!watch?.page_at || !watch.watcher_at) return 'unknown (no watcher record)';
+    const gap = watch.watcher_at - watch.page_at;
+    if (gap > STUCK_GAP_MS)
+        return (
+            `the page's code got stuck at ${clock(watch.page_at)}; its watcher kept running until ` +
+            `${clock(watch.watcher_at)} (${Math.round(gap / 1000)}s later)`
+        );
+    return `the page and its watcher both stopped at ${clock(watch.watcher_at)} (the tab was closed, or Chrome stopped the whole tab)`;
+};
+
+const startWatcher = () => {
+    try {
+        const url = URL.createObjectURL(new Blob([WATCHER_CODE], { type: 'text/javascript' }));
+        watcher = new Worker(url);
+        watcher.postMessage(Date.now());
+    } catch {
+        watcher = null; // no workers here: the log still has the page's own last sign of life
+    }
+};
+
+// Sockets to other services than Deriv's (Hotjar, LiveChat, the chat's Firebase…) opening and closing: their own
+// reconnecting is otherwise invisible. Deriv's sockets are already logged by the code that owns them.
+const watchOutsideSockets = () => {
+    const Native = window.WebSocket;
+    if (typeof Native !== 'function') return;
+    class LoggedWebSocket extends Native {
+        constructor(url: string | URL, protocols?: string | string[]) {
+            super(url, protocols);
+            try {
+                const host = new URL(String(url)).host;
+                if (/deriv/.test(host)) return;
+                debugLog('socket', `${host}: opening`);
+                this.addEventListener('open', () => debugLog('socket', `${host}: open`));
+                this.addEventListener('close', event => debugLog('socket', `${host}: closed (${event.code})`));
+            } catch {
+                /* an address URL cannot read: nothing to log */
+            }
+        }
+    }
+    window.WebSocket = LoggedWebSocket;
+};
+
 // What the service worker did before this page loaded (e.g. the page load it gave up on).
 const showServiceWorkerHistory = () => {
     const worker = navigator.serviceWorker?.controller;
@@ -124,6 +263,9 @@ const showServiceWorkerHistory = () => {
 };
 
 const APP_VERSION = process.env.APP_VERSION || 'unknown';
+// What the watcher wrote down during the previous load, read before this load's watcher starts writing.
+let watch_before = 'unknown';
+const WATCH_READ_TIMEOUT_MS = 1500;
 
 const swState = () => {
     if (!('serviceWorker' in navigator)) return 'not supported';
@@ -137,10 +279,12 @@ export const blackBoxText = (saved_alive_at: string) =>
         `Debug log copied ${new Date().toString()}`,
         `App version: ${APP_VERSION}`,
         `Service worker: ${swState()}`,
+        `Outside scripts: ${areOutsideScriptsOff() ? 'OFF (test without them)' : 'on'}`,
         `Page: ${window.location.pathname}${window.location.hash}`,
         `Browser: ${navigator.userAgent}`,
         `Online now: ${navigator.onLine}`,
         `Last sign of life before this load: ${saved_alive_at || 'unknown'}`,
+        `Watcher before this load: ${watch_before}`,
         '',
         ...box,
     ].join('\n');
@@ -190,6 +334,8 @@ const addCopyButton = (saved_alive_at: string) => {
 /** Opens the on-phone console in debug mode. Call before the rest of the app starts. */
 export const startDebugConsole = async () => {
     if (!isDebugMode()) return;
+    // Before any other script makes its sockets.
+    watchOutsideSockets();
     try {
         const { default: eruda } = await import('eruda');
         eruda.init();
@@ -203,6 +349,13 @@ export const startDebugConsole = async () => {
         }
         box = [...saved.lines, `${time()} ---- page loaded ----`, ...box].slice(-BOX_SIZE);
         box_dirty = true;
+        box_ready = true;
+        const previous = await Promise.race([
+            readWatch(),
+            new Promise<null>(resolve => setTimeout(() => resolve(null), WATCH_READ_TIMEOUT_MS)),
+        ]);
+        watch_before = describeWatch(previous);
+        startWatcher();
         const lines = early ?? [];
         early = null;
         lines.forEach(line => console.info(line)); // eslint-disable-line no-console
@@ -210,8 +363,9 @@ export const startDebugConsole = async () => {
         addCopyButton(saved.alive_at);
         debugLog(
             'debug',
-            `console on; app ${APP_VERSION}; service worker ${swState()}; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`
+            `console on; app ${APP_VERSION}; service worker ${swState()}; outside scripts ${areOutsideScriptsOff() ? 'OFF (test)' : 'on'}; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`
         );
+        if (previous) debugLog('debug', `before this load, ${watch_before}`);
         // Requests the background script (service worker) gave up on, which its own console would hide.
         navigator.serviceWorker?.addEventListener('message', event => {
             if (event.data?.type === 'SW_LOG') debugLog('sw', String(event.data.message));

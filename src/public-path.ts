@@ -1,3 +1,5 @@
+import { skipOutsideScript } from './utils/debug-console';
+
 export const getUrlBase = (path = '') => {
     const l = window.location;
 
@@ -53,6 +55,7 @@ const loadSurvicateScript = (callback: () => void) => {
 
 const initSurvicate = () => {
     if (initSurvicateCalled) return;
+    if (skipOutsideScript('Survicate')) return;
     setSurvicateCalledValue(true);
     const active_loginid = localStorage.getItem('active_loginid');
     const client_accounts = JSON.parse(localStorage.getItem('accountsList') as string) || undefined;
