@@ -18,6 +18,7 @@ import { useStore } from '@/hooks/useStore';
 import {
     DOJI_ALL_FRAMES,
     DOJI_AVERAGE_PERIOD,
+    dojiCandlesNeeded,
     frameLabel,
     frameRangeLabel,
     tallyDojiCrosses,
@@ -164,7 +165,7 @@ const toLineData = (points: (TGravitonPoint | TPulsePoint)[]): LineData<Time>[] 
         .map(p => ({ time: p.time as UTCTimestamp, value: p.value }))
         .sort((a, b) => (a.time as number) - (b.time as number));
 
-// The doji strategy's two lines: the average open and the average close of the last frame candles, smoothed.
+// The doji strategy's two lines: EMAs of the open and of the close of the frame candle ending at each chart candle.
 export const DOJI_COLORS = { open: '#2563eb', close: '#d946ef' };
 // Where they cross: Rise and Fall, and grey once a cross lost when it was scored.
 export const DOJI_CROSS_COLORS = { rise: '#16a34a', fall: '#dc2626', lost: '#9ca3af' };
@@ -329,6 +330,9 @@ const SignalEngineChart = observer(() => {
         : active_doji_frame
           ? frameLabel(active_doji_frame)
           : '';
+    // How many chart candles the lines need: for "Avg", those of the longest frame.
+    const longest_frame = Math.max(0, ...doji_reads.map(read => read.frame));
+    const candles_needed = dojiCandlesNeeded(granularity, is_all_frames ? longest_frame : (active_doji_frame ?? 0));
     // How long after a cross it is scored: one frame, or for "Avg" the middle frame.
     const horizon_label = active_doji_read ? frameLabel(active_doji_read.horizon) : frame_label;
 
@@ -511,7 +515,7 @@ const SignalEngineChart = observer(() => {
         pulse_series.setData(indicator_visibility.pulse ? toLineData(pulse_data) : []);
     }, [pulse_data, indicator_visibility.pulse]);
 
-    // ── Doji strategy: the average open and the average close of the last 30-minute candles ──
+    // ── Doji strategy: the average open and the average close of the frame candles ──
     React.useEffect(() => {
         doji_open_ref.current?.applyOptions({ title: `OPEN AVG ${frame_label}` });
         doji_close_ref.current?.applyOptions({ title: `CLOSE AVG ${frame_label}` });
@@ -615,7 +619,7 @@ const SignalEngineChart = observer(() => {
                         <span>
                             {has_averages
                                 ? crossText(last_cross)
-                                : localize('needs {{period}} candles', { period: DOJI_AVERAGE_PERIOD })}
+                                : localize('needs {{count}} candles', { count: candles_needed })}
                         </span>
                     </span>
                     {doji_crosses.length > 0 && (
