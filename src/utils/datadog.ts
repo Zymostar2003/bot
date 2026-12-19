@@ -1,4 +1,5 @@
 import { datadogRum } from '@datadog/browser-rum';
+import { skipOutsideScript } from './debug-console';
 
 const getConfigValues = (is_production: boolean) => {
     if (is_production) {
@@ -26,6 +27,7 @@ const getConfigValues = (is_production: boolean) => {
 const initDatadog = (is_datadog_enabled: boolean) => {
     if (!is_datadog_enabled) return;
     if (process.env.APP_ENV === 'production' || process.env.APP_ENV === 'staging') {
+        if (skipOutsideScript('Datadog')) return;
         const is_production = process.env.APP_ENV === 'production';
         const {
             service,

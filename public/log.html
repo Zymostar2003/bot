@@ -3,7 +3,8 @@
     The debug log ("black box") without the app: the app in debug mode (?debug=1) saves its latest log lines and the
     last second it was running on this phone (localStorage, see src/utils/debug-console.ts). After the app froze, its
     own Copy log button can't be tapped, and the app may freeze again when reopened, so this page shows and copies the
-    saved log using no app code at all.
+    saved log using no app code at all. It also shows what the site's watcher (a background thread that keeps
+    running when the page's own code gets stuck) wrote down, and opens the test without outside scripts.
 -->
 <html lang="en">
     <head>
@@ -92,9 +93,15 @@
             What the site saved on this phone while it ran with <b class="nowrap">?debug=1</b>, including the moments
             before a freeze. Tap <b>Copy log</b> and paste it into the chat.
         </p>
+        <p>
+            <b>Test without outside scripts</b> opens the site without the services of other companies it loads (Google
+            Tag Manager, Hotjar, Survicate, LiveChat, Google's sign-in scripts), to see whether one of them causes the
+            freeze. <b>Open the site with the log on</b> brings them back.
+        </p>
         <div class="actions">
             <button type="button" id="copy">Copy log</button>
-            <a class="button secondary" href="/?debug=1">Open the site with the log on</a>
+            <a class="button secondary" href="/?debug=1&amp;outside=on">Open the site with the log on</a>
+            <a class="button secondary" href="/?debug=1&amp;outside=off">Test without outside scripts</a>
             <button type="button" class="secondary" id="clear">Clear log</button>
             <span id="status" role="status"></span>
         </div>
@@ -103,8 +110,79 @@
             (function () {
                 var BOX_KEY = 'debug_blackbox';
                 var ALIVE_KEY = 'debug_alive_at';
+                var WATCH_DB = 'debug_watch';
+                var STUCK_GAP_MS = 5000;
                 var log = document.getElementById('log');
                 var status = document.getElementById('status');
+                var watcher = 'reading…';
+
+                function clock(ms) {
+                    return new Date(ms).toTimeString().slice(0, 8);
+                }
+
+                // Same words as describeWatch in src/utils/debug-console.ts.
+                function describeWatch(watch) {
+                    if (!watch || !watch.page_at || !watch.watcher_at) return 'unknown (no watcher record)';
+                    var gap = watch.watcher_at - watch.page_at;
+                    if (gap > STUCK_GAP_MS)
+                        return (
+                            "the page's code got stuck at " +
+                            clock(watch.page_at) +
+                            '; its watcher kept running until ' +
+                            clock(watch.watcher_at) +
+                            ' (' +
+                            Math.round(gap / 1000) +
+                            's later)'
+                        );
+                    return (
+                        'the page and its watcher both stopped at ' +
+                        clock(watch.watcher_at) +
+                        ' (the tab was closed, or Chrome stopped the whole tab)'
+                    );
+                }
+
+                // The watcher's record, from the browser's database (IndexedDB).
+                function withWatchStore(mode, use, done) {
+                    try {
+                        var open = indexedDB.open(WATCH_DB, 1);
+                        open.onupgradeneeded = function () {
+                            open.result.createObjectStore('state');
+                        };
+                        open.onerror = function () {
+                            done(null);
+                        };
+                        open.onsuccess = function () {
+                            var db = open.result;
+                            try {
+                                var request = use(db.transaction('state', mode).objectStore('state'));
+                                request.onsuccess = function () {
+                                    done(request.result);
+                                };
+                                request.onerror = function () {
+                                    done(null);
+                                };
+                            } catch (e) {
+                                done(null);
+                            }
+                            db.close();
+                        };
+                    } catch (e) {
+                        done(null);
+                    }
+                }
+
+                function readWatcher() {
+                    withWatchStore(
+                        'readonly',
+                        function (store) {
+                            return store.get('watch');
+                        },
+                        function (watch) {
+                            watcher = describeWatch(watch);
+                            show();
+                        }
+                    );
+                }
 
                 function read() {
                     var lines = [];
@@ -126,6 +204,7 @@
                         'Browser: ' + navigator.userAgent,
                         'Online now: ' + navigator.onLine,
                         'Last sign of life of the site: ' + (saved.alive || 'unknown'),
+                        'Watcher: ' + watcher,
                         'Lines saved: ' + saved.lines.length,
                         '',
                     ]
@@ -194,11 +273,22 @@
                     } catch (e) {
                         /* storage blocked */
                     }
+                    withWatchStore(
+                        'readwrite',
+                        function (store) {
+                            return store.delete('watch');
+                        },
+                        function () {
+                            watcher = describeWatch(null);
+                            show();
+                        }
+                    );
                     show();
                     say('Cleared.');
                 });
 
                 show();
+                readWatcher();
             })();
         </script>
     </body>

@@ -1,6 +1,7 @@
 import { reaction } from 'mobx';
 import { TStatistics } from '@/components/transaction-details/transaction-details.types';
 import RootStore from '@/stores/root-store';
+import { skipOutsideScript } from '@/utils/debug-console';
 import { ProposalOpenContract } from '@deriv/api-types';
 
 const GTM = (() => {
@@ -15,6 +16,7 @@ const GTM = (() => {
         initialized = true;
 
         function loadGTM() {
+            if (skipOutsideScript('Google Tag Manager')) return;
             (function (w, d, s, l, i) {
                 w[l] = w[l] || [];
                 w[l].push({

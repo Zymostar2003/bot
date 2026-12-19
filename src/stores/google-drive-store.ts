@@ -3,6 +3,7 @@ import { botNotification } from '@/components/bot-notification/bot-notification'
 import { notification_message } from '@/components/bot-notification/bot-notification-utils';
 import { button_status } from '@/constants/button-status';
 import { config, importExternal } from '@/external/bot-skeleton';
+import { skipOutsideScript } from '@/utils/debug-console';
 import { getInitialLanguage, localize } from '@deriv-com/translations';
 import {
     rudderStackSendUploadStrategyCompletedEvent,
@@ -65,6 +66,7 @@ export default class GoogleDriveStore {
         this.client = null;
         this.access_token = localStorage.getItem('google_access_token') ?? '';
         setTimeout(() => {
+            if (skipOutsideScript("Google's sign-in scripts (Google Drive)")) return;
             importExternal('https://accounts.google.com/gsi/client').then(() => this.initialiseClient());
             importExternal('https://apis.google.com/js/api.js').then(() => this.initialise());
         }, 3000);
