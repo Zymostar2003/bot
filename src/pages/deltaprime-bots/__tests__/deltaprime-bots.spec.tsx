@@ -255,6 +255,32 @@ describe('Deltaprime Bots', () => {
 });
 
 describe('Over/Under Pair bot', () => {
+    // Reads a block that gives a value as text: a number, a variable, or one multiplied by another.
+    const valueText = (block?: Element | null): string | undefined => {
+        if (!block) return undefined;
+        const field = (name: string) => block.querySelector(`:scope > field[name="${name}"]`)?.textContent;
+        const input = (name: string) => valueText(block.querySelector(`:scope > value[name="${name}"] > *`));
+        if (block.getAttribute('type') === 'math_arithmetic' && field('OP') === 'MULTIPLY') {
+            return `${input('A')} × ${input('B')}`;
+        }
+        return field('NUM') ?? field('VAR') ?? undefined;
+    };
+    // Lists the blocks a statement runs, one after another, as text.
+    const statementText = (statement?: Element | null) => {
+        const steps: string[] = [];
+        let block = statement?.querySelector(':scope > block');
+        while (block) {
+            const variable = block.querySelector(':scope > field[name="VAR"]')?.textContent;
+            const value = (name: string) => valueText(block?.querySelector(`:scope > value[name="${name}"] > *`));
+            const type = block.getAttribute('type');
+            if (type === 'variables_set') steps.push(`${variable} = ${value('VALUE')}`);
+            else if (type === 'math_change') steps.push(`${variable} += ${value('DELTA')}`);
+            else steps.push(type ?? '');
+            block = block.querySelector(':scope > next > block');
+        }
+        return steps;
+    };
+
     it('buys Over 5 and Under 4 on the same tick, with each prediction from its own variable', () => {
         const doc = parseXml('over-under-pair.xml');
         const pair = doc.querySelector('block[type="before_purchase"] > statement > block[type="purchase_pair"]');
@@ -265,23 +291,24 @@ describe('Over/Under Pair bot', () => {
                 ?.textContent;
         expect(predictionVar('PREDICTION_1')).toBe('Over Prediction');
         expect(predictionVar('PREDICTION_2')).toBe('Under Prediction');
+        // Both contracts are bought with the stake the martingale sets.
+        expect(
+            valueText(doc.querySelector('block[type="trade_definition_tradeoptions"] > value[name="AMOUNT"] > *'))
+        ).toBe('Stake');
 
-        // Settings at start: $1 per contract, Over 5, Under 4, take profit 3, stop loss 10.
-        const initial = Object.fromEntries(
-            Array.from(doc.querySelectorAll('statement[name="INITIALIZATION"] block[type="variables_set"]')).map(
-                block => [
-                    block.querySelector(':scope > field[name="VAR"]')?.textContent,
-                    block.querySelector(':scope > value > block[type="math_number"] > field')?.textContent,
-                ]
-            )
-        );
-        expect(initial).toEqual({
-            Stake: '1',
-            'Over Prediction': '5',
-            'Under Prediction': '4',
-            'Take Profit': '3',
-            'Stop Loss': '10',
-        });
+        // Settings at start: $1 per contract, Over 5, Under 4, martingale ×6.3 for up to 2 steps,
+        // take profit 3, stop loss 10.
+        expect(statementText(doc.querySelector('statement[name="INITIALIZATION"]'))).toEqual([
+            'Initial Stake = 1',
+            'Stake = Initial Stake',
+            'Over Prediction = 5',
+            'Under Prediction = 4',
+            'Martingale Multiplier = 6.3',
+            'Max Martingale Steps = 2',
+            'Martingale Steps = 0',
+            'Take Profit = 3',
+            'Stop Loss = 10',
+        ]);
         // Trades again only between the limits.
         const again = doc.querySelector('block[type="after_purchase"] block[type="trade_again"]');
         const limits = doc.querySelector(
@@ -291,6 +318,42 @@ describe('Over/Under Pair bot', () => {
         expect(
             again?.closest('statement[name="DO0"]')?.parentElement?.querySelector(':scope > value[name="IF0"] > block')
         ).toBe(limits);
+    });
+
+    it('multiplies the stake after a losing pair and goes back to the initial stake after a win', () => {
+        const doc = parseXml('over-under-pair.xml');
+        const betweenLimits = doc.querySelector(
+            'block[type="after_purchase"] > statement > block[type="controls_if"] > statement[name="DO0"]'
+        );
+        expect(statementText(betweenLimits)).toEqual(['controls_if', 'controls_if', 'trade_again']);
+
+        // First: the result of the pair sets the next stake.
+        const result = betweenLimits?.querySelector(':scope > block[type="controls_if"]');
+        expect(
+            result?.querySelector(':scope > value[name="IF0"] > block[type="contract_check_result"] > field')
+                ?.textContent
+        ).toBe('win');
+        expect(statementText(result?.querySelector(':scope > statement[name="DO0"]'))).toEqual([
+            'notify',
+            'Stake = Initial Stake',
+            'Martingale Steps = 0',
+        ]);
+        expect(statementText(result?.querySelector(':scope > statement[name="ELSE"]'))).toEqual([
+            'notify',
+            'Stake = Stake × Martingale Multiplier',
+            'Martingale Steps += 1',
+        ]);
+
+        // Then: past the last martingale step, back to the initial stake before trading again.
+        const maxSteps = result?.querySelector(':scope > next > block[type="controls_if"]');
+        const check = maxSteps?.querySelector(':scope > value[name="IF0"] > block[type="logic_compare"]');
+        expect(check?.querySelector(':scope > field[name="OP"]')?.textContent).toBe('GT');
+        expect(valueText(check?.querySelector(':scope > value[name="A"] > *'))).toBe('Martingale Steps');
+        expect(valueText(check?.querySelector(':scope > value[name="B"] > *'))).toBe('Max Martingale Steps');
+        expect(statementText(maxSteps?.querySelector(':scope > statement[name="DO0"]'))).toEqual([
+            'Stake = Initial Stake',
+            'Martingale Steps = 0',
+        ]);
     });
 });
 
