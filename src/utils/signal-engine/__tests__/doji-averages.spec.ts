@@ -1,6 +1,7 @@
 import {
     averageSide,
     canBuildFrame,
+    candleGranularity,
     combineDojiAverages,
     DOJI_ALL_FRAMES,
     DOJI_AVERAGE_PERIOD,
@@ -14,6 +15,7 @@ import {
     pickDojiFrame,
     readDojiAllFrames,
     readDojiFrame,
+    smoothDojiAverages,
     tallyDojiCrosses,
     TDojiAveragePoint,
 } from '../doji-averages';
@@ -208,6 +210,50 @@ describe('doji average crosses', () => {
             const won = c.direction === 'rise' ? exit.close > c.price : exit.close < c.price;
             expect(c.outcome).toBe(won ? 'won' : 'lost');
         });
+    });
+
+    it('smooths each line over its last points', () => {
+        const points = [
+            { time: 1, open: 10, close: 13 },
+            { time: 2, open: 10, close: 16 },
+            { time: 3, open: 13, close: 10 },
+            { time: 4, open: 13, close: 13 },
+        ];
+        expect(smoothDojiAverages(points, 3)).toEqual([
+            { time: 3, open: 11, close: 13 },
+            { time: 4, open: 12, close: 13 },
+        ]);
+        expect(smoothDojiAverages(points, 1)).toBe(points);
+        expect(smoothDojiAverages(points, 5)).toEqual([]);
+    });
+
+    it("reads the chart's time frame from the gaps between its candles", () => {
+        const candles = minuteCandles(10, 2);
+        expect(candleGranularity(candles)).toBe(60);
+        expect(candleGranularity([...candles.slice(0, 3), ...candles.slice(6)].reverse())).toBe(60);
+        expect(candleGranularity(candles.slice(0, 1))).toBe(0);
+    });
+
+    it('draws the lines smoothed over one frame of chart candles, so a new frame candle eases them', () => {
+        const candles = minuteCandles(900, 5);
+        const raw = dojiAverages(candles, HALF_HOUR, 4);
+        const read = readDojiFrame(candles, HALF_HOUR, 4);
+        // 30 one-minute candles make a half hour: each point is the average of the last 30 of the lines built.
+        expect(read.averages[0].time).toBe(raw[29].time);
+        expect(read.averages).toHaveLength(raw.length - 29);
+        read.averages.forEach((point, i) => {
+            const window = raw.slice(i, i + 30);
+            expect(point.open).toBeCloseTo(window.reduce((sum, p) => sum + p.open, 0) / 30, 9);
+            expect(point.close).toBeCloseTo(window.reduce((sum, p) => sum + p.close, 0) / 30, 9);
+        });
+        // The open line built steps once a half hour; smoothed, it takes the step a thirtieth at a time.
+        const biggestMove = (points: TDojiAveragePoint[]) =>
+            Math.max(...points.slice(1).map((p, i) => Math.abs(p.open - points[i].open)));
+        expect(biggestMove(raw)).toBeGreaterThan(0);
+        expect(biggestMove(read.averages)).toBeLessThanOrEqual(biggestMove(raw) / 30 + 1e-9);
+        // A chart whose candles are the frame's has nothing to smooth.
+        const hours = minuteCandles(30, 7).map((c, i) => ({ ...c, epoch: T0 + i * 3600 }));
+        expect(readDojiFrame(hours, 3600, 4).averages).toEqual(dojiAverages(hours, 3600, 4));
     });
 
     it("reads a frame's side from where its close line is now", () => {

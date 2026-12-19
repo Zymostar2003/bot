@@ -5,7 +5,9 @@ import { TCandle } from './types';
 //
 // The chart's candles are grouped into candles of the frame (30 minutes: :00-:29 and :30-:59, as Deriv's own). One
 // line is the average OPEN of the last 8 of them, the other their average CLOSE; the frame candle still forming counts
-// with the latest close, so the close line moves with every chart candle and the open line steps when a new one opens.
+// with the latest close. Built that way, the open line steps when a new frame candle opens and the close line jumps
+// with every chart candle, so each line is then averaged over the last frame of chart candles (30 on a 1-minute chart):
+// a new frame candle eases the lines over one frame instead of stepping them. They lag about half a frame for it.
 //
 // The gap between the lines is the average body of those candles (close minus open). Where the lines cross that body
 // is zero: the averaged candle is a doji. The close line crossing above the open line is a Rise signal, crossing
@@ -166,9 +168,43 @@ export type TDojiFrameRead = {
     side: 1 | -1 | 0 | null;
 };
 
-/** One frame's lines, crosses and current side. */
+/** The chart's time frame: the shortest gap between two of its candles (0 for fewer than two). */
+export const candleGranularity = (candles: TCandle[]) => {
+    const sorted = byTime(candles);
+    let step = 0;
+    for (let i = 1; i < sorted.length; i++) {
+        const gap = sorted[i].epoch - sorted[i - 1].epoch;
+        if (gap > 0 && (!step || gap < step)) step = gap;
+    }
+    return step;
+};
+
+/**
+ * Each line averaged over its last `length` points (oldest first), from the first point with `length` behind it: the
+ * smooth lines drawn. Running sums keep it to one pass over the history, which is redone on every tick.
+ */
+export const smoothDojiAverages = (points: TDojiAveragePoint[], length: number): TDojiAveragePoint[] => {
+    if (length <= 1) return points;
+    const result: TDojiAveragePoint[] = [];
+    let open = 0;
+    let close = 0;
+    points.forEach((point, i) => {
+        open += point.open;
+        close += point.close;
+        if (i >= length) {
+            open -= points[i - length].open;
+            close -= points[i - length].close;
+        }
+        if (i >= length - 1) result.push({ time: point.time, open: open / length, close: close / length });
+    });
+    return result;
+};
+
+/** One frame's smooth lines (each averaged over one frame of chart candles), crosses and current side. */
 export const readDojiFrame = (candles: TCandle[], frame: number, period = DOJI_AVERAGE_PERIOD): TDojiFrameRead => {
-    const averages = dojiAverages(candles, frame, period);
+    const granularity = candleGranularity(candles);
+    const length = granularity > 0 ? Math.max(1, Math.round(frame / granularity)) : 1;
+    const averages = smoothDojiAverages(dojiAverages(candles, frame, period), length);
     const latest = averages[averages.length - 1];
     return {
         frame,

@@ -164,7 +164,7 @@ const toLineData = (points: (TGravitonPoint | TPulsePoint)[]): LineData<Time>[] 
         .map(p => ({ time: p.time as UTCTimestamp, value: p.value }))
         .sort((a, b) => (a.time as number) - (b.time as number));
 
-// The doji strategy's two lines: the average open and the average close of the last frame candles.
+// The doji strategy's two lines: the average open and the average close of the last frame candles, smoothed.
 export const DOJI_COLORS = { open: '#2563eb', close: '#d946ef' };
 // Where they cross: Rise and Fall, and grey once a cross lost when it was scored.
 export const DOJI_CROSS_COLORS = { rise: '#16a34a', fall: '#dc2626', lost: '#9ca3af' };
