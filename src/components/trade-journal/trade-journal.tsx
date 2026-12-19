@@ -750,7 +750,10 @@ const Status = observer(() => {
     const { entry } = trade_journal;
     let text = '';
     if (trade_journal.wait_until) {
-        text = localize('Deriv asked to slow down · continuing in {{seconds}} s', { seconds: seconds_left });
+        text =
+            trade_journal.wait_reason === 'connection'
+                ? localize('Connection lost · trying again in {{seconds}} s', { seconds: seconds_left })
+                : localize('Deriv asked to slow down · continuing in {{seconds}} s', { seconds: seconds_left });
     } else if (trade_journal.is_month_loading) {
         const read = entry?.trades.length ?? 0;
         text =

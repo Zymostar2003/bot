@@ -1,6 +1,6 @@
 import { api_base } from '@/external/bot-skeleton';
 import { localize } from '@deriv-com/translations';
-import { TradeJournalStore, TSend } from './journal-store';
+import { NOT_CONNECTED, TradeJournalStore, TSend } from './journal-store';
 
 const READY_TIMEOUT_MS = 15000;
 const POLL_MS = 300;
@@ -13,7 +13,13 @@ export const connectToDerivAccount = async (timeout_ms = READY_TIMEOUT_MS): Prom
     const started = Date.now();
     while (!(api_base.api && api_base.is_authorized)) {
         if (Date.now() - started > timeout_ms) {
-            throw new Error(localize('Not connected to your Deriv account yet. Try again in a moment.'));
+            // With a code, so the journal waits for the connection and tries again by itself (isDisconnected).
+            throw {
+                error: {
+                    code: NOT_CONNECTED,
+                    message: localize('Not connected to your Deriv account yet. Try again in a moment.'),
+                },
+            };
         }
         await new Promise(resolve => setTimeout(resolve, POLL_MS));
     }

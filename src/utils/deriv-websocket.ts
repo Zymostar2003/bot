@@ -1,7 +1,7 @@
 import { createPublicSocket, PUBLIC_WS_URL } from '@/external/bot-skeleton/services/api/public-socket';
 import { TCandle, TTick } from './signal-engine/types';
 import { connectionLog } from './connection-log';
-import { LivenessMonitor, RECONNECT_DELAYS_MS, sendPing } from './connection-recovery';
+import { LivenessMonitor, RECONNECT_DELAYS_MS, ReconnectScheduler, sendPing, WS_OPEN } from './connection-recovery';
 import { NETWORK_RESTORED_EVENT, requestNetworkRefresh } from './network-recovery';
 import { PAGE_WAKE_EVENT, WAKE_PONG_TIMEOUT_MS } from './page-lifecycle';
 
@@ -165,24 +165,51 @@ export async function fetchHistoryBatch(
 
 // ── Live histories of several markets (used by the Smart Analysis atomic scan) ──────
 // One dedicated socket: the last `count` ticks of each market, then every new tick, keeping `count` per market.
-// `onUpdate` gets the market, its ticks (oldest first) and its decimal places after every change; `onClose`
-// fires once if the socket closes on its own. Returns a function that stops everything.
+// `onUpdate` gets the market, its ticks (oldest first) and its decimal places after every change.
+//
+// The feed recovers by itself, like DerivStream. It used to stop for good when its socket closed (the scan then said
+// "The live feed stopped" until tapped again), and a socket that died silently (Wi-Fi <-> data on a phone) left the
+// scan showing frozen markets as live. Now:
+// - a socket that closes is replaced after growing gaps, at once when the connection comes back or the page wakes;
+// - a quiet socket is pinged and replaced if it does not answer (LivenessMonitor), as is one stuck connecting;
+// - ticks that stop for STALE_TICKS_MS while the page is shown replace the socket too;
+// - each new socket asks for every market's last `count` ticks again, which fills in what was missed meanwhile.
+// `onStatus` says when the feed is down ('reconnecting') and live again ('live'). Returns a function that stops it.
+export type TFeedStatus = 'live' | 'reconnecting';
+
 export function streamTickHistories(
     symbols: string[],
     count: number,
     {
         onUpdate,
-        onClose,
-    }: { onUpdate: (symbol: string, ticks: TTick[], pip_size?: number) => void; onClose?: () => void }
+        onStatus,
+    }: {
+        onUpdate: (symbol: string, ticks: TTick[], pip_size?: number) => void;
+        onStatus?: (status: TFeedStatus) => void;
+    }
 ): () => void {
     const buffers = new Map<string, TTick[]>();
     const pips = new Map<string, number>();
     let ws: WebSocket | null = null;
     let stopped = false;
+    let status: TFeedStatus = 'live';
+    // When the current socket last brought a tick (or opened): ticks older than this while shown mean it is dead.
+    let last_tick_at = 0;
+    // The current socket has brought data: the next failure starts again from the shortest retry gap.
+    let has_data = false;
 
-    const stop = () => {
-        if (stopped) return;
-        stopped = true;
+    const setStatus = (next: TFeedStatus) => {
+        if (stopped || status === next) return;
+        status = next;
+        onStatus?.(next);
+    };
+
+    const isShown = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+    const isDown = () => !ws || ws.readyState > WS_OPEN;
+
+    const detach = () => {
+        liveness.stop();
         if (!ws) return;
         ws.onopen = null;
         ws.onmessage = null;
@@ -196,19 +223,33 @@ export function streamTickHistories(
         ws = null;
     };
 
-    try {
-        ws = openDerivSocket();
-    } catch {
-        onClose?.();
-        return stop;
-    }
-
-    ws.onopen = () => {
-        symbols.forEach(symbol =>
-            ws?.send(JSON.stringify({ ticks_history: symbol, count, end: 'latest', style: 'ticks', subscribe: 1 }))
-        );
+    // The socket closed or is dead: drop it and plan the next one.
+    const lose = (reason: string) => {
+        if (stopped) return;
+        if (status === 'live') connectionLog('Atoms', `scan feed ${reason}: reconnecting`);
+        detach();
+        setStatus('reconnecting');
+        scheduler.schedule();
     };
-    ws.onmessage = (event: MessageEvent) => {
+
+    const liveness = new LivenessMonitor({
+        ping: sendPing,
+        onDead: (socket, reason) => {
+            if (socket === ws) lose(`dead (${reason})`);
+        },
+    });
+
+    const onData = () => {
+        last_tick_at = Date.now();
+        if (!has_data) {
+            has_data = true;
+            scheduler.reset();
+        }
+        if (status === 'reconnecting') connectionLog('Atoms', 'scan feed live again');
+        setStatus('live');
+    };
+
+    const onMessage = (event: MessageEvent) => {
         let d: any;
         try {
             d = JSON.parse(event.data);
@@ -226,6 +267,7 @@ export function streamTickHistories(
                 quote: typeof price === 'number' ? price : parseFloat(price),
             }));
             buffers.set(symbol, ticks.slice(-count));
+            onData();
             onUpdate(symbol, buffers.get(symbol) as TTick[], pips.get(symbol));
         } else if (d?.msg_type === 'tick' && d.tick) {
             const symbol: string | undefined = d.tick.symbol;
@@ -235,20 +277,103 @@ export function streamTickHistories(
                 epoch: d.tick.epoch,
                 quote: typeof d.tick.quote === 'number' ? d.tick.quote : parseFloat(d.tick.quote),
             };
+            onData();
             if (buffer.length && buffer[buffer.length - 1].epoch >= tick.epoch) return;
             const next = [...buffer.slice(-(count - 1)), tick];
             buffers.set(symbol, next);
             onUpdate(symbol, next, pips.get(symbol));
         }
     };
-    ws.onerror = () => {
-        stop();
-        onClose?.();
+
+    const open = () => {
+        if (stopped || !isDown()) return;
+        detach();
+        has_data = false;
+        let socket: WebSocket;
+        try {
+            socket = openDerivSocket();
+        } catch {
+            lose('could not open');
+            return;
+        }
+        ws = socket;
+        socket.onopen = () => {
+            if (socket !== ws) return;
+            last_tick_at = Date.now();
+            liveness.watch(socket);
+            symbols.forEach(symbol =>
+                socket.send(
+                    JSON.stringify({ ticks_history: symbol, count, end: 'latest', style: 'ticks', subscribe: 1 })
+                )
+            );
+        };
+        socket.onmessage = onMessage;
+        socket.onerror = () => {
+            if (socket === ws) lose('failed');
+        };
+        socket.onclose = () => {
+            if (socket === ws) lose('closed');
+        };
+        // Watched while connecting too: a socket opened over a dead network is given up on.
+        liveness.watch(socket);
     };
-    ws.onclose = () => {
-        stop();
-        onClose?.();
+
+    const scheduler = new ReconnectScheduler(open);
+
+    // Back online, shown again or awake: reconnect now if the feed is down or its ticks are old, else make the
+    // socket prove it still answers.
+    const checkNow = (pong_timeout_ms?: number) => {
+        if (stopped) return;
+        if (isDown()) {
+            scheduler.now();
+            return;
+        }
+        if (ws?.readyState === WS_OPEN && last_tick_at && Date.now() - last_tick_at > RESUME_STALE_MS) {
+            lose('has old ticks');
+            scheduler.now();
+            return;
+        }
+        liveness.probe(pong_timeout_ms);
     };
+    const onOnline = () => checkNow();
+    const onWake = () => checkNow(WAKE_PONG_TIMEOUT_MS);
+    const onVisibility = () => {
+        if (isShown()) checkNow();
+    };
+
+    const freshness = setInterval(() => {
+        if (stopped || !isShown() || isOffline()) return;
+        // A retry skipped while the phone said it was offline, and no online event came after it.
+        if (isDown()) {
+            if (!scheduler.is_pending) scheduler.schedule();
+            return;
+        }
+        if (ws?.readyState === WS_OPEN && last_tick_at && Date.now() - last_tick_at > STALE_TICKS_MS)
+            lose('sent no ticks');
+    }, FRESHNESS_CHECK_MS);
+
+    if (typeof window !== 'undefined') {
+        window.addEventListener('online', onOnline);
+        window.addEventListener(NETWORK_RESTORED_EVENT, onOnline);
+        window.addEventListener(PAGE_WAKE_EVENT, onWake);
+    }
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+
+    const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        clearInterval(freshness);
+        scheduler.cancel();
+        detach();
+        if (typeof window !== 'undefined') {
+            window.removeEventListener('online', onOnline);
+            window.removeEventListener(NETWORK_RESTORED_EVENT, onOnline);
+            window.removeEventListener(PAGE_WAKE_EVENT, onWake);
+        }
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+    };
+
+    open();
     return stop;
 }
 

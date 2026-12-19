@@ -31,6 +31,8 @@ import {
     Unsubscribe,
     update,
 } from 'firebase/database';
+import { NETWORK_RESTORED_EVENT } from '../network-recovery';
+import { PAGE_WAKE_EVENT, TPageWake } from '../page-lifecycle';
 import { firebaseConfig } from './firebase-config';
 import {
     HISTORY,
@@ -83,10 +85,42 @@ export const toReactions = (value: Record<string, Record<string, Record<string, 
     return out;
 };
 
+/** Away at least this long (or the network changed meanwhile): the chat's connection is started afresh. */
+export const CHAT_RESTART_AWAY_MS = 10000;
+
+/** Whether the chat's connection should be started afresh now. Firebase retries a lost connection by itself, but
+ * with gaps that grow to minutes, and it hears the network is back only from the browser's `online` event, which
+ * Chrome on Android often does not send (see page-lifecycle.ts). Its connection can also look connected after a
+ * Wi-Fi <-> data switch while nothing gets through. */
+export const shouldRestartChat = (connected: boolean, wake?: TPageWake) =>
+    !connected || (!!wake && (wake.away_ms >= CHAT_RESTART_AWAY_MS || /online|network/.test(wake.reason)));
+
 export const createFirebaseBackend = (): TChatBackend => {
     let db: Database | null = null;
     let uid = '';
     let stops: Unsubscribe[] = [];
+    // Firebase's own view of its connection (.info/connected).
+    let connected = false;
+
+    // goOffline/goOnline drops the old connection and opens a new one now, without Firebase's retry gaps; the
+    // listeners stay and get the latest data once it is up.
+    const restart = (wake?: TPageWake) => {
+        if (!db || !shouldRestartChat(connected, wake)) return;
+        goOffline(db);
+        goOnline(db);
+    };
+    const onWake = (event: Event) => restart((event as CustomEvent<TPageWake>).detail);
+    const onBack = () => restart();
+    const listen = (on: boolean) => {
+        if (typeof window === 'undefined') return;
+        window.removeEventListener(PAGE_WAKE_EVENT, onWake);
+        window.removeEventListener(NETWORK_RESTORED_EVENT, onBack);
+        window.removeEventListener('online', onBack);
+        if (!on) return;
+        window.addEventListener(PAGE_WAKE_EVENT, onWake);
+        window.addEventListener(NETWORK_RESTORED_EVENT, onBack);
+        window.addEventListener('online', onBack);
+    };
 
     const database = () => {
         if (!db) throw new Error('Chat not connected');
@@ -119,7 +153,8 @@ export const createFirebaseBackend = (): TChatBackend => {
                 onValue(ref(d, 'chat/typing'), snap => onTyping?.((snap.val() ?? {}) as TChatTyping), onError),
                 // Presence: mark online on every (re)connect; the server clears it, and "typing", when it drops.
                 onValue(ref(d, '.info/connected'), snap => {
-                    if (snap.val() !== true) return;
+                    connected = snap.val() === true;
+                    if (!connected) return;
                     onDisconnect(typing)
                         .remove()
                         .then(() => onDisconnect(me).remove())
@@ -127,6 +162,7 @@ export const createFirebaseBackend = (): TChatBackend => {
                         .catch(onError);
                 }),
             ];
+            listen(true);
             return uid;
         },
 
@@ -191,6 +227,8 @@ export const createFirebaseBackend = (): TChatBackend => {
         },
 
         disconnect() {
+            listen(false);
+            connected = false;
             stops.forEach(stop => stop());
             stops = [];
             if (db) {

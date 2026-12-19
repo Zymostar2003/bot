@@ -154,6 +154,32 @@ describe('SocialChat', () => {
         await flush();
         expect(chat.get()).toMatchObject({ status: 'ready', error: null });
     });
+
+    it('tries a failed connection again by itself when the network is back, and only then', async () => {
+        const { backend } = fakeBackend();
+        const connect = backend.connect as jest.Mock;
+        const load = jest.fn(async () => backend);
+        const chat = new SocialChat(load);
+        chat.setLoggedIn(true);
+        // Working: nothing to do.
+        chat.openChat();
+        await flush();
+        chat.recover();
+        await flush();
+        expect(connect).toHaveBeenCalledTimes(1);
+
+        // Signing in failed while the Wi-Fi was off (e.g. right after a refresh).
+        chat.setLoggedIn(false);
+        chat.setLoggedIn(true);
+        connect.mockRejectedValueOnce({ code: 'auth/network-request-failed' });
+        chat.openChat();
+        await flush();
+        expect(chat.get().status).toBe('error');
+        chat.recover();
+        await flush();
+        expect(chat.get()).toMatchObject({ status: 'ready', error: null });
+        expect(connect).toHaveBeenCalledTimes(3);
+    });
 });
 
 describe('chat helpers', () => {
