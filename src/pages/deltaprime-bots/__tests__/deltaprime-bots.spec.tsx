@@ -55,6 +55,9 @@ jest.mock(
 jest.mock('@/xml/deltaprime/over-one-recovery.xml', () => ({ __esModule: true, default: 'over-one-recovery' }), {
     virtual: true,
 });
+jest.mock('@/xml/deltaprime/over-under-pair.xml', () => ({ __esModule: true, default: 'over-under-pair' }), {
+    virtual: true,
+});
 jest.mock(
     '@/xml/deltaprime/normal-over-under-recovery.xml',
     () => ({ __esModule: true, default: 'normal-over-under-recovery' }),
@@ -86,6 +89,7 @@ const blockTypes = (doc: Document) => Array.from(doc.querySelectorAll('block')).
 const STANDALONE_BOTS = [
     { id: 'parity-streak-reversal', contract: 'evenodd' },
     { id: 'over-one-recovery', contract: 'overunder' },
+    { id: 'over-under-pair', contract: 'overunder' },
 ];
 // The Normal bots tab, which skips ticks between trades.
 const NORMAL_BOT_FILES = [
@@ -150,7 +154,7 @@ describe('Deltaprime Bots', () => {
         expect(types.filter(type => type === 'purchase')).toHaveLength(4);
     });
 
-    it('lists the Universal Risk Manager first, then the two standalone bots', () => {
+    it('lists the Universal Risk Manager first, then the standalone bots', () => {
         const { DELTAPRIME_BOTS } = jest.requireActual('../bots');
         expect(DELTAPRIME_BOTS.map(({ id }: { id: string }) => id)).toEqual([
             'universal-risk-manager',
@@ -226,8 +230,10 @@ describe('Deltaprime Bots', () => {
         const doc = parseXml(`${id}.xml`);
         const types = blockTypes(doc);
         expect(types).toEqual(
-            expect.arrayContaining(['trade_definition', 'before_purchase', 'after_purchase', 'purchase', 'trade_again'])
+            expect.arrayContaining(['trade_definition', 'before_purchase', 'after_purchase', 'trade_again'])
         );
+        // Buys with Purchase, or with "Purchase two at the same time".
+        expect(types.some(type => type === 'purchase' || type === 'purchase_pair')).toBe(true);
         expect(types.filter(type => type === 'trade_definition')).toHaveLength(1);
         expect(
             doc.querySelector('block[type="trade_definition_tradetype"] field[name="TRADETYPE_LIST"]')?.textContent
@@ -245,6 +251,46 @@ describe('Deltaprime Bots', () => {
         // Block ids must be unique or Blockly drops the duplicates when it loads the file.
         const ids = Array.from(doc.querySelectorAll('block')).map(block => block.getAttribute('id'));
         expect(new Set(ids).size).toBe(ids.length);
+    });
+});
+
+describe('Over/Under Pair bot', () => {
+    it('buys Over 5 and Under 4 on the same tick, with each prediction from its own variable', () => {
+        const doc = parseXml('over-under-pair.xml');
+        const pair = doc.querySelector('block[type="before_purchase"] > statement > block[type="purchase_pair"]');
+        expect(pair?.querySelector(':scope > field[name="PURCHASE_LIST"]')?.textContent).toBe('DIGITOVER');
+        expect(pair?.querySelector(':scope > field[name="PURCHASE_LIST_2"]')?.textContent).toBe('DIGITUNDER');
+        const predictionVar = (name: string) =>
+            pair?.querySelector(`:scope > value[name="${name}"] > block[type="variables_get"] > field[name="VAR"]`)
+                ?.textContent;
+        expect(predictionVar('PREDICTION_1')).toBe('Over Prediction');
+        expect(predictionVar('PREDICTION_2')).toBe('Under Prediction');
+
+        // Settings at start: $1 per contract, Over 5, Under 4, take profit 3, stop loss 10.
+        const initial = Object.fromEntries(
+            Array.from(doc.querySelectorAll('statement[name="INITIALIZATION"] block[type="variables_set"]')).map(
+                block => [
+                    block.querySelector(':scope > field[name="VAR"]')?.textContent,
+                    block.querySelector(':scope > value > block[type="math_number"] > field')?.textContent,
+                ]
+            )
+        );
+        expect(initial).toEqual({
+            Stake: '1',
+            'Over Prediction': '5',
+            'Under Prediction': '4',
+            'Take Profit': '3',
+            'Stop Loss': '10',
+        });
+        // Trades again only between the limits.
+        const again = doc.querySelector('block[type="after_purchase"] block[type="trade_again"]');
+        const limits = doc.querySelector(
+            'block[type="after_purchase"] > statement > block[type="controls_if"] > value[name="IF0"] > block[type="logic_operation"]'
+        );
+        expect(limits).not.toBeNull();
+        expect(
+            again?.closest('statement[name="DO0"]')?.parentElement?.querySelector(':scope > value[name="IF0"] > block')
+        ).toBe(limits);
     });
 });
 
