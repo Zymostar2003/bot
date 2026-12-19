@@ -15,11 +15,6 @@ jest.mock('@/external/bot-skeleton', () => ({
     save_types: { UNSAVED: 'unsaved' },
 }));
 
-jest.mock('../multi-match-panel', () => ({
-    __esModule: true,
-    default: () => <div data-testid='multi-match-panel' />,
-}));
-
 jest.mock('../bots', () => ({
     DELTAPRIME_BOTS: [
         {
@@ -60,12 +55,6 @@ jest.mock(
 jest.mock('@/xml/deltaprime/over-one-recovery.xml', () => ({ __esModule: true, default: 'over-one-recovery' }), {
     virtual: true,
 });
-jest.mock('@/xml/deltaprime/tick-momentum.xml', () => ({ __esModule: true, default: 'tick-momentum' }), {
-    virtual: true,
-});
-jest.mock('@/xml/deltaprime/cold-digit-differs.xml', () => ({ __esModule: true, default: 'cold-digit-differs' }), {
-    virtual: true,
-});
 jest.mock(
     '@/xml/deltaprime/normal-over-under-recovery.xml',
     () => ({ __esModule: true, default: 'normal-over-under-recovery' }),
@@ -97,8 +86,6 @@ const blockTypes = (doc: Document) => Array.from(doc.querySelectorAll('block')).
 const STANDALONE_BOTS = [
     { id: 'parity-streak-reversal', contract: 'evenodd' },
     { id: 'over-one-recovery', contract: 'overunder' },
-    { id: 'tick-momentum', contract: 'callput' },
-    { id: 'cold-digit-differs', contract: 'matchesdiffers' },
 ];
 // The Normal bots tab, which skips ticks between trades.
 const NORMAL_BOT_FILES = [
@@ -163,12 +150,22 @@ describe('Deltaprime Bots', () => {
         expect(types.filter(type => type === 'purchase')).toHaveLength(4);
     });
 
-    it('lists the Universal Risk Manager first, then the four standalone bots', () => {
+    it('lists the Universal Risk Manager first, then the two standalone bots', () => {
         const { DELTAPRIME_BOTS } = jest.requireActual('../bots');
         expect(DELTAPRIME_BOTS.map(({ id }: { id: string }) => id)).toEqual([
             'universal-risk-manager',
             ...STANDALONE_BOTS.map(({ id }) => id),
         ]);
+    });
+
+    it('no longer ships the removed bots', () => {
+        const { DELTAPRIME_BOTS, NORMAL_BOTS } = jest.requireActual('../bots');
+        const names = [...DELTAPRIME_BOTS, ...NORMAL_BOTS].map(({ name }: { name: string }) => name);
+        expect(names).not.toEqual(expect.arrayContaining(['Tick Momentum']));
+        expect(names).not.toEqual(expect.arrayContaining(['Cold Digit Differs']));
+        ['tick-momentum', 'cold-digit-differs'].forEach(id =>
+            expect(fs.existsSync(path.join(XML_DIR, `${id}.xml`))).toBe(false)
+        );
     });
 
     it('opens every listed bot from its own XML file', async () => {
@@ -254,15 +251,18 @@ describe('Deltaprime Bots', () => {
 describe('DeltaprimeBots sections', () => {
     beforeEach(() => window.sessionStorage.clear());
 
-    it('shows the scalper bots first and the Multi-Digit Matches bot on its own tab', () => {
+    it('shows the scalper bots first, with only the scalper and normal tabs', () => {
+        render(<DeltaprimeBots />);
+        expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Scalper bots', 'Normal bots']);
+        expect(screen.getByRole('tab', { name: 'Scalper bots' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('Universal Risk Manager')).toBeInTheDocument();
+    });
+
+    it('opens on the scalper bots when the removed Multi-Digit Matches tab was the last one used', () => {
+        window.sessionStorage.setItem('deltaprime_bots_section', 'multi-match');
         render(<DeltaprimeBots />);
         expect(screen.getByRole('tab', { name: 'Scalper bots' })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByText('Universal Risk Manager')).toBeInTheDocument();
-        expect(screen.queryByTestId('multi-match-panel')).not.toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('tab', { name: 'Multi-Digit Matches' }));
-        expect(screen.getByTestId('multi-match-panel')).toBeInTheDocument();
-        expect(screen.queryByText('Universal Risk Manager')).not.toBeInTheDocument();
     });
 
     it('lists the normal bots on their own tab', () => {
@@ -276,9 +276,9 @@ describe('DeltaprimeBots sections', () => {
 
     it('remembers the chosen tab when the page is opened again', () => {
         const { unmount } = render(<DeltaprimeBots />);
-        fireEvent.click(screen.getByRole('tab', { name: 'Multi-Digit Matches' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Normal bots' }));
         unmount();
         render(<DeltaprimeBots />);
-        expect(screen.getByRole('tab', { name: 'Multi-Digit Matches' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: 'Normal bots' })).toHaveAttribute('aria-selected', 'true');
     });
 });
