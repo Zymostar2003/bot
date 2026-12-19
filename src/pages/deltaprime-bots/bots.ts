@@ -34,6 +34,14 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
         badge: 'NEW',
         loadXml: () => import('@/xml/deltaprime/over-one-recovery.xml').then(module => module.default),
     },
+    {
+        // Buys Over and Under on the same tick ("Purchase two at the same time"): Over 5 + Under 4 by default.
+        id: 'over-under-pair',
+        name: 'Over/Under Pair',
+        description: 'Over and Under on one tick',
+        badge: 'NEW',
+        loadXml: () => import('@/xml/deltaprime/over-under-pair.xml').then(module => module.default),
+    },
 ];
 
 // The Normal bots never buy on every tick: after each trade they let as many ticks pass as the contract lasts, then

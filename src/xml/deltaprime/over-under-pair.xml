@@ -1,0 +1,248 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<xml xmlns="https://developers.google.com/blockly/xml" is_dbot="true" collection="false">
+  <variables>
+    <variable id="oup_stake">Stake</variable>
+    <variable id="oup_over">Over Prediction</variable>
+    <variable id="oup_under">Under Prediction</variable>
+    <variable id="oup_take_profit">Take Profit</variable>
+    <variable id="oup_stop_loss">Stop Loss</variable>
+  </variables>
+  <block type="trade_definition" id="oup_trade_11" deletable="false" x="0" y="0">
+    <statement name="TRADE_OPTIONS">
+      <block type="trade_definition_market" id="oup_market_12" deletable="false" movable="false">
+        <field name="MARKET_LIST">synthetic_index</field>
+        <field name="SUBMARKET_LIST">random_index</field>
+        <field name="SYMBOL_LIST">R_100</field>
+        <next>
+          <block type="trade_definition_tradetype" id="oup_tradetype_13" deletable="false" movable="false">
+            <field name="TRADETYPECAT_LIST">digits</field>
+            <field name="TRADETYPE_LIST">overunder</field>
+            <next>
+              <block type="trade_definition_contracttype" id="oup_contracttype_14" deletable="false" movable="false">
+                <field name="TYPE_LIST">both</field>
+                <next>
+                  <block type="trade_definition_candleinterval" id="oup_candle_15" deletable="false" movable="false">
+                    <field name="CANDLEINTERVAL_LIST">60</field>
+                    <next>
+                      <block type="trade_definition_restartbuysell" id="oup_restartbuysell_16" deletable="false" movable="false">
+                        <field name="TIME_MACHINE_ENABLED">FALSE</field>
+                        <next>
+                          <block type="trade_definition_restartonerror" id="oup_restarterror_17" deletable="false" movable="false">
+                            <field name="RESTARTONERROR">TRUE</field>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="INITIALIZATION">
+      <block type="variables_set" id="oup_set_1">
+        <field name="VAR" id="oup_stake">Stake</field>
+        <value name="VALUE">
+          <block type="math_number" id="oup_num_2">
+            <field name="NUM">1</field>
+          </block>
+        </value>
+        <next>
+          <block type="variables_set" id="oup_set_3">
+            <field name="VAR" id="oup_over">Over Prediction</field>
+            <value name="VALUE">
+              <block type="math_number" id="oup_num_4">
+                <field name="NUM">5</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="oup_set_5">
+                <field name="VAR" id="oup_under">Under Prediction</field>
+                <value name="VALUE">
+                  <block type="math_number" id="oup_num_6">
+                    <field name="NUM">4</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="variables_set" id="oup_set_7">
+                    <field name="VAR" id="oup_take_profit">Take Profit</field>
+                    <value name="VALUE">
+                      <block type="math_number" id="oup_num_8">
+                        <field name="NUM">3</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="oup_set_9">
+                        <field name="VAR" id="oup_stop_loss">Stop Loss</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="oup_num_10">
+                            <field name="NUM">10</field>
+                          </block>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="SUBMARKET">
+      <block type="trade_definition_tradeoptions" id="oup_options_18">
+        <mutation has_first_barrier="false" has_second_barrier="false" has_prediction="true"/>
+        <field name="DURATIONTYPE_LIST">t</field>
+        <value name="DURATION">
+          <shadow type="math_number_positive" id="oup_duration_19">
+            <field name="NUM">1</field>
+          </shadow>
+        </value>
+        <value name="PREDICTION">
+          <block type="variables_get" id="oup_get_20">
+            <field name="VAR" id="oup_over">Over Prediction</field>
+          </block>
+        </value>
+        <value name="AMOUNT">
+          <block type="variables_get" id="oup_get_21">
+            <field name="VAR" id="oup_stake">Stake</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+  <block type="before_purchase" id="oup_before_22" deletable="false" x="0" y="760">
+    <statement name="BEFOREPURCHASE_STACK">
+      <block type="purchase_pair" id="oup_pair_23">
+        <field name="PURCHASE_LIST">DIGITOVER</field>
+        <field name="PURCHASE_LIST_2">DIGITUNDER</field>
+        <value name="PREDICTION_1">
+          <block type="variables_get" id="oup_get_24">
+            <field name="VAR" id="oup_over">Over Prediction</field>
+          </block>
+        </value>
+        <value name="PREDICTION_2">
+          <block type="variables_get" id="oup_get_25">
+            <field name="VAR" id="oup_under">Under Prediction</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+  <block type="after_purchase" id="oup_after_49" x="0" y="1000">
+    <statement name="AFTERPURCHASE_STACK">
+      <block type="controls_if" id="oup_if_50">
+        <mutation else="1"/>
+        <value name="IF0">
+        <block type="logic_operation" id="oup_logic_26">
+          <field name="OP">AND</field>
+          <value name="A">
+            <block type="logic_compare" id="oup_cmp_29">
+              <field name="OP">LT</field>
+              <value name="A">
+              <block type="total_profit" id="oup_total_profit_27"/>
+              </value>
+              <value name="B">
+              <block type="variables_get" id="oup_get_28">
+                <field name="VAR" id="oup_take_profit">Take Profit</field>
+              </block>
+              </value>
+            </block>
+          </value>
+          <value name="B">
+            <block type="logic_compare" id="oup_cmp_33">
+              <field name="OP">GT</field>
+              <value name="A">
+              <block type="total_profit" id="oup_total_profit_30"/>
+              </value>
+              <value name="B">
+              <block type="math_single" id="oup_neg_32">
+                <field name="OP">NEG</field>
+                <value name="NUM">
+                <block type="variables_get" id="oup_get_31">
+                  <field name="VAR" id="oup_stop_loss">Stop Loss</field>
+                </block>
+                </value>
+              </block>
+              </value>
+            </block>
+          </value>
+        </block>
+        </value>
+        <statement name="DO0">
+          <block type="controls_if" id="oup_if_34">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="contract_check_result" id="oup_won_35">
+                <field name="CHECK_RESULT">win</field>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="notify" id="oup_notify_36">
+                <field name="NOTIFICATION_TYPE">success</field>
+                <field name="NOTIFICATION_SOUND">earned-money</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="oup_text_37">
+                    <field name="TEXT">Winning trade!</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="notify" id="oup_notify_38">
+                <field name="NOTIFICATION_TYPE">warn</field>
+                <field name="NOTIFICATION_SOUND">severe-error</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="oup_text_39">
+                    <field name="TEXT">Losing trade!</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+            <next>
+              <block type="trade_again" id="oup_again_40"/>
+            </next>
+          </block>
+        </statement>
+        <statement name="ELSE">
+          <block type="controls_if" id="oup_if_41">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="logic_compare" id="oup_cmp_44">
+                <field name="OP">GTE</field>
+                <value name="A">
+                <block type="total_profit" id="oup_total_profit_42"/>
+                </value>
+                <value name="B">
+                <block type="variables_get" id="oup_get_43">
+                  <field name="VAR" id="oup_take_profit">Take Profit</field>
+                </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="text_print" id="oup_print_45">
+                <value name="TEXT">
+                  <shadow type="text" id="oup_text_46">
+                    <field name="TEXT">Kichele</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="text_print" id="oup_print_47">
+                <value name="TEXT">
+                  <shadow type="text" id="oup_text_48">
+                    <field name="TEXT">Manyoya</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+          </block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+</xml>
