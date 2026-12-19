@@ -180,7 +180,14 @@
             color: var(--text-less-prominent);
         }
 
+        // "Avg", all the frames together: set a little apart, dashed until picked.
+        &--all {
+            margin-inline-start: 0.3rem;
+            border-style: dashed;
+        }
+
         &--active {
+            border-style: solid;
             border-color: #d946ef;
             background: rgb(217 70 239 / 15%);
             box-shadow: inset 0 0 0 1px #d946ef;

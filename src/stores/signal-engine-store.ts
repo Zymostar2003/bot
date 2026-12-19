@@ -14,9 +14,11 @@ import {
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import {
+    DOJI_ALL_FRAMES,
     DOJI_DEFAULT_FRAME,
     dojiFrames,
     pickDojiFrame,
+    readDojiAllFrames,
     readDojiFrame,
     TDojiAveragePoint,
     TDojiCross,
@@ -149,7 +151,9 @@ export default class SignalEngineStore {
             pulse_data: computed,
             doji_frame: observable,
             doji_reads: computed,
+            doji_all_read: computed,
             active_doji_frame: computed,
+            active_doji_read: computed,
             doji_averages: computed,
             doji_crosses: computed,
             setDojiFrame: action.bound,
@@ -272,19 +276,33 @@ export default class SignalEngineStore {
         return dojiFrames(this.granularity).map(frame => readDojiFrame(this.candle_history, frame));
     }
 
-    // The frame drawn: the one picked, or the next longer one this time frame can build.
+    // "Avg": all those frames' lines averaged into one pair (when the time frame builds more than one).
+    get doji_all_read(): TDojiFrameRead | null {
+        const reads = this.doji_reads;
+        return reads.length > 1 ? readDojiAllFrames(this.candle_history, reads) : null;
+    }
+
+    // The frame drawn: the one picked, or the next longer one this time frame can build; or "Avg" (DOJI_ALL_FRAMES).
     get active_doji_frame(): number | undefined {
-        return pickDojiFrame(this.granularity, this.doji_frame);
+        if (this.doji_frame === DOJI_ALL_FRAMES && this.doji_reads.length > 1) return DOJI_ALL_FRAMES;
+        const wanted = this.doji_frame === DOJI_ALL_FRAMES ? DOJI_DEFAULT_FRAME : this.doji_frame;
+        return pickDojiFrame(this.granularity, wanted);
+    }
+
+    get active_doji_read(): TDojiFrameRead | undefined {
+        const frame = this.active_doji_frame;
+        if (frame === DOJI_ALL_FRAMES) return this.doji_all_read ?? undefined;
+        return this.doji_reads.find(read => read.frame === frame);
     }
 
     // The doji strategy's two lines on the frame drawn: the average open and the average close.
     get doji_averages(): TDojiAveragePoint[] {
-        return this.doji_reads.find(read => read.frame === this.active_doji_frame)?.averages ?? [];
+        return this.active_doji_read?.averages ?? [];
     }
 
     // Where those lines crossed (the averaged candle a doji): Rise or Fall, scored one frame on.
     get doji_crosses(): TDojiCross[] {
-        return this.doji_reads.find(read => read.frame === this.active_doji_frame)?.crosses ?? [];
+        return this.active_doji_read?.crosses ?? [];
     }
 
     // Changes only when a candle closes (the last candle in candle_history is still forming).
