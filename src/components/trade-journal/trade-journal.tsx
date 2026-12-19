@@ -13,7 +13,7 @@ import {
     TJournalTrade,
     TMonthStats,
 } from '@/utils/trade-journal/journal-data';
-import { hasDayJournal, JOURNAL_TAGS, TJournalTag } from '@/utils/trade-journal/journal-store';
+import { hasDayJournal, JOURNAL_TAGS, PAGE_SIZE, TJournalTag } from '@/utils/trade-journal/journal-store';
 import { localize } from '@deriv-com/translations';
 import './trade-journal.scss';
 
@@ -48,6 +48,9 @@ const signedShort = (value: number, currency: string) => {
 };
 
 const percent = (share: number | null) => (share === null ? '–' : `${Math.round(share * 100)}%`);
+
+/** 12,000: a count with the reader's digit grouping. */
+const count = (n: number) => n.toLocaleString();
 
 const tone = (value: number) => (value > 0 ? 'win' : value < 0 ? 'loss' : 'flat');
 
@@ -208,7 +211,10 @@ const MonthKpis = ({ stats, currency }: { stats: TMonthStats; currency: string }
         <Kpi
             label={localize('Win rate')}
             value={percent(stats.win_rate)}
-            detail={localize('{{wins}} won · {{losses}} lost', { wins: stats.wins, losses: stats.losses })}
+            detail={localize('{{wins}} won · {{losses}} lost', {
+                wins: count(stats.wins),
+                losses: count(stats.losses),
+            })}
         >
             <span className='trade-journal__meter' aria-hidden='true'>
                 <span style={{ width: `${Math.round((stats.win_rate ?? 0) * 100)}%` }} />
@@ -216,7 +222,7 @@ const MonthKpis = ({ stats, currency }: { stats: TMonthStats; currency: string }
         </Kpi>
         <Kpi
             label={localize('Trades')}
-            value={String(stats.trades)}
+            value={count(stats.trades)}
             detail={localize('Staked {{amount}}', { amount: amount(stats.stake, currency) })}
         />
         <Kpi
@@ -245,7 +251,9 @@ const MonthKpis = ({ stats, currency }: { stats: TMonthStats; currency: string }
 // ── Calendar ──
 
 const DayCell = observer(({ day }: { day: { key: string; date: Date; in_month: boolean } }) => {
-    const trades = trade_journal.by_day.get(day.key);
+    const view = trade_journal.days_view.get(day.key);
+    const trades = view?.trades.length ? view.trades : null;
+    const status = view?.status ?? 'not_loaded';
     const stats = trades ? summarize(trades) : null;
     const journaled = hasDayJournal(trade_journal.notes.days[day.key]);
     const selected = trade_journal.selected_day === day.key;
@@ -253,14 +261,20 @@ const DayCell = observer(({ day }: { day: { key: string; date: Date; in_month: b
     // Deeper colour for a bigger day, relative to the biggest on the calendar.
     const tint = stats && max > 0 ? 0.08 + 0.3 * Math.min(1, Math.abs(stats.net) / max) : 0;
     const { currency } = trade_journal;
+    // Days of the month up to today that haven't been read (all) yet; greyed days of the months around are left be.
+    const unread = day.in_month && day.key <= trade_journal.today_key && status !== 'loaded';
+    // "12+ trades": the newest 12 have been read, the day has more.
+    const more = unread && status !== 'loading' ? '+' : '';
     const label = stats
         ? localize('{{day}}: {{net}} {{currency}}, {{count}} trades', {
               day: longDay(day.key),
               net: signed(stats.net, currency),
               currency,
-              count: stats.trades,
+              count: `${count(stats.trades)}${more}`,
           })
-        : localize('{{day}}: no trades', { day: longDay(day.key) });
+        : unread
+          ? localize('{{day}}: not loaded yet', { day: longDay(day.key) })
+          : localize('{{day}}: no trades', { day: longDay(day.key) });
     return (
         <button
             type='button'
@@ -268,10 +282,13 @@ const DayCell = observer(({ day }: { day: { key: string; date: Date; in_month: b
                 'trade-journal__day--outside': !day.in_month,
                 'trade-journal__day--today': day.key === trade_journal.today_key,
                 'trade-journal__day--selected': selected,
+                'trade-journal__day--unread': unread && !stats,
+                'trade-journal__day--loading': unread && status === 'loading',
                 [`trade-journal__day--${stats ? tone(stats.net) : 'empty'}`]: true,
             })}
             style={{ '--tint': tint } as React.CSSProperties}
             aria-pressed={selected}
+            aria-busy={unread && status === 'loading'}
             aria-label={journaled ? `${label} · ${localize('journaled')}` : label}
             onClick={() => trade_journal.selectDay(day.key)}
         >
@@ -288,14 +305,26 @@ const DayCell = observer(({ day }: { day: { key: string; date: Date; in_month: b
                     <b className='trade-journal__day-pnl'>{signedShort(stats.net, currency)}</b>
                     <span className='trade-journal__day-meta'>
                         <span className='trade-journal__day-count'>
-                            {stats.trades === 1
+                            {stats.trades === 1 && !more
                                 ? localize('1 trade')
-                                : localize('{{count}} trades', { count: stats.trades })}
+                                : localize('{{count}} trades', { count: `${count(stats.trades)}${more}` })}
                         </span>
-                        <span className='trade-journal__day-count-short'>{stats.trades}</span>
+                        <span className='trade-journal__day-count-short'>
+                            {stats.trades}
+                            {more}
+                        </span>
                         <span className='trade-journal__day-rate'> · {percent(stats.win_rate)}</span>
                     </span>
                 </>
+            )}
+            {!stats && unread && status === 'loading' && <span className='trade-journal__day-skeleton' />}
+            {!stats && unread && status !== 'loading' && (
+                <span className='trade-journal__day-unread'>
+                    <span className='trade-journal__day-unread-long'>{localize('Tap to load')}</span>
+                    <span className='trade-journal__day-unread-short' aria-hidden='true'>
+                        ···
+                    </span>
+                </span>
             )}
         </button>
     );
@@ -313,7 +342,7 @@ const WeekCell = observer(({ week, index }: { week: { key: string }[]; index: nu
             </b>
             {stats.trades > 0 && (
                 <span className='trade-journal__week-meta'>
-                    <span>{localize('{{count}} trades', { count: stats.trades })}</span>
+                    <span>{localize('{{count}} trades', { count: count(stats.trades) })}</span>
                     <span>{localize('{{days}} trading days', { days })}</span>
                 </span>
             )}
@@ -402,7 +431,7 @@ const DaySummary = ({ stats, currency }: { stats: TJournalStats; currency: strin
             <dd>
                 {percent(stats.win_rate)}{' '}
                 <small>
-                    {stats.wins}W · {stats.losses}L
+                    {count(stats.wins)}W · {count(stats.losses)}L
                 </small>
             </dd>
         </div>
@@ -568,6 +597,89 @@ const DayJournal = observer(() => {
     );
 });
 
+/** The day panel without trades: being read, not read yet (with a button), or a day without trades. */
+const DayEmpty = observer(() => {
+    const { status } = trade_journal.selected;
+    const unread = trade_journal.selected_day <= trade_journal.today_key && status !== 'loaded';
+    if (unread && status === 'loading') {
+        return <p className='trade-journal__empty'>{localize('Loading this day’s trades…')}</p>;
+    }
+    if (unread) {
+        return (
+            <div className='trade-journal__empty'>
+                <p>{localize('This day’s trades aren’t loaded yet.')}</p>
+                <button
+                    type='button'
+                    className='trade-journal__more-button'
+                    onClick={() => trade_journal.loadDay(trade_journal.selected_day)}
+                >
+                    {localize('Load this day')}
+                </button>
+            </div>
+        );
+    }
+    return <p className='trade-journal__empty'>{localize('No closed trades on this day.')}</p>;
+});
+
+/** Under a day's trades, when only its newest have been read. */
+const DayMore = observer(() => {
+    const { status, trades } = trade_journal.selected;
+    const unread = trade_journal.selected_day <= trade_journal.today_key && status !== 'loaded';
+    if (!unread) return null;
+    if (status === 'loading') {
+        return (
+            <p className='trade-journal__more' role='status'>
+                {localize('Loading the rest of this day…')}
+            </p>
+        );
+    }
+    return (
+        <div className='trade-journal__more'>
+            <span>{localize('Showing this day’s latest {{count}} trades.', { count: count(trades.length) })}</span>
+            <button
+                type='button'
+                className='trade-journal__more-button'
+                onClick={() =>
+                    trade_journal.selected_can_load_more
+                        ? trade_journal.loadMoreDay()
+                        : trade_journal.loadDay(trade_journal.selected_day)
+                }
+            >
+                {localize('Load more')}
+            </button>
+        </div>
+    );
+});
+
+/** Trades shown at a time in a day's list: a busy bot's day can have thousands. */
+const LIST_STEP = 200;
+
+const TradeList = ({ trades }: { trades: TJournalTrade[] }) => {
+    const [shown, setShown] = React.useState(LIST_STEP);
+    const rest = trades.length - shown;
+    return (
+        <>
+            <ol className='trade-journal__trades'>
+                {trades.slice(0, shown).map((trade, index) => (
+                    <TradeRow key={trade.id} trade={trade} index={index} />
+                ))}
+            </ol>
+            {rest > 0 && (
+                <button
+                    type='button'
+                    className='trade-journal__more-button trade-journal__show-more'
+                    onClick={() => setShown(n => n + LIST_STEP)}
+                >
+                    {localize('Show {{count}} more of {{left}}', {
+                        count: count(Math.min(LIST_STEP, rest)),
+                        left: count(rest),
+                    })}
+                </button>
+            )}
+        </>
+    );
+};
+
 const DayPanel = observer(() => {
     const trades = trade_journal.selected_trades;
     const stats = summarize(trades);
@@ -577,7 +689,9 @@ const DayPanel = observer(() => {
             <header className='trade-journal__day-head'>
                 <h3>{longDay(trade_journal.selected_day)}</h3>
                 <span>
-                    {trades.length === 1 ? localize('1 trade') : localize('{{count}} trades', { count: trades.length })}
+                    {trades.length === 1
+                        ? localize('1 trade')
+                        : localize('{{count}} trades', { count: count(trades.length) })}
                 </span>
             </header>
             {trades.length > 0 ? (
@@ -591,17 +705,12 @@ const DayPanel = observer(() => {
                         <span>{localize('Stake')}</span>
                         <span>{localize('P/L')}</span>
                     </div>
-                    <ol className='trade-journal__trades'>
-                        {trades.map((trade, index) => (
-                            <TradeRow key={trade.id} trade={trade} index={index} />
-                        ))}
-                    </ol>
+                    <TradeList key={trade_journal.selected_day} trades={trades} />
                 </>
             ) : (
-                <p className='trade-journal__empty'>
-                    {trade_journal.is_loading ? localize('Loading…') : localize('No closed trades on this day.')}
-                </p>
+                <DayEmpty />
             )}
+            {trades.length > 0 && <DayMore />}
             <DayJournal />
         </aside>
     );
@@ -609,32 +718,96 @@ const DayPanel = observer(() => {
 
 // ── The journal window ──
 
+/** Seconds left until `until` (ms), ticking while there are some. */
+const useSecondsLeft = (until: number) => {
+    const [, tick] = React.useState(0);
+    React.useEffect(() => {
+        if (!until) return undefined;
+        const timer = setInterval(() => tick(n => n + 1), 1000);
+        return () => clearInterval(timer);
+    }, [until]);
+    return until ? Math.max(0, Math.ceil((until - Date.now()) / 1000)) : 0;
+};
+
 const Status = observer(() => {
+    const seconds_left = useSecondsLeft(trade_journal.wait_until);
     if (trade_journal.error) {
         return (
             <div className='trade-journal__error' role='alert'>
-                <span>{trade_journal.error}</span>
-                <button type='button' onClick={() => trade_journal.load(true)}>
+                <span>
+                    {trade_journal.error_code === 'RateLimit'
+                        ? localize(
+                              'Deriv is limiting how often trade history can be loaded. Wait a minute, then try again.'
+                          )
+                        : trade_journal.error}
+                </span>
+                <button type='button' onClick={trade_journal.retry}>
                     {localize('Try again')}
                 </button>
             </div>
         );
     }
     const { entry } = trade_journal;
+    let text = '';
+    if (trade_journal.wait_until) {
+        text = localize('Deriv asked to slow down · continuing in {{seconds}} s', { seconds: seconds_left });
+    } else if (trade_journal.is_month_loading) {
+        const read = entry?.trades.length ?? 0;
+        text =
+            read >= PAGE_SIZE
+                ? localize('Loading… {{count}} trades so far', { count: count(read) })
+                : localize('Loading your trades…');
+    } else if (trade_journal.is_loading) {
+        text = localize('Loading…');
+    } else if (entry?.checked_at) {
+        text = localize('Updated {{time}}', {
+            time: new Date(entry.checked_at * 1000).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+            }),
+        });
+    }
     return (
-        <span className='trade-journal__status' role='status'>
-            {trade_journal.is_loading
-                ? localize('Loading your trades…')
-                : entry
-                  ? `${localize('Updated {{time}}', {
-                        time: new Date(entry.loaded_at).toLocaleTimeString([], {
+        <span
+            className={classNames('trade-journal__status', {
+                'trade-journal__status--busy': trade_journal.is_loading || !!trade_journal.wait_until,
+            })}
+            role='status'
+        >
+            {text}
+        </span>
+    );
+});
+
+/** When a month has more trades than one read: how far back it is loaded, and a button for the next batch. */
+const MonthNotice = observer(() => {
+    const { entry } = trade_journal;
+    if (!entry || entry.complete || trade_journal.is_month_loading || !trade_journal.unread_days) return null;
+    return (
+        <div className='trade-journal__notice' role='note'>
+            <span>
+                {localize(
+                    'This month has a lot of trades: loaded from {{date}} onwards ({{count}} trades). The month’s figures cover those days; tap an earlier day to load just that day.',
+                    {
+                        date: new Date(entry.covered_from * 1000).toLocaleString([], {
+                            weekday: 'short',
+                            day: 'numeric',
+                            month: 'short',
                             hour: '2-digit',
                             minute: '2-digit',
                             hour12: false,
                         }),
-                    })}${entry.complete ? '' : ` · ${localize('showing the first 10,000 trades')}`}`
-                  : ''}
-        </span>
+                        count: count(entry.trades.length),
+                    }
+                )}
+            </span>
+            {trade_journal.can_load_more && (
+                <button type='button' className='trade-journal__more-button' onClick={trade_journal.loadMore}>
+                    {localize('Load more')}
+                </button>
+            )}
+        </div>
     );
 });
 
@@ -664,7 +837,7 @@ const JournalWindow = observer(({ is_virtual }: { is_virtual: boolean }) => {
     React.useEffect(() => {
         if (trade_count === seen_count.current) return undefined;
         seen_count.current = trade_count;
-        const timer = setTimeout(() => trade_journal.load(true), 2500);
+        const timer = setTimeout(trade_journal.onTradesClosed, 2500);
         return () => clearTimeout(timer);
     }, [trade_count]);
 
@@ -700,7 +873,7 @@ const JournalWindow = observer(({ is_virtual }: { is_virtual: boolean }) => {
                             })}
                             aria-label={localize('Refresh')}
                             disabled={trade_journal.is_loading}
-                            onClick={() => trade_journal.load(true)}
+                            onClick={trade_journal.refresh}
                         >
                             <RefreshIcon />
                         </button>
@@ -740,6 +913,7 @@ const JournalWindow = observer(({ is_virtual }: { is_virtual: boolean }) => {
                         </div>
                         <Status />
                     </div>
+                    <MonthNotice />
                     <MonthKpis stats={trade_journal.month_stats} currency={trade_journal.currency} />
                     <div className='trade-journal__main'>
                         <Calendar />
@@ -762,7 +936,7 @@ const TradeJournal = observer(({ logged_in }: { logged_in: boolean }) => {
         if (!trade_journal.is_open || !loginid) return;
         if (loginid !== trade_journal.account_id) {
             trade_journal.setAccount(loginid, currency);
-            trade_journal.load(true);
+            trade_journal.load();
         }
     }, [loginid, currency]);
 
