@@ -1,0 +1,205 @@
+<!doctype html>
+<!--
+    The debug log ("black box") without the app: the app in debug mode (?debug=1) saves its latest log lines and the
+    last second it was running on this phone (localStorage, see src/utils/debug-console.ts). After the app froze, its
+    own Copy log button can't be tapped, and the app may freeze again when reopened, so this page shows and copies the
+    saved log using no app code at all.
+-->
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="robots" content="noindex" />
+        <title>Debug log · profits.co.ke</title>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                padding: 16px;
+                background: #0b0f17;
+                color: #e9eef7;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+                font-size: 15px;
+                line-height: 1.45;
+            }
+
+            h1 {
+                margin: 0 0 4px;
+                font-size: 20px;
+            }
+
+            p {
+                margin: 0 0 12px;
+                color: #a9b4c6;
+            }
+
+            .actions {
+                position: sticky;
+                top: 0;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                padding: 8px 0 12px;
+                background: #0b0f17;
+            }
+
+            button,
+            a.button {
+                padding: 12px 18px;
+                border: none;
+                border-radius: 10px;
+                background: #2563eb;
+                color: #fff;
+                font: 600 16px sans-serif;
+                text-decoration: none;
+            }
+
+            button.secondary,
+            a.button.secondary {
+                background: #222b3a;
+            }
+
+            .nowrap {
+                white-space: nowrap;
+            }
+
+            #status {
+                align-self: center;
+                color: #34d399;
+                font-weight: 600;
+            }
+
+            pre {
+                margin: 0;
+                padding: 12px;
+                overflow-x: auto;
+                border-radius: 10px;
+                background: #141b27;
+                font-size: 12px;
+                line-height: 1.5;
+                white-space: pre-wrap;
+                word-break: break-word;
+                user-select: text;
+            }
+        </style>
+    </head>
+    <body>
+        <h1>Debug log</h1>
+        <p>
+            What the site saved on this phone while it ran with <b class="nowrap">?debug=1</b>, including the moments
+            before a freeze. Tap <b>Copy log</b> and paste it into the chat.
+        </p>
+        <div class="actions">
+            <button type="button" id="copy">Copy log</button>
+            <a class="button secondary" href="/?debug=1">Open the site with the log on</a>
+            <button type="button" class="secondary" id="clear">Clear log</button>
+            <span id="status" role="status"></span>
+        </div>
+        <pre id="log">Reading the saved log…</pre>
+        <script>
+            (function () {
+                var BOX_KEY = 'debug_blackbox';
+                var ALIVE_KEY = 'debug_alive_at';
+                var log = document.getElementById('log');
+                var status = document.getElementById('status');
+
+                function read() {
+                    var lines = [];
+                    var alive = '';
+                    try {
+                        var saved = JSON.parse(localStorage.getItem(BOX_KEY) || '[]');
+                        if (Array.isArray(saved)) lines = saved.map(String);
+                        alive = localStorage.getItem(ALIVE_KEY) || '';
+                    } catch (e) {
+                        lines = ['(could not read the saved log: ' + e + ')'];
+                    }
+                    return { lines: lines, alive: alive };
+                }
+
+                function text() {
+                    var saved = read();
+                    return [
+                        'Debug log copied ' + new Date().toString() + ' (log page)',
+                        'Browser: ' + navigator.userAgent,
+                        'Online now: ' + navigator.onLine,
+                        'Last sign of life of the site: ' + (saved.alive || 'unknown'),
+                        'Lines saved: ' + saved.lines.length,
+                        '',
+                    ]
+                        .concat(
+                            saved.lines.length
+                                ? saved.lines
+                                : ['(nothing saved yet: open the site with ?debug=1 first, then repeat the test)']
+                        )
+                        .join('\n');
+                }
+
+                function show() {
+                    log.textContent = text();
+                }
+
+                function say(message) {
+                    status.textContent = message;
+                    setTimeout(function () {
+                        status.textContent = '';
+                    }, 4000);
+                }
+
+                function copyFallback(value) {
+                    var area = document.createElement('textarea');
+                    area.value = value;
+                    area.setAttribute('readonly', '');
+                    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+                    document.body.appendChild(area);
+                    area.select();
+                    var ok = false;
+                    try {
+                        ok = document.execCommand('copy');
+                    } catch (e) {
+                        ok = false;
+                    }
+                    area.remove();
+                    return ok;
+                }
+
+                document.getElementById('copy').addEventListener('click', function () {
+                    var value = text();
+                    var done = function (ok) {
+                        say(
+                            ok ? 'Copied. Paste it into the chat.' : 'Copy failed: press and hold the log to select it.'
+                        );
+                    };
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(value).then(
+                            function () {
+                                done(true);
+                            },
+                            function () {
+                                done(copyFallback(value));
+                            }
+                        );
+                    } else {
+                        done(copyFallback(value));
+                    }
+                });
+
+                document.getElementById('clear').addEventListener('click', function () {
+                    if (!confirm('Clear the saved log? Do this only before starting a new test.')) return;
+                    try {
+                        localStorage.removeItem(BOX_KEY);
+                        localStorage.removeItem(ALIVE_KEY);
+                    } catch (e) {
+                        /* storage blocked */
+                    }
+                    show();
+                    say('Cleared.');
+                });
+
+                show();
+            })();
+        </script>
+    </body>
+</html>
