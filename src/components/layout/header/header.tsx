@@ -5,6 +5,7 @@ import PWAInstallButton from '@/components/pwa-install-button';
 import { standalone_routes } from '@/components/shared';
 import Button from '@/components/shared_ui/button';
 import SocialChat from '@/components/social-chat/social-chat';
+import TradeJournal from '@/components/trade-journal/trade-journal';
 import useActiveAccount from '@/hooks/api/account/useActiveAccount';
 import { useOauth2 } from '@/hooks/auth/useOauth2';
 import { useFirebaseCountriesConfig } from '@/hooks/firebase/useFirebaseCountriesConfig';
@@ -210,6 +211,8 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
                 {!isDesktop && <PWAInstallButton variant='primary' size='medium' />}
                 {/* The community chat, only while an account is logged in (the legacy login or the new Deriv login,
                     which both set client.is_logged_in): a header icon on desktop, a floating bubble on phones. */}
+                {/* The trade journal: a calendar of the account's closed trades, with notes for each day and trade. */}
+                <TradeJournal logged_in={!!activeLoginid || !!client?.is_logged_in} />
                 <SocialChat logged_in={!!activeLoginid || !!client?.is_logged_in} floating={!isDesktop} />
                 {renderAccountSection()}
             </Wrapper>
