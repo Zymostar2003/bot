@@ -17,6 +17,11 @@ type TElement = {
     [key: string]: TTransaction[];
 };
 
+// The running bot's trade engine, as far as this store reads it.
+type TDbotWithEngine = {
+    interpreter?: { bot?: { tradeEngine?: { countsPairContract?: (contract_id: number) => boolean } } };
+};
+
 export default class TransactionsStore {
     root_store: RootStore;
     core: TStores;
@@ -226,7 +231,7 @@ export default class TransactionsStore {
         const { contract_info } = summary_card;
         const { currency, profit } = contract;
 
-        if (contract.contract_id !== contract_info?.contract_id) {
+        if (contract.contract_id !== contract_info?.contract_id && !this.isCountedByBot(contract.contract_id)) {
             this.onBotContractEvent(contract);
 
             if (contract.contract_id && !this.recovered_transactions.includes(contract.contract_id)) {
@@ -245,6 +250,15 @@ export default class TransactionsStore {
                 });
             }
         }
+    }
+
+    /**
+     * One of two contracts the bot bought together ("Purchase … and … at the same time"): the bot counts and logs it
+     * itself, though only one of the two is on the summary card, which the check above goes by.
+     */
+    isCountedByBot(contract_id?: number) {
+        const dbot = this.root_store.dbot as TDbotWithEngine | undefined;
+        return Boolean(contract_id && dbot?.interpreter?.bot?.tradeEngine?.countsPairContract?.(contract_id));
     }
 
     sortOutPositionsBeforeAction(positions: TPortfolioPosition[], element_id?: number) {

@@ -24,6 +24,11 @@ export default Engine =>
                 return Promise.resolve();
             }
 
+            // Two contracts bought together (PurchasePair.js): sell both.
+            if (this.isPairContract?.(this.contractId)) {
+                return this.sellPairAtMarket();
+            }
+
             let delay_index = 1;
 
             return new Promise(resolve => {
