@@ -1,4 +1,5 @@
 import { dojiFrames, dojiState } from './doji-frames';
+import { dojiContext, TDojiContext } from './doji-zones';
 import { TCandle } from './types';
 
 // Candle Reader: two moving averages that read the candles instead of only averaging closes. A cross of the fast
@@ -21,9 +22,14 @@ import { TCandle } from './types';
 //    it) and the candle forming on each higher frame (5 m to 1 h, as in the doji table). When candles pile on
 //    top of each other (chop), or the cross goes against the higher frames, only a cross on a reversal candle
 //    (pin bar or climax) fires.
-// 5. Confidence. Every earlier cross on the chart is checked against the candle after it. A cross's confidence is
-//    how often crosses the same way were right on this market and time frame, pulled toward 50% so a few lucky
-//    ones can't look certain. It fires only with MIN_SIMILAR earlier crosses and a confidence of MIN_CONFIDENCE.
+// 5. Higher-frame dojis (utils/signal-engine/doji-zones.ts). While two or more of the 10 m, 15 m, 30 m and 1 h
+//    frames show a doji and price hasn't left their range, the market is undecided: the lines slow down and their
+//    crosses wait. A close beyond the dojis' range is a breakout signal of its own; for BREAKOUT_MEMORY candles
+//    after it, while price holds beyond it, crosses its way follow it and crosses against it wait.
+// 6. Confidence. Every earlier signal on the chart is checked against the candle after it. A signal's confidence
+//    is how often signals of its kind (cross or breakout) the same way were right on this market and time frame,
+//    pulled toward 50% so a few lucky ones can't look certain. It fires only with MIN_SIMILAR earlier ones and a
+//    confidence of MIN_CONFIDENCE.
 //
 // On Deriv's volatility indices prices are a random walk: candle shapes carry little or no information about the
 // next candle there, and the record stays near 50%. Most crosses are then skipped, which is the honest result.
@@ -77,16 +83,24 @@ export type TCandleStats = Record<TCandleDir, { n: number; hits: number }>;
 
 export type TCandleLinePoint = { time: number; value: number };
 
-/** A cross of the fast line over (RISE) or under (FALL) the slow one, on a closed candle, as it was judged. */
-export type TCandleCross = {
+export type TCandleSignalKind = 'cross' | 'breakout';
+
+/**
+ * A signal on a closed candle, as it was judged: a cross of the fast line over (RISE) or under (FALL) the slow
+ * one, or a close beyond the higher-frame doji zone (utils/signal-engine/doji-zones.ts).
+ */
+export type TCandleSignal = {
+    kind: TCandleSignalKind;
     index: number;
     time: number;
     dir: TCandleDir;
     regime: TCandleRegime;
     patterns: TCandlePattern[];
-    /** How often earlier crosses the same way were right here (0-1, pulled toward 0.5). */
+    /** Breakout: the frames whose dojis it broke. Cross: the frames of the breakout it follows, if any. */
+    doji_frames: number[];
+    /** How often earlier signals of this kind the same way were right here (0-1, pulled toward 0.5). */
     confidence: number;
-    /** Earlier crosses the same way on this chart. */
+    /** Earlier signals of this kind the same way on this chart. */
     similar: number;
     fired: boolean;
     /** Why it didn't fire: '' when it fired. */
@@ -98,13 +112,15 @@ export type TCandleReport = {
     last: TCandleReadRaw | null;
     /** Which side the fast line is on now: RISE above the slow line, FALL below. */
     side: TCandleDir | null;
-    /** The newest cross, as judged when it happened. */
-    cross: TCandleCross | null;
-    /** Every cross on the chart, oldest first, each judged only on the crosses before it. */
-    crosses: TCandleCross[];
-    /** Every earlier cross, and how many were right on the next candle. */
+    /** The newest signal, as judged when it happened. */
+    signal: TCandleSignal | null;
+    /** Every signal on the chart, oldest first, each judged only on the signals before it. */
+    signals: TCandleSignal[];
+    /** The higher-frame dojis after the newest candle: the zone, the frames showing one, indecision. */
+    doji: TDojiContext | null;
+    /** Every earlier signal, and how many were right on the next candle. */
     record: { n: number; hits: number };
-    stats: TCandleStats;
+    stats: Record<TCandleSignalKind, TCandleStats>;
     fast: TCandleLinePoint[];
     slow: TCandleLinePoint[];
 };
@@ -116,9 +132,11 @@ export type TCandleReaderOptions = {
 
 export const ATR_PERIOD = 14;
 export const WARMUP = 30; // candles before reads are made
-export const MIN_SIMILAR = 15; // earlier crosses the same way needed before one can fire
+export const MIN_SIMILAR: Record<TCandleSignalKind, number> = { cross: 15, breakout: 8 }; // earlier signals needed
 export const MIN_CONFIDENCE = 0.56;
-const PRIOR_READS = 20; // confidence starts from 50% worth this many crosses
+const PRIOR_READS = 20; // confidence starts from 50% worth this many signals
+const INDECISION_SPEED = 0.4; // the lines' speed while the higher frames are undecided (dojis)
+const BREAKOUT_MEMORY = 10; // candles after a doji breakout during which a cross is judged against it
 export const FAST_PERIODS = [3, 10] as const; // fastest (clean impulse candle) … slowest (doji)
 export const SLOW_PERIODS = [10, 30] as const;
 const FINAL_SMOOTHING = 3;
@@ -360,12 +378,19 @@ const emaOf = (values: number[], period: number) => {
 
 /**
  * The fast and slow lines for every candle: adaptive averages of the read price (close moved by the candle's
- * structure), each candle setting the period between `periods[0]` (clean impulse) and `periods[1]` (doji).
+ * structure), each candle setting the period between `periods[0]` (clean impulse) and `periods[1]` (doji). While
+ * the higher frames are undecided (`doji`, from dojiContext), the lines move at INDECISION_SPEED of that.
  */
-export const candleLines = (candles: TCandle[], basics: TCandleBasics = candleBasics(candles)) => {
+export const candleLines = (
+    candles: TCandle[],
+    basics: TCandleBasics = candleBasics(candles),
+    doji: TDojiContext[] = []
+) => {
     const { atr, features, patterns, structure } = basics;
     const read_price = candles.map((c, i) => num(c.close) + 0.5 * structure[i] * (atr[i - 1] ?? atr[i]));
-    const quality = features.map((f, i) => candleQuality(f, patterns[i]));
+    const quality = features.map(
+        (f, i) => candleQuality(f, patterns[i]) * (doji[i]?.indecision ? INDECISION_SPEED : 1)
+    );
     const adaptive = ([fastest, slowest]: readonly [number, number]) => {
         const out: number[] = [];
         read_price.forEach((x, i) => {
@@ -382,26 +407,79 @@ export const candleLines = (candles: TCandle[], basics: TCandleBasics = candleBa
 export const readWasRight = (dir: TCandleDir, close: number, next_close: number) =>
     dir === 'RISE' ? next_close > close : next_close < close;
 
-/** How often similar crosses were right, pulled toward 50%. */
+/** How often similar signals were right, pulled toward 50%. */
 export const confidenceOf = ({ n, hits }: { n: number; hits: number }) => (hits + PRIOR_READS / 2) / (n + PRIOR_READS);
 
+const emptyStats = (): TCandleStats => ({ RISE: { n: 0, hits: 0 }, FALL: { n: 0, hits: 0 } });
+
 /**
- * The two lines over the closed candles given, every cross on them judged in its context, and the newest cross
- * with its confidence from the crosses before it. `candles` must all be closed.
+ * The two lines over the closed candles given, every signal on them (crosses and doji breakouts) judged in its
+ * context, and the newest signal with its confidence from the signals before it. `candles` must all be closed.
  */
 export const readCandles = (candles: TCandle[], options: TCandleReaderOptions = {}): TCandleReport => {
     const basics = candleBasics(candles);
-    const { fast, slow } = candleLines(candles, basics);
+    const doji = dojiContext(candles, options.granularity ?? 0);
+    const { fast, slow } = candleLines(candles, basics, doji);
     const { atr } = basics;
     const to_points = (values: number[]) =>
         values.slice(WARMUP).map((value, k) => ({ time: candles[k + WARMUP].epoch, value }));
     const reads = candleReads(candles, options, basics);
-    const stats: TCandleStats = { RISE: { n: 0, hits: 0 }, FALL: { n: 0, hits: 0 } };
+    const stats: Record<TCandleSignalKind, TCandleStats> = { cross: emptyStats(), breakout: emptyStats() };
     const record = { n: 0, hits: 0 };
     let side: TCandleDir | null = null;
-    const crosses: TCandleCross[] = [];
+    let last_breakout: { dir: TCandleDir; index: number; level: number; frames: number[] } | null = null;
+    const signals: TCandleSignal[] = [];
+
+    const judge = (
+        kind: TCandleSignalKind,
+        read: TCandleReadRaw,
+        dir: TCandleDir,
+        filter: string,
+        frames: number[]
+    ) => {
+        const i = read.index;
+        const bucket = stats[kind][dir];
+        const confidence = confidenceOf(bucket);
+        let reason = filter;
+        if (!reason && bucket.n < MIN_SIMILAR[kind]) reason = 'Not enough history';
+        else if (!reason && confidence < MIN_CONFIDENCE) reason = 'Low confidence';
+        signals.push({
+            kind,
+            index: i,
+            time: read.time,
+            dir,
+            regime: read.regime,
+            patterns: read.patterns,
+            doji_frames: frames,
+            confidence,
+            similar: bucket.n,
+            fired: !reason,
+            reason,
+        });
+        // Score it for the signals after it, once its next candle is in.
+        if (i + 1 < candles.length) {
+            const right = readWasRight(dir, num(candles[i].close), num(candles[i + 1].close));
+            bucket.n++;
+            record.n++;
+            if (right) {
+                bucket.hits++;
+                record.hits++;
+            }
+        }
+    };
+
     reads.forEach(read => {
         const i = read.index;
+        const close = num(candles[i].close);
+        const ctx = doji[i];
+
+        // A close beyond the higher-frame dojis.
+        const breakout = ctx.breakout;
+        if (breakout) {
+            last_breakout = { ...breakout, index: i };
+            judge('breakout', read, breakout.dir, '', breakout.frames);
+        }
+
         const gap = (fast[i] - slow[i]) / (atr[i] || 1);
         const now: TCandleDir | null = gap >= CROSS_GAP ? 'RISE' : gap <= -CROSS_GAP ? 'FALL' : side;
         const crossed = side !== null && now !== side;
@@ -412,42 +490,28 @@ export const readCandles = (candles: TCandle[], options: TCandleReaderOptions = 
         const sign = now === 'RISE' ? 1 : -1;
         const reversal = read.patterns.some(p => REVERSALS.includes(p) && PATTERN_DIR[p] === sign);
         const frame_bias = read.frames.total ? (read.frames.rise - read.frames.fall) / read.frames.total : 0;
-        let reason = '';
+        // A recent doji breakout still holding: crosses its way follow it, crosses against it wait.
+        const recent: { dir: TCandleDir; index: number; level: number; frames: number[] } | null = last_breakout;
+        const holding =
+            recent !== null &&
+            i - recent.index <= BREAKOUT_MEMORY &&
+            (recent.dir === 'RISE' ? close > recent.level : close < recent.level);
+        let filter = '';
+        if (ctx.indecision) filter = 'Higher-frame dojis';
+        else if (holding && recent.dir !== now) filter = 'Against the doji breakout';
         // A cross is where the lines turn, so the efficiency ratio is always low there: only candles piled on
         // top of each other count as chop for a cross.
-        if (read.overlap > CHOP_OVERLAP && !reversal) reason = 'Choppy market';
-        else if (read.frames.total && sign * frame_bias <= -0.5 && !reversal) reason = 'Against higher frames';
-        const bucket = stats[now];
-        const confidence = confidenceOf(bucket);
-        if (!reason && bucket.n < MIN_SIMILAR) reason = 'Not enough history';
-        else if (!reason && confidence < MIN_CONFIDENCE) reason = 'Low confidence';
-        crosses.push({
-            index: i,
-            time: read.time,
-            dir: now,
-            regime: read.regime,
-            patterns: read.patterns,
-            confidence,
-            similar: bucket.n,
-            fired: !reason,
-            reason,
-        });
-        // Score it for the crosses after it, once its next candle is in.
-        if (i + 1 < candles.length) {
-            const right = readWasRight(now, num(candles[i].close), num(candles[i + 1].close));
-            bucket.n++;
-            record.n++;
-            if (right) {
-                bucket.hits++;
-                record.hits++;
-            }
-        }
+        else if (read.overlap > CHOP_OVERLAP && !reversal) filter = 'Choppy market';
+        else if (!holding && read.frames.total && sign * frame_bias <= -0.5 && !reversal)
+            filter = 'Against higher frames';
+        judge('cross', read, now, filter, holding && recent.dir === now ? recent.frames : []);
     });
     return {
         last: reads[reads.length - 1] ?? null,
         side,
-        cross: crosses[crosses.length - 1] ?? null,
-        crosses,
+        signal: signals[signals.length - 1] ?? null,
+        signals,
+        doji: doji[doji.length - 1] ?? null,
         record,
         stats,
         fast: to_points(fast),

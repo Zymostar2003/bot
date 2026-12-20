@@ -10,6 +10,7 @@ import {
     readWasRight,
     regimeAt,
     structureScore,
+    TCandleReport,
     WARMUP,
 } from '../candle-reader';
 import { TCandle } from '../types';
@@ -111,6 +112,27 @@ describe('context', () => {
     });
 });
 
+// Legs of clean candles: `up` candles of +step, then `down` candles of −back, with small wicks.
+const legs = (n: number, up: number, down: number, step: number, back: number, wick = 0.3) => {
+    const candles: TCandle[] = [];
+    let price = 1000;
+    for (let i = 0; i < n; i++) {
+        const rising = i % (up + down) < up;
+        const open = price;
+        price += rising ? step : -back;
+        candles.push({
+            epoch: 1_700_000_000 + i * 60,
+            open,
+            high: Math.max(open, price) + wick,
+            low: Math.min(open, price) - wick,
+            close: price,
+        });
+    }
+    return candles;
+};
+
+const crossesOf = (report: TCandleReport) => report.signals.filter(signal => signal.kind === 'cross');
+
 describe('readCandles', () => {
     it('judges a read by the next candle, a flat close being wrong', () => {
         expect(readWasRight('RISE', 100, 100.1)).toBe(true);
@@ -133,7 +155,7 @@ describe('readCandles', () => {
 
     it('stays near 50% on a random walk', () => {
         const report = readCandles(walk(1500), { granularity: 60 });
-        expect(report.crosses.length).toBeGreaterThan(20);
+        expect(crossesOf(report).length).toBeGreaterThan(20);
         const rate = report.record.hits / report.record.n;
         expect(rate).toBeGreaterThan(0.35);
         expect(rate).toBeLessThan(0.65);
@@ -141,39 +163,21 @@ describe('readCandles', () => {
         expect(report.fast).toHaveLength(1500 - WARMUP);
     });
 
-    it('judges each cross only on the crosses before it', () => {
-        const { crosses } = readCandles(walk(1500), { granularity: 60 });
-        crosses.forEach((cross, k) => {
-            const before = crosses.slice(0, k).filter(c => c.dir === cross.dir).length;
-            expect(cross.similar).toBe(before);
+    it('judges each signal only on the signals of its kind before it', () => {
+        const { signals } = readCandles(walk(1500), { granularity: 60 });
+        expect(signals.some(signal => signal.kind === 'breakout')).toBe(true);
+        signals.forEach((signal, k) => {
+            const before = signals.slice(0, k).filter(o => o.kind === signal.kind && o.dir === signal.dir).length;
+            expect(signal.similar).toBe(before);
         });
     });
-
-    // Legs of clean candles: `up` candles of +step, then `down` candles of −back, with small wicks.
-    const legs = (n: number, up: number, down: number, step: number, back: number, wick = 0.3) => {
-        const candles: TCandle[] = [];
-        let price = 1000;
-        for (let i = 0; i < n; i++) {
-            const rising = i % (up + down) < up;
-            const open = price;
-            price += rising ? step : -back;
-            candles.push({
-                epoch: 1_700_000_000 + i * 60,
-                open,
-                high: Math.max(open, price) + wick,
-                low: Math.min(open, price) - wick,
-                close: price,
-            });
-        }
-        return candles;
-    };
 
     it('fires a cross once crosses the same way have been right often enough', () => {
         // Long legs: after the lines cross, price keeps going the same way for many candles.
         const report = readCandles(legs(40 * 22 + 25, 20, 20, 3, 3));
-        const { cross } = report;
-        expect(cross).not.toBeNull();
-        expect(cross!.similar).toBeGreaterThanOrEqual(MIN_SIMILAR);
+        const cross = report.signal;
+        expect(cross?.kind).toBe('cross');
+        expect(cross!.similar).toBeGreaterThanOrEqual(MIN_SIMILAR.cross);
         expect(cross!.confidence).toBeGreaterThan(0.6);
         expect(cross!.fired).toBe(true);
         expect(cross!.reason).toBe('');
@@ -184,9 +188,9 @@ describe('readCandles', () => {
         // The same swings of the close, once with clean candles and once with wicks covering the candles around.
         const clean = readCandles(legs(400, 6, 6, 2, 2));
         const piled = readCandles(legs(400, 6, 6, 2, 2, 12));
-        expect(clean.crosses.length).toBeGreaterThan(20);
-        expect(piled.crosses.length).toBeLessThan(clean.crosses.length / 4);
-        piled.crosses.forEach(cross => expect(cross.fired).toBe(false));
+        expect(crossesOf(clean).length).toBeGreaterThan(20);
+        expect(crossesOf(piled).length).toBeLessThan(crossesOf(clean).length / 4);
+        crossesOf(piled).forEach(cross => expect(cross.fired).toBe(false));
     });
 });
 
@@ -209,5 +213,56 @@ describe('candle lines', () => {
         const doji = [...flat, c(1000, 1006, 994, 1000.2, 40 * 60)];
         const moved = (candles: TCandle[]) => Math.abs(candleLines(candles).fast[40] - candleLines(candles).fast[39]);
         expect(moved(impulse)).toBeGreaterThan(5 * moved(doji));
+    });
+});
+
+describe('higher-frame dojis in the Candle Reader', () => {
+    // 1-minute candles from the top of an hour: `flat` minutes going nowhere (so every 10 m+ candle is a doji),
+    // then a clean run of `run` candles of `step`.
+    const dojiThenRun = (flat: number, run: number, step: number) => {
+        const start = 1_700_002_800;
+        const candles: TCandle[] = [];
+        for (let i = 0; i < flat; i++) candles.push(c(1000.5, 1002, 999, 1000.5, start + i * 60));
+        let price = 1000.5;
+        for (let i = 0; i < run; i++) {
+            const open = price;
+            price += step;
+            candles.push(
+                c(open, Math.max(open, price) + 0.2, Math.min(open, price) - 0.2, price, start + (flat + i) * 60)
+            );
+        }
+        return candles;
+    };
+
+    it('holds crosses while the higher frames are dojis, and reads the breakout', () => {
+        const candles = dojiThenRun(120, 6, 2);
+        const report = readCandles(candles, { granularity: 60 });
+        const breakouts = report.signals.filter(signal => signal.kind === 'breakout');
+        expect(breakouts).toHaveLength(1);
+        expect(breakouts[0].dir).toBe('RISE');
+        expect(breakouts[0].doji_frames).toEqual([600, 900, 1800, 3600]);
+        expect(breakouts[0].time).toBe(candles[120].epoch); // the first close above 1002
+        crossesOf(report)
+            .filter(cross => cross.index < 120)
+            .forEach(cross => expect(cross.fired).toBe(false));
+        // After the breakout the zone is gone.
+        expect(report.doji?.zone).toBeNull();
+    });
+
+    it('slows the lines down while the market waits on the dojis', () => {
+        const candles = legs(80, 5, 1, 2, 1);
+        const waiting = candles.map(() => ({
+            zone: null,
+            forming: [600, 900],
+            frames: [600, 900],
+            indecision: true,
+            breakout: null,
+        }));
+        const undecided = candleLines(candles, undefined, waiting);
+        const free = candleLines(candles);
+        // Both follow the rise, but the undecided lines lag further behind the price.
+        const close = candles[79].close;
+        expect(close - undecided.fast[79]).toBeGreaterThan(close - free.fast[79]);
+        expect(close - undecided.slow[79]).toBeGreaterThan(close - free.slow[79]);
     });
 });

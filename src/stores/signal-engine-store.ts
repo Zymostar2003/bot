@@ -15,6 +15,7 @@ import {
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { candleLines, readCandles, TCandleLinePoint, TCandleReport, WARMUP } from '@/utils/signal-engine/candle-reader';
 import { dojiFrameCandles, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
+import { dojiContext } from '@/utils/signal-engine/doji-zones';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import {
     cleanLineSettings,
@@ -351,7 +352,7 @@ export default class SignalEngineStore {
         if (signal.fired) this.fireCrossSignal(signal.dir, +last.close, signal.confidence, last.epoch);
     };
 
-    // Judges the Candle Reader's crosses once per closed candle.
+    // Judges the Candle Reader's signals (crosses and doji breakouts) once per closed candle.
     runCandleReader = () => {
         const closed = this.candle_history.slice(0, -1);
         this.candle_report = closed.length ? readCandles(closed, { granularity: this.granularity }) : null;
@@ -360,25 +361,27 @@ export default class SignalEngineStore {
     // The Candle Reader's fast and slow lines, the forming candle included so they move with it.
     get candle_lines(): { fast: TCandleLinePoint[]; slow: TCandleLinePoint[] } {
         const candles = this.candle_history;
-        const { fast, slow } = candleLines(candles);
+        const { fast, slow } = candleLines(candles, undefined, dojiContext(candles, this.granularity));
         const points = (values: number[]) =>
             values.slice(WARMUP).map((value, k) => ({ time: candles[k + WARMUP].epoch, value }));
         return { fast: points(fast), slow: points(slow) };
     }
 
-    // A marker for each cross that fired (each judged only on the crosses before it).
+    // A marker for each signal that fired (each judged only on the signals before it): a circle for a cross of
+    // the two lines, a square for a doji breakout.
     get candle_markers(): TChartMarker[] {
-        return (this.candle_report?.crosses ?? [])
-            .filter(cross => cross.fired)
+        return (this.candle_report?.signals ?? [])
+            .filter(signal => signal.fired)
             .slice(-MAX_CHART_MARKERS)
-            .map((cross): TChartMarker => {
-                const rise = cross.dir === 'RISE';
+            .map((signal): TChartMarker => {
+                const rise = signal.dir === 'RISE';
+                const breakout = signal.kind === 'breakout';
                 return {
-                    time: cross.time,
+                    time: signal.time,
                     position: rise ? 'belowBar' : 'aboveBar',
-                    color: rise ? '#2563eb' : '#db2777',
-                    shape: 'circle',
-                    text: `${rise ? '▲' : '▼'} ${Math.round(cross.confidence * 100)}%`,
+                    color: breakout ? '#a21caf' : rise ? '#2563eb' : '#db2777',
+                    shape: breakout ? 'square' : 'circle',
+                    text: `${breakout ? 'DOJI ' : ''}${rise ? '▲' : '▼'} ${Math.round(signal.confidence * 100)}%`,
                 };
             });
     }
