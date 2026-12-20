@@ -110,100 +110,70 @@
         }
     }
 
-    // Doji averages legend, bottom left above the time axis.
+    // Doji table, bottom left above the time axis: high, open, low and close of the candle forming on each frame.
     &__doji {
         position: absolute;
         bottom: 3.6rem;
-        left: 0.8rem;
-        right: 8.4rem;
+        left: 0.4rem;
         z-index: 2;
-        display: inline-flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.1rem;
-        width: fit-content;
-
-        // Clear of the price scale and the line labels drawn beside it (OPEN AVG 30m, CLOSE AVG 30m).
-        max-width: calc(100% - 18rem);
-        padding: 0.3rem 0.7rem;
+        max-width: calc(100% - 8.8rem);
+        border-collapse: collapse;
         border-radius: 0.8rem;
         background: var(--general-main-1);
         box-shadow: 0 0.1rem 0.4rem rgb(0 0 0 / 12%);
-        font-size: 1.1rem;
-        line-height: 1.4;
+        font-size: 1rem;
+        line-height: 1.5;
+        font-variant-numeric: tabular-nums;
         color: var(--text-general);
         pointer-events: none;
-    }
 
-    &__doji-row {
-        display: inline-flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0 0.6rem;
-    }
-
-    &__doji-note {
-        color: var(--text-less-prominent);
-    }
-
-    // The long-wick counts: lower wicks push the close line up, upper wicks push it down.
-    &__doji-wick {
-        font-weight: 700;
-
-        &--rise {
-            color: #16a34a;
+        th,
+        td {
+            padding: 0.1rem 0.4rem;
+            text-align: end;
+            white-space: nowrap;
         }
 
-        &--fall {
-            color: #dc2626;
-        }
-    }
-
-    // One button per frame (5m … 1h): picks the frame drawn, and shows where its close line is (▲ / ▼).
-    &__doji-frames {
-        display: inline-flex;
-        flex-wrap: wrap;
-        gap: 0.3rem;
-        margin-block: 0.2rem;
-        pointer-events: auto;
-    }
-
-    &__doji-frame {
-        min-width: 3.2rem;
-        min-height: 2.4rem;
-        padding: 0 0.3rem;
-        border: 1px solid var(--border-normal);
-        border-radius: 0.6rem;
-        background: var(--general-main-1);
-        font-size: 1.1rem;
-        font-weight: 700;
-        white-space: nowrap;
-        cursor: pointer;
-        touch-action: manipulation;
-
-        &--rise {
-            color: #16a34a;
-        }
-
-        &--fall {
-            color: #dc2626;
-        }
-
-        &--flat {
+        thead th {
+            font-weight: 400;
             color: var(--text-less-prominent);
         }
 
-        // "Avg", all the frames together: set a little apart, dashed until picked.
-        &--all {
-            margin-inline-start: 0.3rem;
-            border-style: dashed;
+        tbody th {
+            text-align: start;
         }
 
-        &--active {
-            border-style: solid;
-            border-color: #d946ef;
+        // Small phones: tighter, so the table stays clear of the price axis.
+        @media (width <= 400px) {
+            font-size: 0.88rem;
+
+            th,
+            td {
+                padding-inline: 0.25rem;
+            }
+        }
+    }
+
+    &__doji-state {
+        font-weight: 700;
+        text-align: start !important;
+    }
+
+    &__doji-row {
+        &--doji {
             background: rgb(217 70 239 / 15%);
-            box-shadow: inset 0 0 0 1px #d946ef;
+
+            .signal-engine-chart__doji-state {
+                color: #a21caf;
+            }
+        }
+
+        &--rise .signal-engine-chart__doji-state {
+            color: #16a34a;
+        }
+
+        &--fall .signal-engine-chart__doji-state {
+            color: #dc2626;
         }
     }
 

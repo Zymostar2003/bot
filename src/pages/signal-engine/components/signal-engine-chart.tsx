@@ -15,17 +15,7 @@ import {
 import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
-import {
-    DOJI_ALL_FRAMES,
-    DOJI_AVERAGE_PERIOD,
-    dojiCandlesNeeded,
-    frameLabel,
-    frameRangeLabel,
-    tallyDojiCrosses,
-    TDojiAveragePoint,
-    TDojiCross,
-    TDojiFrameRead,
-} from '@/utils/signal-engine/doji-averages';
+import { frameLabel, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
 import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
@@ -165,54 +155,12 @@ const toLineData = (points: (TGravitonPoint | TPulsePoint)[]): LineData<Time>[] 
         .map(p => ({ time: p.time as UTCTimestamp, value: p.value }))
         .sort((a, b) => (a.time as number) - (b.time as number));
 
-// The doji strategy's two lines: EMAs of the open and of the close of the frame candle ending at each chart candle.
-export const DOJI_COLORS = { open: '#2563eb', close: '#d946ef' };
-// Where they cross: Rise and Fall, and grey once a cross lost when it was scored.
-export const DOJI_CROSS_COLORS = { rise: '#16a34a', fall: '#dc2626', lost: '#9ca3af' };
-
-const hhmm = (epoch: number) =>
-    new Date(epoch * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-
-// An arrow on each candle where the lines crossed: green up for Rise, red down for Fall, grey once it lost.
-// The newest one is labelled.
-const toCrossMarkers = (crosses: TDojiCross[]): SeriesMarker<Time>[] =>
-    crosses.map((c, i) => ({
-        time: c.time as UTCTimestamp,
-        position: c.direction === 'rise' ? ('belowBar' as const) : ('aboveBar' as const),
-        shape: c.direction === 'rise' ? ('arrowUp' as const) : ('arrowDown' as const),
-        color: c.outcome === 'lost' ? DOJI_CROSS_COLORS.lost : DOJI_CROSS_COLORS[c.direction],
-        text: i === crosses.length - 1 ? (c.direction === 'rise' ? localize('Rise') : localize('Fall')) : '',
-    }));
-
-// A frame's button: ▲ when its close line is above its open line, ▼ below, = touching, … before the lines start.
-const SIDE_ARROW = { '1': '▲', '-1': '▼', '0': '=', null: '…' };
-const sideClass = (side: TDojiFrameRead['side']) => (side === 1 ? 'rise' : side === -1 ? 'fall' : 'flat');
-
-// How many frames have the close line above the open line, and how many below.
-const agreementText = (reads: TDojiFrameRead[]) => {
-    const rises = reads.filter(read => read.side === 1).length;
-    const falls = reads.filter(read => read.side === -1).length;
-    if (rises === reads.length) return `▲ ${localize('All {{count}} frames: close above open', { count: rises })}`;
-    if (falls === reads.length) return `▼ ${localize('All {{count}} frames: close below open', { count: falls })}`;
-    return `${localize('Frames')} ▲ ${rises} · ▼ ${falls}`;
+// The doji table's last column: doji, or which way the frame candle is going.
+const DOJI_STATE_TEXT: Record<TDojiFrameCandle['state'], string> = {
+    doji: localize('Doji'),
+    rise: `▲ ${localize('Rise')}`,
+    fall: `▼ ${localize('Fall')}`,
 };
-
-// The newest cross, and how it stands.
-const crossText = (cross: TDojiCross | undefined) => {
-    if (!cross) return localize('No cross in the loaded history');
-    const way = cross.direction === 'rise' ? `▲ ${localize('Rise')}` : `▼ ${localize('Fall')}`;
-    const outcome = { won: localize('won'), lost: localize('lost'), open: localize('in play') }[cross.outcome];
-    return `${localize('Last cross')} ${way} ${hhmm(cross.time)} · ${outcome}`;
-};
-
-// "▲ 14/22 (64%)": crosses that won out of those settled (ones still in play aren't counted).
-const tallyText = (arrow: string, tally: { won: number; lost: number }) => {
-    const settled = tally.won + tally.lost;
-    return settled ? `${arrow} ${tally.won}/${settled} (${Math.round((100 * tally.won) / settled)}%)` : `${arrow} 0/0`;
-};
-
-const averageData = (points: TDojiAveragePoint[], key: 'open' | 'close'): LineData<Time>[] =>
-    points.map(p => ({ time: p.time as UTCTimestamp, value: p[key] }));
 
 const toMarkers = (markers: TChartMarker[]): SeriesMarker<Time>[] =>
     markers.map(m => ({
@@ -310,41 +258,18 @@ const SignalEngineChart = observer(() => {
         smart_tuning,
         smart_regime,
         last_smart_signal,
-        doji_reads,
-        doji_all_read,
-        active_doji_frame,
-        active_doji_read,
-        doji_averages,
-        doji_crosses,
-        setDojiFrame,
+        doji_frame_candles,
         toggleIndicator,
     } = signal_engine;
-    const doji_wicks = active_doji_read?.wicks ?? null;
     const show_doji = indicator_visibility.doji;
-    const has_averages = doji_averages.length > 0;
-    const last_cross = doji_crosses[doji_crosses.length - 1];
-    const cross_tally = tallyDojiCrosses(doji_crosses);
-    const is_all_frames = active_doji_frame === DOJI_ALL_FRAMES;
-    // "30m", or for "Avg" the frames it spans ("5m–1h").
-    const frame_label = is_all_frames
-        ? frameRangeLabel(doji_reads.map(read => read.frame))
-        : active_doji_frame
-          ? frameLabel(active_doji_frame)
-          : '';
-    // How many chart candles the lines need: for "Avg", those of the longest frame.
-    const longest_frame = Math.max(0, ...doji_reads.map(read => read.frame));
-    const candles_needed = dojiCandlesNeeded(granularity, is_all_frames ? longest_frame : (active_doji_frame ?? 0));
-    // How long after a cross it is scored: one frame, or for "Avg" the middle frame.
-    const horizon_label = active_doji_read ? frameLabel(active_doji_read.horizon) : frame_label;
+    const price_precision = getPricePrecision(candle_history, pip_size);
+    const price = (value: number) => value.toFixed(price_precision);
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
     const candle_series_ref = React.useRef<ISeriesApi<'Candlestick'> | null>(null);
     const graviton_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
-    // The doji strategy: average open and average close lines.
-    const doji_open_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
-    const doji_close_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
     const [v_scale, setVScale] = React.useState(1);
@@ -442,19 +367,6 @@ const SignalEngineChart = observer(() => {
             title: 'PULSE',
         });
 
-        const averageLine = (color: string, title: string) =>
-            chart.addLineSeries({
-                color,
-                lineWidth: 2,
-                crosshairMarkerVisible: false,
-                lastValueVisible: true,
-                priceLineVisible: false,
-                priceScaleId: 'right',
-                title,
-            });
-        doji_open_ref.current = averageLine(DOJI_COLORS.open, 'OPEN AVG');
-        doji_close_ref.current = averageLine(DOJI_COLORS.close, 'CLOSE AVG');
-
         chart_ref.current = chart;
         candle_series_ref.current = candle_series;
         graviton_series_ref.current = graviton_series;
@@ -466,8 +378,6 @@ const SignalEngineChart = observer(() => {
             candle_series_ref.current = null;
             graviton_series_ref.current = null;
             pulse_series_ref.current = null;
-            doji_open_ref.current = null;
-            doji_close_ref.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -490,8 +400,6 @@ const SignalEngineChart = observer(() => {
         candle_series.applyOptions({ priceFormat: price_format });
         graviton_series_ref.current?.applyOptions({ priceFormat: price_format });
         pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
-        doji_open_ref.current?.applyOptions({ priceFormat: price_format });
-        doji_close_ref.current?.applyOptions({ priceFormat: price_format });
         // No forced auto-fit here: it would undo the user's own vertical zoom on every tick.
         candle_series.setData(data);
 
@@ -515,19 +423,6 @@ const SignalEngineChart = observer(() => {
         if (!pulse_series) return;
         pulse_series.setData(indicator_visibility.pulse ? toLineData(pulse_data) : []);
     }, [pulse_data, indicator_visibility.pulse]);
-
-    // ── Doji strategy: the average open and the average close of the frame candles ──
-    React.useEffect(() => {
-        doji_open_ref.current?.applyOptions({ title: `OPEN AVG ${frame_label}` });
-        doji_close_ref.current?.applyOptions({ title: `CLOSE AVG ${frame_label}` });
-        doji_open_ref.current?.setData(show_doji ? averageData(doji_averages, 'open') : []);
-        doji_close_ref.current?.setData(show_doji ? averageData(doji_averages, 'close') : []);
-    }, [doji_averages, show_doji, frame_label]);
-
-    // ── Where the lines crossed: a Rise or Fall arrow on the candle ──
-    React.useEffect(() => {
-        candle_series_ref.current?.setMarkers(show_doji ? toCrossMarkers(doji_crosses) : []);
-    }, [doji_crosses, show_doji]);
 
     // ── Graviton×Pulse crossover markers (reference: _fireGravitonPulseSignal, line 12730) ──
     React.useEffect(() => {
@@ -561,7 +456,7 @@ const SignalEngineChart = observer(() => {
                 </button>
                 <button
                     type='button'
-                    aria-label='Show the doji open and close averages'
+                    aria-label='Show the doji table: high, open, low and close on every frame'
                     aria-pressed={show_doji}
                     className={`signal-engine-chart__doji-toggle${
                         show_doji ? ' signal-engine-chart__doji-toggle--active' : ''
@@ -571,77 +466,34 @@ const SignalEngineChart = observer(() => {
                     {localize('Doji')}
                 </button>
             </div>
-            {show_doji && candle_history.length > 0 && (
-                <div className='signal-engine-chart__doji' role='status'>
-                    <span className='signal-engine-chart__doji-frames'>
-                        {doji_reads.map(read => (
-                            <button
-                                key={read.frame}
-                                type='button'
-                                aria-pressed={read.frame === active_doji_frame}
-                                aria-label={localize('Draw the doji averages on {{frame}} candles', {
-                                    frame: frameLabel(read.frame),
-                                })}
-                                className={`signal-engine-chart__doji-frame signal-engine-chart__doji-frame--${sideClass(
-                                    read.side
-                                )}${read.frame === active_doji_frame ? ' signal-engine-chart__doji-frame--active' : ''}`}
-                                onClick={() => setDojiFrame(read.frame)}
-                            >
-                                {frameLabel(read.frame)}
-                                {SIDE_ARROW[String(read.side) as keyof typeof SIDE_ARROW]}
-                            </button>
+            {show_doji && doji_frame_candles.length > 0 && (
+                <table
+                    className='signal-engine-chart__doji'
+                    aria-label={localize('Doji: the candle forming now on each frame')}
+                >
+                    <thead>
+                        <tr>
+                            <th scope='col'>{localize('Frame')}</th>
+                            <th scope='col'>{localize('High')}</th>
+                            <th scope='col'>{localize('Open')}</th>
+                            <th scope='col'>{localize('Low')}</th>
+                            <th scope='col'>{localize('Close')}</th>
+                            <th scope='col'>{localize('Doji')}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {doji_frame_candles.map(candle => (
+                            <tr key={candle.frame} className={`signal-engine-chart__doji-row--${candle.state}`}>
+                                <th scope='row'>{frameLabel(candle.frame)}</th>
+                                <td>{price(candle.high)}</td>
+                                <td>{price(candle.open)}</td>
+                                <td>{price(candle.low)}</td>
+                                <td>{price(candle.close)}</td>
+                                <td className='signal-engine-chart__doji-state'>{DOJI_STATE_TEXT[candle.state]}</td>
+                            </tr>
                         ))}
-                        {doji_all_read && (
-                            <button
-                                type='button'
-                                aria-pressed={is_all_frames}
-                                aria-label={localize('Draw the doji averages of all {{count}} frames together', {
-                                    count: doji_reads.length,
-                                })}
-                                className={`signal-engine-chart__doji-frame signal-engine-chart__doji-frame--all signal-engine-chart__doji-frame--${sideClass(
-                                    doji_all_read.side
-                                )}${is_all_frames ? ' signal-engine-chart__doji-frame--active' : ''}`}
-                                onClick={() => setDojiFrame(DOJI_ALL_FRAMES)}
-                            >
-                                {localize('Avg')}
-                                {SIDE_ARROW[String(doji_all_read.side) as keyof typeof SIDE_ARROW]}
-                            </button>
-                        )}
-                    </span>
-                    {doji_reads.length > 1 && (
-                        <span className='signal-engine-chart__doji-row'>{agreementText(doji_reads)}</span>
-                    )}
-                    <span className='signal-engine-chart__doji-row'>
-                        <strong>
-                            {is_all_frames
-                                ? localize('Avg {{frames}}', { frames: frame_label })
-                                : `${frame_label} × ${DOJI_AVERAGE_PERIOD}`}
-                        </strong>
-                        <span>
-                            {has_averages
-                                ? crossText(last_cross)
-                                : localize('needs {{count}} candles', { count: candles_needed })}
-                        </span>
-                    </span>
-                    {doji_wicks && (
-                        <span className='signal-engine-chart__doji-row'>
-                            {localize('Long wicks {{frame}}', { frame: horizon_label })}
-                            <span className='signal-engine-chart__doji-wick signal-engine-chart__doji-wick--rise'>
-                                ▲ {localize('{{count}} lower', { count: doji_wicks.lower })}
-                            </span>
-                            <span className='signal-engine-chart__doji-wick signal-engine-chart__doji-wick--fall'>
-                                ▼ {localize('{{count}} upper', { count: doji_wicks.upper })}
-                            </span>
-                        </span>
-                    )}
-                    {doji_crosses.length > 0 && (
-                        <span className='signal-engine-chart__doji-row'>
-                            {localize('{{frame}} later', { frame: horizon_label })} {tallyText('▲', cross_tally.rise)}{' '}
-                            {tallyText('▼', cross_tally.fall)}
-                            <span className='signal-engine-chart__doji-note'>{localize('coin flip = 50%')}</span>
-                        </span>
-                    )}
-                </div>
+                    </tbody>
+                </table>
             )}
             {!show_digits && candle_history.length > 0 && (
                 <SmartStatus tuning={smart_tuning} regime={smart_regime} last={last_smart_signal} />
