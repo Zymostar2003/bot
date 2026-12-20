@@ -19,4 +19,16 @@ describe('SocialLinks', () => {
         expect(link).toHaveAttribute('target', '_blank');
         expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     });
+
+    it('links to the WhatsApp group and the TikTok account by default', () => {
+        render(<SocialLinks />);
+        expect(screen.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
+            'href',
+            'https://chat.whatsapp.com/HfIdA3Z9BMV51ErBGJj4Xx'
+        );
+        expect(screen.getByRole('link', { name: 'TikTok' })).toHaveAttribute(
+            'href',
+            'https://www.tiktok.com/@profits.co.ke'
+        );
+    });
 });
