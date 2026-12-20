@@ -15,7 +15,9 @@ import {
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import {
     DOJI_ALL_FRAMES,
+    DOJI_AVERAGE_PERIOD,
     DOJI_DEFAULT_FRAME,
+    DOJI_DEFAULT_MODE,
     dojiFrames,
     pickDojiFrame,
     readDojiAllFrames,
@@ -23,6 +25,7 @@ import {
     TDojiAveragePoint,
     TDojiCross,
     TDojiFrameRead,
+    TDojiLineMode,
 } from '@/utils/signal-engine/doji-averages';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
@@ -100,6 +103,8 @@ export default class SignalEngineStore {
     indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, doji: true };
     // The doji averages' frame picked on the chart (5, 10, 15, 30 minutes or 1 hour).
     doji_frame = DOJI_DEFAULT_FRAME;
+    // How the frame candles go into the doji lines: HOLC (Heikin-Ashi with candlestick patterns) or plain open/close.
+    doji_mode: TDojiLineMode = DOJI_DEFAULT_MODE;
     sound_enabled = false;
     is_subscribed = false;
     network_latency = 0;
@@ -150,6 +155,8 @@ export default class SignalEngineStore {
             graviton_data: computed,
             pulse_data: computed,
             doji_frame: observable,
+            doji_mode: observable,
+            toggleDojiMode: action.bound,
             doji_reads: computed,
             doji_all_read: computed,
             active_doji_frame: computed,
@@ -273,7 +280,9 @@ export default class SignalEngineStore {
 
     // The doji averages on every frame the chart's time frame can build: lines, crosses and where the close line is.
     get doji_reads(): TDojiFrameRead[] {
-        return dojiFrames(this.granularity).map(frame => readDojiFrame(this.candle_history, frame));
+        return dojiFrames(this.granularity).map(frame =>
+            readDojiFrame(this.candle_history, frame, DOJI_AVERAGE_PERIOD, this.doji_mode)
+        );
     }
 
     // "Avg": all those frames' lines averaged into one pair (when the time frame builds more than one).
@@ -610,6 +619,10 @@ export default class SignalEngineStore {
 
     resetIndicatorSettings = () => {
         this.indicator_settings = { ...DEFAULT_INDICATOR_SETTINGS };
+    };
+
+    toggleDojiMode = () => {
+        this.doji_mode = this.doji_mode === 'holc' ? 'plain' : 'holc';
     };
 
     setDojiFrame = (frame: number) => {

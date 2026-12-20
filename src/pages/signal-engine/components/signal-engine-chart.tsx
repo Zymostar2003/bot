@@ -22,6 +22,8 @@ import {
     frameLabel,
     frameRangeLabel,
     tallyDojiCrosses,
+    TCandlePattern,
+    TCandlePatternKey,
     TDojiAveragePoint,
     TDojiCross,
     TDojiFrameRead,
@@ -197,12 +199,32 @@ const agreementText = (reads: TDojiFrameRead[]) => {
     return `${localize('Frames')} ▲ ${rises} · ▼ ${falls}`;
 };
 
-// The newest cross, and how it stands.
+// The candlestick patterns the HOLC lines read on the frame candles.
+const PATTERN_LABEL: Record<TCandlePatternKey, string> = {
+    bullish_engulfing: localize('Bullish engulfing'),
+    bearish_engulfing: localize('Bearish engulfing'),
+    morning_star: localize('Morning star'),
+    evening_star: localize('Evening star'),
+    hammer: localize('Hammer'),
+    shooting_star: localize('Shooting star'),
+    three_soldiers: localize('Three white soldiers'),
+    three_crows: localize('Three black crows'),
+    bullish_marubozu: localize('Bullish marubozu'),
+    bearish_marubozu: localize('Bearish marubozu'),
+    doji: localize('Doji'),
+};
+
+// "▲ Hammer", "▼ Evening star", "= Doji".
+export const patternText = (pattern: TCandlePattern) =>
+    `${pattern.score > 0 ? '▲' : pattern.score < 0 ? '▼' : '='} ${PATTERN_LABEL[pattern.key]}`;
+
+// The newest cross, and how it stands (with the pattern that backed it, if one did).
 const crossText = (cross: TDojiCross | undefined) => {
     if (!cross) return localize('No cross in the loaded history');
     const way = cross.direction === 'rise' ? `▲ ${localize('Rise')}` : `▼ ${localize('Fall')}`;
     const outcome = { won: localize('won'), lost: localize('lost'), open: localize('in play') }[cross.outcome];
-    return `${localize('Last cross')} ${way} ${hhmm(cross.time)} · ${outcome}`;
+    const pattern = cross.pattern ? ` · ${PATTERN_LABEL[cross.pattern.key]}` : '';
+    return `${localize('Last cross')} ${way} ${hhmm(cross.time)}${pattern} · ${outcome}`;
 };
 
 // "▲ 14/22 (64%)": crosses that won out of those settled (ones still in play aren't counted).
@@ -316,9 +338,13 @@ const SignalEngineChart = observer(() => {
         active_doji_read,
         doji_averages,
         doji_crosses,
+        doji_mode,
         setDojiFrame,
+        toggleDojiMode,
         toggleIndicator,
     } = signal_engine;
+    const is_holc = doji_mode === 'holc';
+    const doji_pattern = active_doji_read?.pattern ?? null;
     const show_doji = indicator_visibility.doji;
     const has_averages = doji_averages.length > 0;
     const last_cross = doji_crosses[doji_crosses.length - 1];
@@ -606,6 +632,19 @@ const SignalEngineChart = observer(() => {
                                 {SIDE_ARROW[String(doji_all_read.side) as keyof typeof SIDE_ARROW]}
                             </button>
                         )}
+                        <button
+                            type='button'
+                            aria-pressed={is_holc}
+                            aria-label={localize(
+                                'Build the lines from high, open, low and close with candlestick patterns'
+                            )}
+                            className={`signal-engine-chart__doji-frame signal-engine-chart__doji-frame--mode${
+                                is_holc ? ' signal-engine-chart__doji-frame--active' : ''
+                            }`}
+                            onClick={toggleDojiMode}
+                        >
+                            {localize('HOLC')}
+                        </button>
                     </span>
                     {doji_reads.length > 1 && (
                         <span className='signal-engine-chart__doji-row'>{agreementText(doji_reads)}</span>
@@ -622,6 +661,19 @@ const SignalEngineChart = observer(() => {
                                 : localize('needs {{count}} candles', { count: candles_needed })}
                         </span>
                     </span>
+                    {is_holc && has_averages && (
+                        <span className='signal-engine-chart__doji-row'>
+                            {localize('Pattern')}{' '}
+                            {active_doji_read?.pattern_frame ? frameLabel(active_doji_read.pattern_frame) : frame_label}
+                            <strong
+                                className={`signal-engine-chart__doji-pattern signal-engine-chart__doji-pattern--${
+                                    doji_pattern ? sideClass(Math.sign(doji_pattern.score) as 1 | -1 | 0) : 'flat'
+                                }`}
+                            >
+                                {doji_pattern ? patternText(doji_pattern) : localize('none')}
+                            </strong>
+                        </span>
+                    )}
                     {doji_crosses.length > 0 && (
                         <span className='signal-engine-chart__doji-row'>
                             {localize('{{frame}} later', { frame: horizon_label })} {tallyText('▲', cross_tally.rise)}{' '}

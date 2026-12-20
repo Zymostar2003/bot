@@ -3,13 +3,16 @@ import {
     canBuildFrame,
     candleGranularity,
     combineDojiAverages,
+    detectCandlePattern,
     DOJI_ALL_FRAMES,
     DOJI_AVERAGE_PERIOD,
     DOJI_FRAMES,
+    DOJI_PATTERN_WEIGHT,
     dojiAverages,
     dojiCandlesNeeded,
     dojiFrames,
     findDojiCrosses,
+    frameCandles,
     frameLabel,
     frameRangeLabel,
     middleFrame,
@@ -18,6 +21,7 @@ import {
     readDojiFrame,
     tallyDojiCrosses,
     TDojiAveragePoint,
+    TFrameCandle,
 } from '../doji-averages';
 import { TCandle } from '../types';
 
@@ -290,6 +294,117 @@ describe('doji average crosses', () => {
             all.crosses.filter(c => c.outcome !== 'open').forEach(c => expect(c.outcome_time).toBe(c.time + 900));
             const latest = all.averages[all.averages.length - 1];
             expect(all.side).toBe(averageSide(latest));
+        });
+    });
+
+    describe('HOLC lines', () => {
+        const k = (open: number, high: number, low: number, close: number, time = 0): TFrameCandle => ({
+            time,
+            open,
+            high,
+            low,
+            close,
+        });
+
+        it('builds each frame candle from the open, highest high, lowest low and last close of the frame', () => {
+            const candles = minuteCandles(90, 11).map((c, i) => ({
+                ...c,
+                high: c.high + (i % 7),
+                low: c.low - (i % 5),
+            }));
+            const frames = frameCandles(candles, HALF_HOUR);
+            expect(frames[0].time).toBe(candles[29].epoch);
+            expect(frames).toHaveLength(61);
+            frames.forEach(f => {
+                const inside = candles.filter(c => c.epoch > f.time - HALF_HOUR && c.epoch <= f.time);
+                expect(f).toEqual({
+                    time: f.time,
+                    open: inside[0].open,
+                    high: Math.max(...inside.map(c => c.high)),
+                    low: Math.min(...inside.map(c => c.low)),
+                    close: inside[inside.length - 1].close,
+                });
+            });
+        });
+
+        it('reads the candlestick patterns', () => {
+            const down = k(110, 111, 99, 100);
+            const up = k(100, 111, 99, 110);
+            expect(detectCandlePattern(k(99, 113, 98, 112), down)).toEqual({ key: 'bullish_engulfing', score: 1 });
+            expect(detectCandlePattern(k(111, 112, 97, 98), up)).toEqual({ key: 'bearish_engulfing', score: -1 });
+            expect(detectCandlePattern(k(100, 101, 90, 100.5), down)).toEqual({ key: 'hammer', score: 0.7 });
+            expect(detectCandlePattern(k(110, 120, 109.7, 109.8), up)).toEqual({ key: 'shooting_star', score: -0.7 });
+            // A big fall, a small candle, then a rise past the middle of the fall.
+            expect(detectCandlePattern(k(96, 108, 95, 107), k(97, 99, 95, 96.5), k(110, 110, 97, 98))).toEqual({
+                key: 'morning_star',
+                score: 1,
+            });
+            expect(detectCandlePattern(k(104, 105, 92, 93), k(103, 105, 101, 103.5), k(90, 103, 90, 102))).toEqual({
+                key: 'evening_star',
+                score: -1,
+            });
+            expect(detectCandlePattern(k(104, 107, 103, 106), k(102, 105, 101, 104), k(100, 103, 99, 102))).toEqual({
+                key: 'three_soldiers',
+                score: 0.6,
+            });
+            expect(detectCandlePattern(k(100, 110.2, 99.9, 110))).toEqual({ key: 'bullish_marubozu', score: 0.5 });
+            expect(detectCandlePattern(k(105, 110, 100, 105.2))).toEqual({ key: 'doji', score: 0 });
+            expect(detectCandlePattern(k(100, 110, 98, 104))).toBeNull();
+            expect(detectCandlePattern(k(100, 100, 100, 100))).toBeNull();
+        });
+
+        it('feeds the lines Heikin-Ashi candles, pushed by the pattern', () => {
+            const candles = minuteCandles(120, 3).map((c, i) => ({
+                ...c,
+                high: c.high + (i % 3),
+                low: c.low - (i % 4),
+            }));
+            const frame = 300;
+            const frames = frameCandles(candles, frame);
+            const by_time = new Map(frames.map(f => [f.time, f]));
+            const ha = new Map<number, { open: number; close: number }>();
+            const expected = frames.map(f => {
+                const close = (f.open + f.high + f.low + f.close) / 4;
+                const before = ha.get(f.time - frame);
+                const open = before ? (before.open + before.close) / 2 : (f.open + f.close) / 2;
+                ha.set(f.time, { open, close });
+                const pattern = detectCandlePattern(f, by_time.get(f.time - frame), by_time.get(f.time - 2 * frame));
+                return {
+                    time: f.time,
+                    open,
+                    close: close + (pattern?.score ?? 0) * DOJI_PATTERN_WEIGHT * (f.high - f.low),
+                };
+            });
+            // With a period of 1 the lines are the inputs themselves.
+            const points = dojiAverages(candles, frame, 1, 'holc');
+            expect(points).toHaveLength(expected.length);
+            points.forEach((p, i) => {
+                expect(p.time).toBe(expected[i].time);
+                expect(p.open).toBeCloseTo(expected[i].open, 9);
+                expect(p.close).toBeCloseTo(expected[i].close, 9);
+            });
+            expect(points.some(p => p.pattern && p.pattern.score !== 0)).toBe(true);
+            // Plain lines carry no patterns.
+            expect(dojiAverages(candles, frame, 1).some(p => p.pattern)).toBe(false);
+        });
+
+        it('tags a cross with a pattern pointing its way and reads the newest pattern', () => {
+            const candles = minuteCandles(1200, 5);
+            const reads = DOJI_FRAMES.map(frame => readDojiFrame(candles, frame, 4, 'holc'));
+            reads.forEach(read => {
+                read.crosses
+                    .filter(c => c.pattern)
+                    .forEach(c => expect(Math.sign(c.pattern?.score ?? 0)).toBe(c.direction === 'rise' ? 1 : -1));
+                const latest = read.averages[read.averages.length - 1];
+                expect(read.pattern).toEqual(latest.pattern ?? null);
+            });
+            expect(reads.some(read => read.crosses.some(c => c.pattern))).toBe(true);
+            const all = readDojiAllFrames(candles, reads);
+            const strongest = Math.max(...reads.map(read => Math.abs(read.pattern?.score ?? -1)));
+            if (strongest >= 0) {
+                expect(Math.abs(all.pattern?.score ?? NaN)).toBe(strongest);
+                expect(reads.find(read => read.frame === all.pattern_frame)?.pattern).toEqual(all.pattern);
+            }
         });
     });
 });
