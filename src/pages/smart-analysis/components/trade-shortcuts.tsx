@@ -4,12 +4,12 @@ import { observer } from 'mobx-react-lite';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { useStore } from '@/hooks/useStore';
 import { TBotContract } from '@/utils/agent/even-odd-bot';
-import { openRiskManagerBot } from '@/utils/agent/open-risk-manager';
+import { startSignalBot } from '@/utils/agent/start-signal-bot';
 import { TSaContractType } from '@/utils/smart-analysis/types';
 
-// Under the digit stats: one tap on a trade (Rise, Even, Over 3, Matches 7…) opens the Universal Risk Manager in
-// Bot Builder, already set to that trade on the market being analysed. The user's own stake, martingale, take
-// profit and stop loss are kept when that bot is already loaded (see openRiskManagerBot).
+// Under the digit stats: one tap on a trade (Rise, Even, Over 3, Matches 7…) sets the Universal Risk Manager to that
+// trade on the market being analysed and runs it, then comes back here, as the Signal Engine's Rise and Fall do. The
+// user's own stake, martingale, take profit and stop loss stay as last set in Bot Builder (see openRiskManagerBot).
 
 type TShortcut = { contract: TBotContract; label: string; tone: 'up' | 'down' };
 
@@ -46,7 +46,9 @@ export const isPossible = (contract: TBotContract, digit: number | null) =>
     !(contract === 'DIGITOVER' && digit === 9) && !(contract === 'DIGITUNDER' && digit === 0);
 
 const TradeShortcuts = observer(() => {
-    const { smart_analysis, dashboard } = useStore();
+    const root_store = useStore();
+    const { smart_analysis, run_panel } = root_store;
+    const is_running = !!run_panel?.is_running;
     const { contract_type, symbol, available_symbols, active_barrier } = smart_analysis;
     const [opening, setOpening] = React.useState<string | null>(null);
     const [error, setError] = React.useState('');
@@ -55,23 +57,28 @@ const TradeShortcuts = observer(() => {
     const symbol_info = available_symbols.find(s => s.symbol === symbol);
 
     const open = async (shortcut: TShortcut) => {
-        if (opening || !symbol) return;
+        if (opening || !symbol || is_running) return;
         const barrier = needs_digit ? active_barrier : null;
         setOpening(shortcut.contract);
         setError('');
         try {
-            await openRiskManagerBot({
-                contract: shortcut.contract,
-                barrier,
-                symbol,
-                market: symbol_info?.market ?? 'synthetic_index',
-                submarket: symbol_info?.submarket ?? 'random_index',
-            });
-            dashboard.setActiveTab(DBOT_TABS.BOT_BUILDER);
+            await startSignalBot(
+                {
+                    contract: shortcut.contract,
+                    barrier,
+                    label: `${shortcut.label}${barrier !== null ? ` ${barrier}` : ''}`.toUpperCase(),
+                    symbol,
+                    market: symbol_info?.market ?? 'synthetic_index',
+                    submarket: symbol_info?.submarket ?? 'random_index',
+                },
+                'auto',
+                root_store,
+                { return_tab: DBOT_TABS.SMART_ANALYSIS }
+            );
         } catch (e) {
-            setError('Could not open the Universal Risk Manager. Please try again.');
+            setError('Could not start the bot. Please try again.');
             // eslint-disable-next-line no-console
-            console.error('Failed to open the Universal Risk Manager:', e);
+            console.error('Failed to start the Universal Risk Manager:', e);
         } finally {
             setOpening(null);
         }
@@ -80,9 +87,11 @@ const TradeShortcuts = observer(() => {
     return (
         <section className='smart-analysis-shortcuts' aria-label='Trade this market'>
             <p className='smart-analysis-shortcuts__title'>
-                {needs_digit
-                    ? 'Pick a digit, then tap a trade to open it in the Universal Risk Manager'
-                    : 'Tap a trade to open it in the Universal Risk Manager'}
+                {is_running
+                    ? 'Bot running: stop it to switch'
+                    : needs_digit
+                      ? 'Pick a digit, then tap a trade to run it with the Universal Risk Manager'
+                      : 'Tap a trade to run it with the Universal Risk Manager'}
             </p>
             {needs_digit && (
                 <div className='smart-analysis-shortcuts__digits' role='group' aria-label='Digit'>
@@ -107,6 +116,7 @@ const TradeShortcuts = observer(() => {
                     const disabled =
                         !!opening ||
                         !symbol ||
+                        is_running ||
                         (needs_digit && digit === null) ||
                         !isPossible(shortcut.contract, digit);
                     return (
@@ -119,7 +129,7 @@ const TradeShortcuts = observer(() => {
                             onClick={() => open(shortcut)}
                         >
                             {opening === shortcut.contract
-                                ? 'Opening…'
+                                ? 'Starting…'
                                 : `${shortcut.label}${digit !== null ? ` ${digit}` : ''}`}
                         </button>
                     );
