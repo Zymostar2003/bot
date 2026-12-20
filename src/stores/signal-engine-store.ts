@@ -13,17 +13,7 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
-import {
-    DOJI_ALL_FRAMES,
-    DOJI_DEFAULT_FRAME,
-    dojiFrames,
-    pickDojiFrame,
-    readDojiAllFrames,
-    readDojiFrame,
-    TDojiAveragePoint,
-    TDojiCross,
-    TDojiFrameRead,
-} from '@/utils/signal-engine/doji-averages';
+import { dojiFrameCandles, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
 import { calcPulse } from '@/utils/signal-engine/pulse';
@@ -98,8 +88,6 @@ export default class SignalEngineStore {
     candle_history: TCandle[] = [];
     indicator_settings: TIndicatorSettings = { ...DEFAULT_INDICATOR_SETTINGS };
     indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, doji: true };
-    // The doji averages' frame picked on the chart (5, 10, 15, 30 minutes or 1 hour).
-    doji_frame = DOJI_DEFAULT_FRAME;
     sound_enabled = false;
     is_subscribed = false;
     network_latency = 0;
@@ -149,14 +137,7 @@ export default class SignalEngineStore {
             full_history: computed,
             graviton_data: computed,
             pulse_data: computed,
-            doji_frame: observable,
-            doji_reads: computed,
-            doji_all_read: computed,
-            active_doji_frame: computed,
-            active_doji_read: computed,
-            doji_averages: computed,
-            doji_crosses: computed,
-            setDojiFrame: action.bound,
+            doji_frame_candles: computed,
             vfpi_results: computed,
             vfpi_bias: computed,
             rf_gating: computed,
@@ -271,38 +252,9 @@ export default class SignalEngineStore {
         return calcPulse(this.candle_history, { period: this.smart_tuning?.config.pulse_period });
     }
 
-    // The doji averages on every frame the chart's time frame can build: lines, crosses and where the close line is.
-    get doji_reads(): TDojiFrameRead[] {
-        return dojiFrames(this.granularity).map(frame => readDojiFrame(this.candle_history, frame));
-    }
-
-    // "Avg": all those frames' lines averaged into one pair (when the time frame builds more than one).
-    get doji_all_read(): TDojiFrameRead | null {
-        const reads = this.doji_reads;
-        return reads.length > 1 ? readDojiAllFrames(this.candle_history, reads) : null;
-    }
-
-    // The frame drawn: the one picked, or the next longer one this time frame can build; or "Avg" (DOJI_ALL_FRAMES).
-    get active_doji_frame(): number | undefined {
-        if (this.doji_frame === DOJI_ALL_FRAMES && this.doji_reads.length > 1) return DOJI_ALL_FRAMES;
-        const wanted = this.doji_frame === DOJI_ALL_FRAMES ? DOJI_DEFAULT_FRAME : this.doji_frame;
-        return pickDojiFrame(this.granularity, wanted);
-    }
-
-    get active_doji_read(): TDojiFrameRead | undefined {
-        const frame = this.active_doji_frame;
-        if (frame === DOJI_ALL_FRAMES) return this.doji_all_read ?? undefined;
-        return this.doji_reads.find(read => read.frame === frame);
-    }
-
-    // The doji strategy's two lines on the frame drawn: the average open and the average close.
-    get doji_averages(): TDojiAveragePoint[] {
-        return this.active_doji_read?.averages ?? [];
-    }
-
-    // Where those lines crossed (the averaged candle a doji): Rise or Fall, scored one frame on.
-    get doji_crosses(): TDojiCross[] {
-        return this.active_doji_read?.crosses ?? [];
+    // The doji table: the candle forming now on every frame (5m to 1h) the chart's time frame can build.
+    get doji_frame_candles(): TDojiFrameCandle[] {
+        return dojiFrameCandles(this.candle_history, this.granularity);
     }
 
     // Changes only when a candle closes (the last candle in candle_history is still forming).
@@ -610,10 +562,6 @@ export default class SignalEngineStore {
 
     resetIndicatorSettings = () => {
         this.indicator_settings = { ...DEFAULT_INDICATOR_SETTINGS };
-    };
-
-    setDojiFrame = (frame: number) => {
-        this.doji_frame = frame;
     };
 
     toggleIndicator = (which: TIndicatorKey) => {

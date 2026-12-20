@@ -80,7 +80,7 @@ $signal-engine-collapse-width: 1024px;
     // Phones/tablets: no side padding, so the chart runs edge to edge; the toolbar
     // (__sidebar) keeps its own side padding instead.
     // dvh is the visible height: 100vh includes the browser's address bar, which pushed the chart's bottom (its time
-    // axis and the doji legend) under the Run bar on phones.
+    // axis and the doji table) under the Run bar on phones.
     @include mobile-or-tablet-screen {
         height: calc(100vh - 11rem);
         // stylelint-disable-next-line unit-allowed-list -- dvh tracks the visible area as the address bar shows/hides
