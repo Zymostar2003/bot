@@ -15,12 +15,25 @@ import {
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { dojiFrameCandles, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
+import {
+    cleanLineSettings,
+    DEFAULT_LINE_SETTINGS,
+    gravitonOptions,
+    loadLineSettings,
+    pulseOptions,
+    saveLineSettings,
+    TGravitonSettings,
+    TLineSettings,
+    TPulseSettings,
+} from '@/utils/signal-engine/line-settings';
 import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
 import { calcPulse } from '@/utils/signal-engine/pulse';
 import {
     efficiencyRatio,
     evaluateLastCross,
     regimeOf,
+    scoreLines,
+    TLineOptions,
     TRegime,
     TSmartSignal,
     TSmartTuning,
@@ -88,6 +101,8 @@ export default class SignalEngineStore {
     candle_history: TCandle[] = [];
     indicator_settings: TIndicatorSettings = { ...DEFAULT_INDICATOR_SETTINGS };
     indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, doji: true };
+    // Graviton and Pulse settings (⚙ on the chart), kept on this device.
+    line_settings: TLineSettings = loadLineSettings();
     sound_enabled = false;
     is_subscribed = false;
     network_latency = 0;
@@ -119,6 +134,12 @@ export default class SignalEngineStore {
             candle_history: observable,
             indicator_settings: observable,
             indicator_visibility: observable,
+            line_settings: observable.ref,
+            line_options: computed,
+            setLineAuto: action.bound,
+            updateGravitonSetting: action.bound,
+            updatePulseSetting: action.bound,
+            resetLineSettings: action.bound,
             sound_enabled: observable,
             is_subscribed: observable,
             network_latency: observable,
@@ -204,6 +225,17 @@ export default class SignalEngineStore {
             () => this.runSmartLines()
         );
 
+        // New Graviton or Pulse settings: save them and re-tune (once the sliders settle).
+        reaction(
+            () => this.line_settings,
+            settings => saveLineSettings(settings)
+        );
+        reaction(
+            () => this.line_settings,
+            () => this.runSmartLines(),
+            { delay: 300 }
+        );
+
         // Faithful port of proSignal()'s call site (renderRF, reference line 7206) — it's
         // one confluence engine computing rf/eo/ou/diff/mtch together, so it recomputes
         // whenever the tick history or VFPI bias changes, not just when the RF tab is open.
@@ -244,12 +276,27 @@ export default class SignalEngineStore {
     }
 
     // Drawn with the settings the Smart engine tuned for this market (the reference's until it has enough data).
+    // With auto-tune on, the slow period and the Pulse period are the Smart engine's pick (the trader's until it
+    // has one); every other setting is the trader's.
     get graviton_data(): TGravitonPoint[] {
-        return calcGraviton(this.candle_history, { n_max: this.smart_tuning?.config.graviton_max });
+        const { auto, graviton } = this.line_settings;
+        const slow = auto ? (this.smart_tuning?.config.graviton_max ?? graviton.slow) : graviton.slow;
+        return calcGraviton(this.candle_history, gravitonOptions(graviton, slow));
     }
 
     get pulse_data(): TPulsePoint[] {
-        return calcPulse(this.candle_history, { period: this.smart_tuning?.config.pulse_period });
+        const { auto, pulse } = this.line_settings;
+        const period = auto ? (this.smart_tuning?.config.pulse_period ?? pulse.period) : pulse.period;
+        return calcPulse(this.candle_history, pulseOptions(pulse, period));
+    }
+
+    // The trader's settings for the Smart engine, besides the two periods it tunes.
+    get line_options(): TLineOptions {
+        const { graviton, pulse } = this.line_settings;
+        return {
+            graviton: { n_min: graviton.fast, smoothing: graviton.smoothing, fractal_window: graviton.fractal_window },
+            pulse: { smoothing: pulse.smoothing, momentum: pulse.momentum, lead: pulse.lead },
+        };
     }
 
     // The doji table: the candle forming now on every frame (5m to 1h) the chart's time frame can build.
@@ -271,15 +318,20 @@ export default class SignalEngineStore {
             this.smart_regime = null;
             return;
         }
-        const tuning = tuneLines(closed, this.smart_tuning?.config);
+        const { auto, graviton: own_graviton, pulse: own_pulse } = this.line_settings;
+        const options = this.line_options;
+        // Auto: the Smart engine picks the periods. Manual: it scores the trader's own, for the confidence.
+        const tuning = auto
+            ? tuneLines(closed, this.smart_tuning?.config, options)
+            : scoreLines(closed, { pulse_period: own_pulse.period, graviton_max: own_graviton.slow }, options);
         this.smart_tuning = tuning;
         this.smart_regime = regimeOf(efficiencyRatio(closed));
 
         const last = closed[closed.length - 1];
         if (last.epoch === this._smart_judged_epoch) return;
         this._smart_judged_epoch = last.epoch;
-        const graviton = calcGraviton(closed, { n_max: tuning.config.graviton_max });
-        const pulse = calcPulse(closed, { period: tuning.config.pulse_period });
+        const graviton = calcGraviton(closed, { ...options.graviton, n_max: tuning.config.graviton_max });
+        const pulse = calcPulse(closed, { ...options.pulse, period: tuning.config.pulse_period });
         const signal = evaluateLastCross(closed, graviton, pulse, tuning);
         if (!signal) return;
         this.last_smart_signal = signal;
@@ -562,6 +614,28 @@ export default class SignalEngineStore {
 
     resetIndicatorSettings = () => {
         this.indicator_settings = { ...DEFAULT_INDICATOR_SETTINGS };
+    };
+
+    setLineAuto = (auto: boolean) => {
+        this.line_settings = { ...this.line_settings, auto };
+    };
+
+    updateGravitonSetting = (key: keyof TGravitonSettings, value: number) => {
+        const graviton = { ...this.line_settings.graviton, [key]: value };
+        // Keep the slowest period at least the fastest, whichever one moved.
+        if (key === 'fast' && graviton.fast > graviton.slow) graviton.slow = graviton.fast;
+        this.line_settings = cleanLineSettings({ ...this.line_settings, graviton });
+    };
+
+    updatePulseSetting = (key: keyof TPulseSettings, value: number) => {
+        this.line_settings = cleanLineSettings({
+            ...this.line_settings,
+            pulse: { ...this.line_settings.pulse, [key]: value },
+        });
+    };
+
+    resetLineSettings = () => {
+        this.line_settings = cleanLineSettings(DEFAULT_LINE_SETTINGS);
     };
 
     toggleIndicator = (which: TIndicatorKey) => {

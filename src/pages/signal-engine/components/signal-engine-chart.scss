@@ -95,6 +95,17 @@
             }
         }
 
+        button.signal-engine-chart__settings-toggle {
+            font-size: 1.9rem;
+            color: var(--text-less-prominent);
+
+            &--active {
+                border-color: var(--text-prominent);
+                color: var(--text-prominent);
+                opacity: 1;
+            }
+        }
+
         button.signal-engine-chart__doji-toggle {
             width: auto;
             padding: 0 1rem;

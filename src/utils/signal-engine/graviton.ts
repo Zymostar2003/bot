@@ -5,8 +5,17 @@ import { TCandle, TGravitonPoint } from './types';
 // fractal-adaptive period (Higuchi Fractal Dimension), a smooth gravitational damping
 // kernel, DEMA-style double smoothing, and a rolling residual-sigma envelope. See the
 // reference's lines 5704-5737 for the full algorithm description.
-// `n_max` is the slowest adaptive period (34 in the reference); the Smart engine (smart-lines.ts) tunes it.
-export function calcGraviton(candles: TCandle[], { n_max = 34 }: { n_max?: number } = {}): TGravitonPoint[] {
+// The settings (Signal Engine ⚙, line-settings.ts), with the reference's values as defaults:
+//  - n_max: the slowest adaptive period (34); the Smart engine (smart-lines.ts) tunes it unless set by hand.
+//  - n_min: the fastest adaptive period (2).
+//  - smoothing: the double smoothing's step (0.3); lower is smoother but slower.
+//  - fractal_window: candles the fractal dimension (how rough the price is) is measured over (30).
+export type TGravitonOptions = { n_max?: number; n_min?: number; smoothing?: number; fractal_window?: number };
+
+export function calcGraviton(
+    candles: TCandle[],
+    { n_max = 34, n_min = 2, smoothing = 0.3, fractal_window = 30 }: TGravitonOptions = {}
+): TGravitonPoint[] {
     if (!candles || candles.length < 40) return [];
     const len = candles.length;
     const H = new Float64Array(len);
@@ -75,9 +84,9 @@ export function calcGraviton(candles: TCandle[], { n_max = 34 }: { n_max?: numbe
     }
 
     // ── Build the Graviton equilibrium line ──
-    const N_MIN = 2.0,
-        N_MAX = n_max; // period bounds
-    const FDWIN = 30; // fractal window
+    const N_MIN = n_min,
+        N_MAX = Math.max(n_max, n_min); // period bounds
+    const FDWIN = fractal_window; // fractal window
     const G = new Float64Array(len);
     const resid = new Float64Array(len);
     // seed with SMA of first 10 typical prices
@@ -106,7 +115,7 @@ export function calcGraviton(candles: TCandle[], { n_max = 34 }: { n_max?: numbe
     // ── Layer 2b: light double-smoothing (DEMA-style) for fluid motion ──
     const Gs = new Float64Array(len),
         Gd = new Float64Array(len);
-    const ks = 0.3;
+    const ks = smoothing;
     Gs[0] = G[0];
     Gd[0] = G[0];
     for (i = 1; i < len; i++) {
