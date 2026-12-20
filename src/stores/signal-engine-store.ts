@@ -13,7 +13,7 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
-import { readCandles, TCandleReport } from '@/utils/signal-engine/candle-reader';
+import { candleLines, readCandles, TCandleLinePoint, TCandleReport, WARMUP } from '@/utils/signal-engine/candle-reader';
 import { dojiFrameCandles, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import {
@@ -125,11 +125,9 @@ export default class SignalEngineStore {
     smart_regime: TRegime | null = null;
     last_smart_signal: TSmartSignal | null = null;
     pro_signal: TProSignalResult | null = null;
-    // Candle Reader (utils/signal-engine/candle-reader.ts): the newest closed candle's read, the record of earlier
-    // reads on this chart, and a marker for each read that fired.
+    // Candle Reader (utils/signal-engine/candle-reader.ts): its two lines' crosses on the closed candles, each
+    // judged in its context, and the newest candle's read.
     candle_report: TCandleReport | null = null;
-    candle_markers: TChartMarker[] = [];
-    _candle_judged_epoch = 0;
 
     constructor(root_store: RootStore) {
         makeObservable(this, {
@@ -161,7 +159,8 @@ export default class SignalEngineStore {
             resetSmartLines: action,
             pro_signal: observable,
             candle_report: observable.ref,
-            candle_markers: observable.ref,
+            candle_lines: computed,
+            candle_markers: computed,
             runCandleReader: action,
             resetCandleReader: action,
             available_symbols: observable,
@@ -352,38 +351,40 @@ export default class SignalEngineStore {
         if (signal.fired) this.fireCrossSignal(signal.dir, +last.close, signal.confidence, last.epoch);
     };
 
-    // Reads the newest closed candle (and replays the earlier ones for its confidence) once per closed candle.
+    // Judges the Candle Reader's crosses once per closed candle.
     runCandleReader = () => {
         const closed = this.candle_history.slice(0, -1);
-        if (!closed.length) {
-            this.candle_report = null;
-            return;
-        }
-        const report = readCandles(closed, {
-            granularity: this.granularity,
-            graviton: this.graviton_data,
-            pulse: this.pulse_data,
-        });
-        this.candle_report = report;
-        const last = report.last;
-        if (!last?.fired || !last.dir || last.time === this._candle_judged_epoch) return;
-        this._candle_judged_epoch = last.time;
-        const rise = last.dir === 'RISE';
-        const marker: TChartMarker = {
-            time: last.time,
-            position: rise ? 'belowBar' : 'aboveBar',
-            color: rise ? '#0ea5e9' : '#f97316',
-            shape: 'circle',
-            text: `${rise ? '▲' : '▼'} ${Math.round((last.confidence ?? 0) * 100)}%`,
-        };
-        const next = [...this.candle_markers, marker];
-        this.candle_markers = next.length > MAX_CHART_MARKERS ? next.slice(-MAX_CHART_MARKERS) : next;
+        this.candle_report = closed.length ? readCandles(closed, { granularity: this.granularity }) : null;
     };
+
+    // The Candle Reader's fast and slow lines, the forming candle included so they move with it.
+    get candle_lines(): { fast: TCandleLinePoint[]; slow: TCandleLinePoint[] } {
+        const candles = this.candle_history;
+        const { fast, slow } = candleLines(candles);
+        const points = (values: number[]) =>
+            values.slice(WARMUP).map((value, k) => ({ time: candles[k + WARMUP].epoch, value }));
+        return { fast: points(fast), slow: points(slow) };
+    }
+
+    // A marker for each cross that fired (each judged only on the crosses before it).
+    get candle_markers(): TChartMarker[] {
+        return (this.candle_report?.crosses ?? [])
+            .filter(cross => cross.fired)
+            .slice(-MAX_CHART_MARKERS)
+            .map((cross): TChartMarker => {
+                const rise = cross.dir === 'RISE';
+                return {
+                    time: cross.time,
+                    position: rise ? 'belowBar' : 'aboveBar',
+                    color: rise ? '#2563eb' : '#db2777',
+                    shape: 'circle',
+                    text: `${rise ? '▲' : '▼'} ${Math.round(cross.confidence * 100)}%`,
+                };
+            });
+    }
 
     resetCandleReader = () => {
         this.candle_report = null;
-        this.candle_markers = [];
-        this._candle_judged_epoch = 0;
     };
 
     resetSmartLines = () => {

@@ -1,5 +1,6 @@
 import {
     candleFeatures,
+    candleLines,
     candlePatterns,
     candleReads,
     confidenceOf,
@@ -130,17 +131,26 @@ describe('readCandles', () => {
         expect(candleReads(walk(WARMUP + 5))).toHaveLength(5);
     });
 
-    it('stays near 50% on a random walk and fires little', () => {
+    it('stays near 50% on a random walk', () => {
         const report = readCandles(walk(1500), { granularity: 60 });
-        expect(report.record.n).toBeGreaterThan(100);
+        expect(report.crosses.length).toBeGreaterThan(20);
         const rate = report.record.hits / report.record.n;
-        expect(rate).toBeGreaterThan(0.4);
-        expect(rate).toBeLessThan(0.6);
+        expect(rate).toBeGreaterThan(0.35);
+        expect(rate).toBeLessThan(0.65);
         expect(report.last).not.toBeNull();
+        expect(report.fast).toHaveLength(1500 - WARMUP);
     });
 
-    // A trending market made of legs: `up` candles of +step, then `down` candles of −back.
-    const legs = (n: number, up: number, down: number, step: number, back: number) => {
+    it('judges each cross only on the crosses before it', () => {
+        const { crosses } = readCandles(walk(1500), { granularity: 60 });
+        crosses.forEach((cross, k) => {
+            const before = crosses.slice(0, k).filter(c => c.dir === cross.dir).length;
+            expect(cross.similar).toBe(before);
+        });
+    });
+
+    // Legs of clean candles: `up` candles of +step, then `down` candles of −back, with small wicks.
+    const legs = (n: number, up: number, down: number, step: number, back: number, wick = 0.3) => {
         const candles: TCandle[] = [];
         let price = 1000;
         for (let i = 0; i < n; i++) {
@@ -150,37 +160,54 @@ describe('readCandles', () => {
             candles.push({
                 epoch: 1_700_000_000 + i * 60,
                 open,
-                high: Math.max(open, price) + 0.3,
-                low: Math.min(open, price) - 0.3,
+                high: Math.max(open, price) + wick,
+                low: Math.min(open, price) - wick,
                 close: price,
             });
         }
         return candles;
     };
 
-    it('fires once similar reads have been right often enough', () => {
-        // Five candles up, one down, again and again: a rise is usually followed by another rise.
-        const candles = legs(6 * 80 + 3, 5, 1, 4, 2);
-        const read = readCandles(candles, { granularity: 60 }).last!;
-        expect(read.regime).toBe('trending');
-        expect(read.dir).toBe('RISE');
-        expect(read.similar).toBeGreaterThanOrEqual(MIN_SIMILAR);
-        expect(read.confidence!).toBeGreaterThan(0.6);
-        expect(read.fired).toBe(true);
-        expect(read.reason).toBe('');
+    it('fires a cross once crosses the same way have been right often enough', () => {
+        // Long legs: after the lines cross, price keeps going the same way for many candles.
+        const report = readCandles(legs(40 * 22 + 25, 20, 20, 3, 3));
+        const { cross } = report;
+        expect(cross).not.toBeNull();
+        expect(cross!.similar).toBeGreaterThanOrEqual(MIN_SIMILAR);
+        expect(cross!.confidence).toBeGreaterThan(0.6);
+        expect(cross!.fired).toBe(true);
+        expect(cross!.reason).toBe('');
+        expect(report.record.hits / report.record.n).toBeGreaterThan(0.9);
     });
 
-    it('skips reads in a choppy market unless the candle is a reversal', () => {
-        // Three candles up, three down: going nowhere.
-        const candles = legs(120, 3, 3, 3, 3);
-        const with_dir = candleReads(candles).filter(r => r.dir);
-        expect(with_dir.length).toBeGreaterThan(0);
-        with_dir.forEach(r => {
-            expect(r.regime).toBe('choppy');
-            expect(r.filter).toBe('Choppy market');
-        });
-        const report = readCandles(candles);
-        expect(report.last?.fired).toBe(false);
-        expect(report.record.n).toBe(0);
+    it('barely crosses where candles pile on top of each other, and never fires there', () => {
+        // The same swings of the close, once with clean candles and once with wicks covering the candles around.
+        const clean = readCandles(legs(400, 6, 6, 2, 2));
+        const piled = readCandles(legs(400, 6, 6, 2, 2, 12));
+        expect(clean.crosses.length).toBeGreaterThan(20);
+        expect(piled.crosses.length).toBeLessThan(clean.crosses.length / 4);
+        piled.crosses.forEach(cross => expect(cross.fired).toBe(false));
+    });
+});
+
+describe('candle lines', () => {
+    const trend = (n: number, step: number) =>
+        Array.from({ length: n }, (_, i) =>
+            c(1000 + i * step, 1000 + (i + 1) * step + 0.2, 1000 + i * step - 0.2, 1000 + (i + 1) * step, i * 60)
+        );
+
+    it('puts the fast line above the slow one in a rise and below it in a fall', () => {
+        const up = candleLines(trend(80, 2));
+        expect(up.fast[79]).toBeGreaterThan(up.slow[79]);
+        const down = candleLines(trend(80, -2));
+        expect(down.fast[79]).toBeLessThan(down.slow[79]);
+    });
+
+    it('moves more on a clean impulse candle than on a doji', () => {
+        const flat = Array.from({ length: 40 }, (_, i) => c(1000, 1001, 999, 1000.1, i * 60));
+        const impulse = [...flat, c(1000, 1006.1, 999.9, 1006, 40 * 60)];
+        const doji = [...flat, c(1000, 1006, 994, 1000.2, 40 * 60)];
+        const moved = (candles: TCandle[]) => Math.abs(candleLines(candles).fast[40] - candleLines(candles).fast[39]);
+        expect(moved(impulse)).toBeGreaterThan(5 * moved(doji));
     });
 });

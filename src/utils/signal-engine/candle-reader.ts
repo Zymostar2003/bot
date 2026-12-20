@@ -1,8 +1,8 @@
 import { dojiFrames, dojiState } from './doji-frames';
-import { TCandle, TGravitonPoint, TPulsePoint } from './types';
+import { TCandle } from './types';
 
-// Candle Reader: reads each candle's structure instead of averaging closes, and turns it into a Rise/Fall read
-// for the next candle, in four layers.
+// Candle Reader: two moving averages that read the candles instead of only averaging closes. A cross of the fast
+// line over the slow one is a Rise/Fall signal for the next candle.
 //
 // 1. Features. Every candle becomes a feature vector, measured against the market's own ATR so it means the same
 //    on every asset and time frame: body share of the range, upper and lower wick shares, wick asymmetry (a long
@@ -10,18 +10,23 @@ import { TCandle, TGravitonPoint, TPulsePoint } from './types';
 //    with the candle before, and whether it closed beyond the previous high or low.
 // 2. Patterns, from ratios rather than fixed shapes: engulfing, hammer / shooting star (pin bars), marubozu,
 //    inside bar, doji, and climax candles (a range of at least 1.5 ATR with a wick over twice the body, after a
-//    run: the move is exhausted).
-// 3. Context. The market regime (Kaufman efficiency ratio and how much candles overlap: trending, mixed or choppy),
-//    the candle forming on each higher frame (5 m to 1 h, as in the doji table) and Pulse against Graviton.
-//    In a choppy market only a reversal candle (pin bar or climax) can give a read; a read against the higher
-//    frames needs one too.
-// 4. Confidence. Every earlier candle on the chart is read the same way and checked against the candle after it.
-//    A read's confidence is how often reads of the same kind (direction and strength) were right on this market
-//    and time frame, pulled toward 50% so a few lucky reads can't look certain. It fires only with enough similar
-//    reads and a confidence of at least MIN_CONFIDENCE.
+//    run: the move is exhausted). Features and patterns give each candle a structure score, −1 … +1.
+// 3. The two lines. Each averages a "read price": the close moved up to half an ATR the way the candle's
+//    structure points (a hammer's close counts higher, a shooting star's lower). Each line's speed follows the
+//    candle: a clean impulse candle (big body, little overlap) moves it at its fastest period, a doji or an
+//    inside bar barely moves it. The fast line runs between 3 and 10 candles, the slow one between 10 and 30;
+//    both get a final light smoothing.
+// 4. Crosses and context. A cross counts once the lines are 0.1 ATR apart, on a closed candle. It is judged in
+//    its context: the market regime (efficiency ratio and candle overlap: trending, mixed or choppy, shown with
+//    it) and the candle forming on each higher frame (5 m to 1 h, as in the doji table). When candles pile on
+//    top of each other (chop), or the cross goes against the higher frames, only a cross on a reversal candle
+//    (pin bar or climax) fires.
+// 5. Confidence. Every earlier cross on the chart is checked against the candle after it. A cross's confidence is
+//    how often crosses the same way were right on this market and time frame, pulled toward 50% so a few lucky
+//    ones can't look certain. It fires only with MIN_SIMILAR earlier crosses and a confidence of MIN_CONFIDENCE.
 //
 // On Deriv's volatility indices prices are a random walk: candle shapes carry little or no information about the
-// next candle there, and the record will stay near 50%. Most reads are then skipped, which is the honest result.
+// next candle there, and the record stays near 50%. Most crosses are then skipped, which is the honest result.
 
 export type TCandleDir = 'RISE' | 'FALL';
 export type TCandleRegime = 'trending' | 'mixed' | 'choppy';
@@ -57,29 +62,31 @@ export type TCandleFeatures = {
 export type TCandleReadRaw = {
     index: number;
     time: number;
-    /** −1 (fall) … +1 (rise): structure of the last three candles plus context. */
-    score: number;
+    /** The candle's structure, −1 (bearish) … +1 (bullish). */
     structure: number;
     features: TCandleFeatures;
     patterns: TCandlePattern[];
     regime: TCandleRegime;
+    /** Average overlap of the last OVERLAP_WINDOW candles (0-1): near 1, candles sit on top of each other. */
+    overlap: number;
     /** Higher frames whose forming candle is rising / falling, of how many. */
     frames: { rise: number; fall: number; total: number };
-    /** Pulse above Graviton (bull) or below (bear), when the lines are given. */
-    lines: 'bull' | 'bear' | null;
-    /** The read's direction, or null when the score is too weak. */
-    dir: TCandleDir | null;
-    strength: 'normal' | 'strong' | null;
-    /** Why a read with a direction doesn't count (choppy, against the higher frames), or ''. */
-    filter: string;
 };
 
-export type TCandleStats = Record<TCandleDir, Record<'normal' | 'strong', { n: number; hits: number }>>;
+export type TCandleStats = Record<TCandleDir, { n: number; hits: number }>;
 
-export type TCandleRead = TCandleReadRaw & {
-    /** How often similar reads were right here (0-1, pulled toward 0.5), or null with no direction. */
-    confidence: number | null;
-    /** Earlier reads of the same direction and strength on this chart. */
+export type TCandleLinePoint = { time: number; value: number };
+
+/** A cross of the fast line over (RISE) or under (FALL) the slow one, on a closed candle, as it was judged. */
+export type TCandleCross = {
+    index: number;
+    time: number;
+    dir: TCandleDir;
+    regime: TCandleRegime;
+    patterns: TCandlePattern[];
+    /** How often earlier crosses the same way were right here (0-1, pulled toward 0.5). */
+    confidence: number;
+    /** Earlier crosses the same way on this chart. */
     similar: number;
     fired: boolean;
     /** Why it didn't fire: '' when it fired. */
@@ -87,30 +94,38 @@ export type TCandleRead = TCandleReadRaw & {
 };
 
 export type TCandleReport = {
-    /** The read of the last candle given (the newest closed one). */
-    last: TCandleRead | null;
-    /** Every earlier read that passed the filters, and how many were right on the next candle. */
+    /** The read of the newest candle given (its features, patterns and context). */
+    last: TCandleReadRaw | null;
+    /** Which side the fast line is on now: RISE above the slow line, FALL below. */
+    side: TCandleDir | null;
+    /** The newest cross, as judged when it happened. */
+    cross: TCandleCross | null;
+    /** Every cross on the chart, oldest first, each judged only on the crosses before it. */
+    crosses: TCandleCross[];
+    /** Every earlier cross, and how many were right on the next candle. */
     record: { n: number; hits: number };
     stats: TCandleStats;
+    fast: TCandleLinePoint[];
+    slow: TCandleLinePoint[];
 };
 
 export type TCandleReaderOptions = {
     /** The chart's candle length in seconds, for the higher-frame context. */
     granularity?: number;
-    graviton?: TGravitonPoint[];
-    pulse?: TPulsePoint[];
 };
 
 export const ATR_PERIOD = 14;
 export const WARMUP = 30; // candles before reads are made
-export const READ_THRESHOLD = 0.3; // |score| below this: no read
-export const STRONG_SCORE = 0.55;
-export const MIN_SIMILAR = 30; // earlier reads of the same kind needed before one can fire
+export const MIN_SIMILAR = 15; // earlier crosses the same way needed before one can fire
 export const MIN_CONFIDENCE = 0.56;
-const PRIOR_READS = 20; // confidence starts from 50% worth this many reads
+const PRIOR_READS = 20; // confidence starts from 50% worth this many crosses
+export const FAST_PERIODS = [3, 10] as const; // fastest (clean impulse candle) … slowest (doji)
+export const SLOW_PERIODS = [10, 30] as const;
+const FINAL_SMOOTHING = 3;
+const CROSS_GAP = 0.1; // ATRs between the lines that confirm a cross
+const CHOP_OVERLAP = 0.75; // average overlap above which a cross is in chop
 const ER_WINDOW = 20;
 const OVERLAP_WINDOW = 10;
-const SEQUENCE_WEIGHTS = [0.5, 0.3, 0.2]; // newest candle first
 
 const clamp = (v: number, lo = -1, hi = 1) => Math.min(hi, Math.max(lo, v));
 const num = (v: number | string) => +v;
@@ -287,20 +302,9 @@ export const frameContext = (candles: TCandle[], granularity: number) => {
     });
 };
 
-const lineBiasAt = (time: number, graviton?: Map<number, number>, pulse?: Map<number, number>) => {
-    const g = graviton?.get(time);
-    const p = pulse?.get(time);
-    if (g === undefined || p === undefined || g === p) return null;
-    return p > g ? 'bull' : 'bear';
-};
-
-/** Layers 1-3 for every candle from WARMUP on: its score, direction and filters, without the confidence. */
-export const candleReads = (candles: TCandle[], options: TCandleReaderOptions = {}): TCandleReadRaw[] => {
-    if (candles.length <= WARMUP) return [];
+/** Features, patterns and structure of every candle (each measured against the ATR before it). */
+export const candleBasics = (candles: TCandle[]) => {
     const atr = atrSeries(candles);
-    const frames = frameContext(candles, options.granularity ?? 0);
-    const g_map = options.graviton && new Map(options.graviton.map(p => [p.time, p.value]));
-    const p_map = options.pulse && new Map(options.pulse.map(p => [p.time, p.value]));
     const features = candles.map((c, i) => candleFeatures(c, candles[i - 1], atr[i - 1] ?? atr[i]));
     const patterns = candles.map((c, i) => {
         const back = Math.max(0, i - 4);
@@ -308,92 +312,147 @@ export const candleReads = (candles: TCandle[], options: TCandleReaderOptions = 
         return candlePatterns(c, candles[i - 1], features[i], run);
     });
     const structure = candles.map((_, i) => structureScore(features[i], patterns[i]));
+    return { atr, features, patterns, structure };
+};
 
+type TCandleBasics = ReturnType<typeof candleBasics>;
+
+/** Every candle from WARMUP on, read: its features, patterns, structure, regime and higher-frame context. */
+export const candleReads = (
+    candles: TCandle[],
+    options: TCandleReaderOptions = {},
+    basics: TCandleBasics = candleBasics(candles)
+): TCandleReadRaw[] => {
+    if (candles.length <= WARMUP) return [];
+    const { features, patterns, structure } = basics;
+    const frames = frameContext(candles, options.granularity ?? 0);
     const out: TCandleReadRaw[] = [];
     for (let i = WARMUP; i < candles.length; i++) {
-        const sequence = SEQUENCE_WEIGHTS.reduce((s, w, k) => s + w * structure[i - k], 0);
-        const ctx = frames[i];
-        const frame_bias = ctx.total ? (ctx.rise - ctx.fall) / ctx.total : 0;
-        const lines = lineBiasAt(candles[i].epoch, g_map, p_map);
-        const line_bias = lines === 'bull' ? 1 : lines === 'bear' ? -1 : 0;
-        const score = clamp(sequence + 0.2 * frame_bias + 0.1 * line_bias);
-
-        let overlap = 0;
-        for (let k = 0; k < OVERLAP_WINDOW; k++) overlap += features[i - k].overlap;
-        const regime = regimeAt(efficiency(candles, i), overlap / OVERLAP_WINDOW);
-
-        const dir: TCandleDir | null = Math.abs(score) >= READ_THRESHOLD ? (score > 0 ? 'RISE' : 'FALL') : null;
-        const sign = dir === 'RISE' ? 1 : -1;
-        const reversal = patterns[i].some(p => REVERSALS.includes(p) && PATTERN_DIR[p] === sign);
-        let filter = '';
-        if (dir) {
-            if (regime === 'choppy' && !reversal) filter = 'Choppy market';
-            else if (ctx.total && sign * frame_bias <= -0.5 && !reversal) filter = 'Against higher frames';
-        }
+        let total = 0;
+        for (let k = 0; k < OVERLAP_WINDOW; k++) total += features[i - k].overlap;
+        const overlap = total / OVERLAP_WINDOW;
         out.push({
             index: i,
             time: candles[i].epoch,
-            score,
             structure: structure[i],
             features: features[i],
             patterns: patterns[i],
-            regime,
-            frames: ctx,
-            lines,
-            dir,
-            strength: dir ? (Math.abs(score) >= STRONG_SCORE ? 'strong' : 'normal') : null,
-            filter,
+            regime: regimeAt(efficiency(candles, i), overlap),
+            overlap,
+            frames: frames[i],
         });
     }
     return out;
 };
 
-const emptyStats = (): TCandleStats => ({
-    RISE: { normal: { n: 0, hits: 0 }, strong: { n: 0, hits: 0 } },
-    FALL: { normal: { n: 0, hits: 0 }, strong: { n: 0, hits: 0 } },
-});
+/** How cleanly a candle moved, 0 (doji, inside bar, all overlap) … 1 (big body, nothing shared with the last). */
+export const candleQuality = (f: TCandleFeatures, patterns: TCandlePattern[]) => {
+    if (patterns.includes('inside_bar')) return 0;
+    return clamp(0.5 * f.body_share + 0.5 * (1 - f.overlap), 0, 1) * clamp(f.range_atr, 0, 1);
+};
 
-/** Whether a read was right: the next candle closed beyond this one's close its way (a flat close is wrong). */
+const emaOf = (values: number[], period: number) => {
+    const k = 2 / (period + 1);
+    const out: number[] = [];
+    values.forEach((v, i) => out.push(i ? out[i - 1] + k * (v - out[i - 1]) : v));
+    return out;
+};
+
+/**
+ * The fast and slow lines for every candle: adaptive averages of the read price (close moved by the candle's
+ * structure), each candle setting the period between `periods[0]` (clean impulse) and `periods[1]` (doji).
+ */
+export const candleLines = (candles: TCandle[], basics: TCandleBasics = candleBasics(candles)) => {
+    const { atr, features, patterns, structure } = basics;
+    const read_price = candles.map((c, i) => num(c.close) + 0.5 * structure[i] * (atr[i - 1] ?? atr[i]));
+    const quality = features.map((f, i) => candleQuality(f, patterns[i]));
+    const adaptive = ([fastest, slowest]: readonly [number, number]) => {
+        const out: number[] = [];
+        read_price.forEach((x, i) => {
+            const period = slowest - quality[i] * (slowest - fastest);
+            const k = 2 / (period + 1);
+            out.push(i ? out[i - 1] + k * (x - out[i - 1]) : x);
+        });
+        return emaOf(out, FINAL_SMOOTHING);
+    };
+    return { fast: adaptive(FAST_PERIODS), slow: adaptive(SLOW_PERIODS) };
+};
+
+/** Whether a call was right: the next candle closed beyond this one's close its way (a flat close is wrong). */
 export const readWasRight = (dir: TCandleDir, close: number, next_close: number) =>
     dir === 'RISE' ? next_close > close : next_close < close;
 
-/** How often similar reads were right, pulled toward 50%. */
+/** How often similar crosses were right, pulled toward 50%. */
 export const confidenceOf = ({ n, hits }: { n: number; hits: number }) => (hits + PRIOR_READS / 2) / (n + PRIOR_READS);
 
 /**
- * Layer 4: reads every closed candle given, scores each earlier read that passed the filters against the candle
- * after it, and returns the newest candle's read with its confidence. `candles` must all be closed.
+ * The two lines over the closed candles given, every cross on them judged in its context, and the newest cross
+ * with its confidence from the crosses before it. `candles` must all be closed.
  */
 export const readCandles = (candles: TCandle[], options: TCandleReaderOptions = {}): TCandleReport => {
-    const reads = candleReads(candles, options);
-    const stats = emptyStats();
+    const basics = candleBasics(candles);
+    const { fast, slow } = candleLines(candles, basics);
+    const { atr } = basics;
+    const to_points = (values: number[]) =>
+        values.slice(WARMUP).map((value, k) => ({ time: candles[k + WARMUP].epoch, value }));
+    const reads = candleReads(candles, options, basics);
+    const stats: TCandleStats = { RISE: { n: 0, hits: 0 }, FALL: { n: 0, hits: 0 } };
     const record = { n: 0, hits: 0 };
-    reads.slice(0, -1).forEach(r => {
-        if (!r.dir || !r.strength || r.filter) return;
-        const right = readWasRight(r.dir, num(candles[r.index].close), num(candles[r.index + 1].close));
-        const bucket = stats[r.dir][r.strength];
-        bucket.n++;
-        record.n++;
-        if (right) {
-            bucket.hits++;
-            record.hits++;
+    let side: TCandleDir | null = null;
+    const crosses: TCandleCross[] = [];
+    reads.forEach(read => {
+        const i = read.index;
+        const gap = (fast[i] - slow[i]) / (atr[i] || 1);
+        const now: TCandleDir | null = gap >= CROSS_GAP ? 'RISE' : gap <= -CROSS_GAP ? 'FALL' : side;
+        const crossed = side !== null && now !== side;
+        const was_unknown = side === null;
+        side = now;
+        if (!crossed || was_unknown || !now) return;
+
+        const sign = now === 'RISE' ? 1 : -1;
+        const reversal = read.patterns.some(p => REVERSALS.includes(p) && PATTERN_DIR[p] === sign);
+        const frame_bias = read.frames.total ? (read.frames.rise - read.frames.fall) / read.frames.total : 0;
+        let reason = '';
+        // A cross is where the lines turn, so the efficiency ratio is always low there: only candles piled on
+        // top of each other count as chop for a cross.
+        if (read.overlap > CHOP_OVERLAP && !reversal) reason = 'Choppy market';
+        else if (read.frames.total && sign * frame_bias <= -0.5 && !reversal) reason = 'Against higher frames';
+        const bucket = stats[now];
+        const confidence = confidenceOf(bucket);
+        if (!reason && bucket.n < MIN_SIMILAR) reason = 'Not enough history';
+        else if (!reason && confidence < MIN_CONFIDENCE) reason = 'Low confidence';
+        crosses.push({
+            index: i,
+            time: read.time,
+            dir: now,
+            regime: read.regime,
+            patterns: read.patterns,
+            confidence,
+            similar: bucket.n,
+            fired: !reason,
+            reason,
+        });
+        // Score it for the crosses after it, once its next candle is in.
+        if (i + 1 < candles.length) {
+            const right = readWasRight(now, num(candles[i].close), num(candles[i + 1].close));
+            bucket.n++;
+            record.n++;
+            if (right) {
+                bucket.hits++;
+                record.hits++;
+            }
         }
     });
-    const raw = reads[reads.length - 1];
-    if (!raw) return { last: null, record, stats };
-    if (!raw.dir || !raw.strength) {
-        return {
-            last: { ...raw, confidence: null, similar: 0, fired: false, reason: 'No clear read' },
-            record,
-            stats,
-        };
-    }
-    const bucket = stats[raw.dir][raw.strength];
-    const confidence = confidenceOf(bucket);
-    let reason = raw.filter;
-    if (!reason && bucket.n < MIN_SIMILAR) reason = 'Not enough history';
-    else if (!reason && confidence < MIN_CONFIDENCE) reason = 'Low confidence';
-    return { last: { ...raw, confidence, similar: bucket.n, fired: !reason, reason }, record, stats };
+    return {
+        last: reads[reads.length - 1] ?? null,
+        side,
+        cross: crosses[crosses.length - 1] ?? null,
+        crosses,
+        record,
+        stats,
+        fast: to_points(fast),
+        slow: to_points(slow),
+    };
 };
 
 export const PATTERN_LABEL: Record<TCandlePattern, string> = {
