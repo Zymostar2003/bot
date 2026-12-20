@@ -18,15 +18,28 @@ export default Engine =>
             if (this.store.getState().scope !== BEFORE_PURCHASE) {
                 return Promise.resolve();
             }
+            // A buy is already on its way (scope only changes once Deriv confirms it): a second call now would buy
+            // a second contract.
+            if (this.buy_in_flight) {
+                return Promise.resolve();
+            }
 
             // AI mode (utils/ai-mode) may hold this purchase until the pullback it waits for is in; the
             // before-purchase loop then asks again on the next tick.
             if (aiMode.is_armed) {
-                return this.$scope.ticksService.request({ symbol: this.symbol }).then(ticks => {
-                    if (this.store.getState().scope !== BEFORE_PURCHASE) return undefined;
-                    if (!aiMode.allowPurchase(this.symbol, ticks ?? [], this.getPipSize())) return undefined;
-                    return this.buy(contract_type);
-                });
+                this.buy_in_flight = true;
+                return this.$scope.ticksService.request({ symbol: this.symbol }).then(
+                    ticks => {
+                        this.buy_in_flight = false;
+                        if (this.store.getState().scope !== BEFORE_PURCHASE) return undefined;
+                        if (!aiMode.allowPurchase(this.symbol, ticks ?? [], this.getPipSize())) return undefined;
+                        return this.buy(contract_type);
+                    },
+                    error => {
+                        this.buy_in_flight = false;
+                        throw error;
+                    }
+                );
             }
             return this.buy(contract_type);
         }
@@ -48,6 +61,7 @@ export default Engine =>
                 // The payout, in case Deriv's open contract leaves it out (tick-settle.js).
                 this.purchase_payout = buy.payout;
                 this.store.dispatch(purchaseSuccessful());
+                this.buy_in_flight = false;
 
                 if (this.is_proposal_subscription_required) {
                     this.renewProposalsOnPurchase();
@@ -64,6 +78,11 @@ export default Engine =>
                     buy_price: buy.buy_price,
                 });
             };
+            const onFailure = error => {
+                this.buy_in_flight = false;
+                throw error;
+            };
+            this.buy_in_flight = true;
 
             if (this.is_proposal_subscription_required) {
                 const { id, askPrice } = this.selectProposal(contract_type);
@@ -78,12 +97,14 @@ export default Engine =>
                 });
 
                 if (!this.options.timeMachineEnabled) {
-                    return doUntilDone(action).then(onSuccess);
+                    return doUntilDone(action).then(onSuccess, onFailure);
                 }
 
                 return recoverFromError(
                     action,
                     (errorCode, makeDelay) => {
+                        // Before Purchase runs again and buys afresh.
+                        this.buy_in_flight = false;
                         // if disconnected no need to resubscription (handled by live-api)
                         if (errorCode !== 'DisconnectError') {
                             this.renewProposalsOnPurchase();
@@ -101,7 +122,7 @@ export default Engine =>
                     },
                     ['PriceMoved', 'InvalidContractProposal'],
                     delayIndex++
-                ).then(onSuccess);
+                ).then(onSuccess, onFailure);
             }
             const trade_option = tradeOptionToBuy(contract_type, this.tradeOptions);
             const action = () => api_base.api.send(trade_option);
@@ -114,12 +135,13 @@ export default Engine =>
             });
 
             if (!this.options.timeMachineEnabled) {
-                return doUntilDone(action).then(onSuccess);
+                return doUntilDone(action).then(onSuccess, onFailure);
             }
 
             return recoverFromError(
                 action,
                 (errorCode, makeDelay) => {
+                    this.buy_in_flight = false;
                     if (errorCode === 'DisconnectError') {
                         this.clearProposals();
                     }
@@ -133,7 +155,7 @@ export default Engine =>
                 },
                 ['PriceMoved', 'InvalidContractProposal'],
                 delayIndex++
-            ).then(onSuccess);
+            ).then(onSuccess, onFailure);
         }
         getPurchaseReference = () => purchase_reference;
         regeneratePurchaseReference = () => {

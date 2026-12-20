@@ -80,10 +80,13 @@ export const analyseMarket = ({
     digits,
     prices,
     families,
+    rise_fall_ticks = 1,
 }: {
     digits: number[];
     prices?: number[];
     families?: TSeqFamily[];
+    /** The Rise/Fall contract's tick duration: each Rise/Fall sample is exit N ticks after entry vs entry. */
+    rise_fall_ticks?: number;
 }): TMarketReport => {
     const allow = (family: TSeqFamily) => !families || families.includes(family);
     const ranked: TMarketResult[] = [];
@@ -99,7 +102,9 @@ export const analyseMarket = ({
         }
     }
     if (allow('risefall') && prices && prices.length > 1)
-        analyse({ digits: [], prices, families: ['risefall'] }).ranked.forEach(r => ranked.push(fromSeq(r)));
+        analyse({ digits: [], prices, families: ['risefall'], rise_fall_ticks }).ranked.forEach(r =>
+            ranked.push(fromSeq(r))
+        );
     ranked.sort(rankMarket);
     return {
         samples: digits.length || Math.max(0, (prices?.length ?? 1) - 1),

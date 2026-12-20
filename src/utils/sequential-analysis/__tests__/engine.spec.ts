@@ -149,3 +149,23 @@ describe('pullback', () => {
         expect(againstRun({ contract: 'CALL', barrier: null }, [1, -1, 0, -1])).toBe(3);
     });
 });
+
+describe('Rise/Fall samples follow the contract’s tick duration', () => {
+    it('reads N-tick contracts, not one-tick moves', () => {
+        // Every tick is a small step up, every third a large step down: one-tick moves mostly rise, but every
+        // 3-tick window ends lower than it started.
+        const prices = [1000];
+        for (let i = 1; i < 1500; i++) prices.push(prices[i - 1] + (i % 3 === 0 ? -3 : 1));
+        expect(analyse({ digits: [], prices, families: ['risefall'] }).best?.label).toBe('RISE');
+        const three = analyse({ digits: [], prices, families: ['risefall'], rise_fall_ticks: 3 });
+        expect(three.best?.label).toBe('FALL');
+        expect(three.samples).toBe(499);
+    });
+
+    it('leaves digit samples alone', () => {
+        const digits = Array.from({ length: 1200 }, (_, i) => (i * 7) % 10);
+        const one = analyse({ digits, families: ['evenodd'] });
+        const five = analyse({ digits, families: ['evenodd'], rise_fall_ticks: 5 });
+        expect(five).toEqual(one);
+    });
+});

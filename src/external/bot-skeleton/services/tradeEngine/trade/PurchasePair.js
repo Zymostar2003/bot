@@ -30,6 +30,10 @@ export default Engine =>
             if (this.store.getState().scope !== BEFORE_PURCHASE) {
                 return Promise.resolve();
             }
+            // A buy is already on its way (Purchase.js): don't send a second one.
+            if (this.buy_in_flight) {
+                return Promise.resolve();
+            }
             const is_valid = Array.isArray(legs) && legs.length === PAIR_SIZE && legs.every(leg => leg?.contract_type);
             if (!is_valid) {
                 return Promise.reject({
@@ -42,11 +46,19 @@ export default Engine =>
 
             // AI mode (utils/ai-mode) may hold the purchase until the pullback it waits for is in, as for Purchase.
             if (aiMode.is_armed) {
-                return this.$scope.ticksService.request({ symbol: this.symbol }).then(ticks => {
-                    if (this.store.getState().scope !== BEFORE_PURCHASE) return undefined;
-                    if (!aiMode.allowPurchase(this.symbol, ticks ?? [], this.getPipSize())) return undefined;
-                    return this.buyPair(legs);
-                });
+                this.buy_in_flight = true;
+                return this.$scope.ticksService.request({ symbol: this.symbol }).then(
+                    ticks => {
+                        this.buy_in_flight = false;
+                        if (this.store.getState().scope !== BEFORE_PURCHASE) return undefined;
+                        if (!aiMode.allowPurchase(this.symbol, ticks ?? [], this.getPipSize())) return undefined;
+                        return this.buyPair(legs);
+                    },
+                    error => {
+                        this.buy_in_flight = false;
+                        throw error;
+                    }
+                );
             }
             return this.buyPair(legs);
         }
@@ -59,8 +71,10 @@ export default Engine =>
                 data: requests.reduce((total, request) => total + Number(request.price), 0),
             });
 
+            this.buy_in_flight = true;
             return Promise.allSettled(requests.map(request => doUntilDone(() => api_base.api.send(request)))).then(
                 results => {
+                    this.buy_in_flight = false;
                     const bought = results
                         .map((result, index) => ({ buy: result.value?.buy, leg: legs[index] }))
                         .filter(({ buy }) => buy);

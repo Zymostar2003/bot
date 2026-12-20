@@ -9,8 +9,14 @@
 //   ready       entry window: the pullback is in, enter now; expires after READY_TICKS ticks
 //
 // The session is an external store (subscribe / get) so React reads it with useSyncExternalStore.
+//
+// The record scores each entry the way its contract settles. A digit pick: the digit of the next tick. A Rise/Fall
+// pick: the price is locked when the entry window opens (T0), N more ticks are counted (T1..TN) and the exit TN is
+// compared with T0 (utils/rise-fall/settlement.ts; a tie loses). N is the bot's tick duration (riseFallTicks).
+// The pullback before an entry still reads one-tick moves: it is an entry gate, not an outcome.
 
 import { analyseMarket, stillHolds, TMarketReport } from '@/utils/digit-framework/market-report';
+import { riseFallOutcome } from '@/utils/rise-fall/settlement';
 import {
     PULLBACK_START,
     pullbackLength,
@@ -55,8 +61,10 @@ export type TAnalystState = {
     ready_left: number;
     /** Why the last signal ended, shown until the next one. */
     last_end: 'expired' | 'invalidated' | 'timeout' | null;
-    /** Did the first tick after each entry window opened go the signal's way. */
+    /** How each entry did, settled like its contract: the next digit, or Rise/Fall N ticks after the entry price. */
     record: { wins: number; losses: number };
+    /** The Rise/Fall tick duration (N) the last pass analysed and new entries are scored with. */
+    rise_fall_ticks: number;
 };
 
 type TTimer = ReturnType<typeof setTimeout>;
@@ -74,9 +82,32 @@ const initial = (symbol: string): TAnalystState => ({
     ready_left: 0,
     last_end: null,
     record: { wins: 0, losses: 0 },
+    rise_fall_ticks: 1,
 });
 
 const isMove = (c: Pick<TSeqCandidate, 'contract'>) => c.contract === 'CALL' || c.contract === 'PUT';
+
+/** The tick count a Rise/Fall entry is held for; anything but a whole number from 1 up means 1. */
+const cleanTicks = (n: unknown) => {
+    const v = Math.floor(Number(n));
+    return Number.isFinite(v) && v >= 1 ? v : 1;
+};
+
+/** An entry waiting for its result. */
+type TScoring = {
+    signal: TAnalystSignal;
+    /** Rise/Fall: the price and time of the entry tick (T0), and how many ticks after it the exit is (N). */
+    entry_price: number | null;
+    entry_time: number | null;
+    tick_count: number;
+    /** Ticks seen since the entry, for a feed without times. */
+    seen: number;
+};
+
+export type TAnalystOptions = {
+    /** The Rise/Fall tick duration (N) to analyse and score with; read when a pass starts and an entry opens. */
+    riseFallTicks?: () => number | null | undefined;
+};
 
 export class SequentialAnalyst {
     private state: TAnalystState;
@@ -84,15 +115,22 @@ export class SequentialAnalyst {
     private timer: TTimer | null = null;
     private digits: number[] = [];
     private prices: number[] = [];
-    /** The entry that still needs its first tick scored. */
-    private scoring: TAnalystSignal | null = null;
+    private times: number[] = [];
+    /** Entries still waiting for their result, oldest first. */
+    private scoring: TScoring[] = [];
 
     constructor(
         symbol = '',
         private readonly families?: TSeqFamily[],
-        private readonly step_ms = STEP_MS
+        private readonly step_ms = STEP_MS,
+        private readonly options: TAnalystOptions = {}
     ) {
         this.state = initial(symbol);
+    }
+
+    /** The Rise/Fall tick duration (N) now. */
+    riseFallTicks() {
+        return cleanTicks(this.options.riseFallTicks?.());
     }
 
     subscribe = (fn: () => void) => {
@@ -114,7 +152,8 @@ export class SequentialAnalyst {
         this.stopTimer();
         this.digits = [];
         this.prices = [];
-        this.scoring = null;
+        this.times = [];
+        this.scoring = [];
         this.state = initial(symbol);
         this.listeners.forEach(fn => fn());
     }
@@ -129,7 +168,7 @@ export class SequentialAnalyst {
         this.timer = null;
     }
 
-    /** The newest sample for a candidate: the last digit, or the last move for Rise/Fall. */
+    /** The newest sample for a candidate: the last digit, or the last one-tick move for Rise/Fall (pullback). */
     private lastSample(c: Pick<TSeqCandidate, 'contract'>) {
         if (!isMove(c)) return this.digits[this.digits.length - 1];
         const n = this.prices.length;
@@ -141,21 +180,81 @@ export class SequentialAnalyst {
             digits: this.digits,
             prices: this.prices.length ? this.prices : undefined,
             families: this.families,
+            rise_fall_ticks: this.state.rise_fall_ticks,
         });
     }
 
-    /** One new tick: the asset's digits and prices so far, oldest first. */
-    onTick(digits: number[], prices: number[] = []) {
+    /** An entry window opened on the newest tick: hold the entry until its result is in. */
+    private openEntry(signal: TAnalystSignal) {
+        const last = this.prices.length - 1;
+        const move = isMove(signal);
+        this.scoring.push({
+            signal,
+            entry_price: move && last >= 0 ? this.prices[last] : null,
+            entry_time: move && this.times.length === this.prices.length ? this.times[last] : null,
+            tick_count: move ? this.riseFallTicks() : 1,
+            seen: 0,
+        });
+    }
+
+    /**
+     * The result of an entry once it is in, 'drop' when it can't be told (the entry tick left the buffer, or the
+     * ticks after it have a gap or repeat), or null while it waits.
+     */
+    private settle(entry: TScoring): boolean | 'drop' | null {
+        if (!isMove(entry.signal)) return winsSample(entry.signal, this.digits[this.digits.length - 1]);
+        if (entry.entry_price === null) return 'drop';
+        let exit: number | undefined;
+        if (entry.entry_time !== null && this.times.length === this.prices.length) {
+            // By time: a reloaded or trimmed buffer (reconnect) still finds T0 and counts N real ticks after it.
+            const start = this.times.lastIndexOf(entry.entry_time);
+            if (start < 0 || this.prices[start] !== entry.entry_price) return 'drop';
+            if (start + entry.tick_count >= this.prices.length) return null;
+            for (let i = start; i < start + entry.tick_count; i++) {
+                if (!(this.times[i + 1] > this.times[i])) return 'drop';
+            }
+            exit = this.prices[start + entry.tick_count];
+        } else {
+            if (entry.seen < entry.tick_count) return null;
+            exit = this.prices[this.prices.length - 1];
+        }
+        return riseFallOutcome(entry.signal.contract, entry.entry_price, exit) === 'won';
+    }
+
+    private scoreEntries() {
+        if (!this.scoring.length) return;
+        let { wins, losses } = this.state.record;
+        this.scoring = this.scoring.filter(entry => {
+            entry.seen++;
+            const won = this.settle(entry);
+            if (won === null) return true;
+            if (won === true) wins++;
+            else if (won === false) losses++;
+            return false;
+        });
+        if (wins !== this.state.record.wins || losses !== this.state.record.losses)
+            this.set({ record: { wins, losses } });
+    }
+
+    /**
+     * One new tick: the asset's digits and prices so far, oldest first, and the ticks' times (epochs) when known,
+     * which keep a Rise/Fall entry's N-tick count right across a reloaded buffer.
+     */
+    onTick(digits: number[], prices: number[] = [], times: number[] = []) {
+        // The same tick again (a re-render, a resent stream message): nothing new to count.
+        const last_time = times[times.length - 1];
+        const is_repeat =
+            last_time !== undefined &&
+            this.times.length > 0 &&
+            last_time === this.times[this.times.length - 1] &&
+            digits.length === this.digits.length;
         this.digits = digits;
         this.prices = prices;
+        this.times = times;
+        if (is_repeat) return;
         const samples = digits.length;
 
-        if (this.scoring) {
-            const won = winsSample(this.scoring, this.lastSample(this.scoring));
-            const { wins, losses } = this.state.record;
-            this.set({ record: won ? { wins: wins + 1, losses } : { wins, losses: losses + 1 } });
-            this.scoring = null;
-        }
+        this.scoreEntries();
 
         const { phase } = this.state;
         if (samples < 1000) {
@@ -179,6 +278,8 @@ export class SequentialAnalyst {
 
     /** Runs one full pass and reveals its steps one by one. */
     private startPass() {
+        const rise_fall_ticks = this.riseFallTicks();
+        if (rise_fall_ticks !== this.state.rise_fall_ticks) this.set({ rise_fall_ticks });
         const report = this.evaluate();
         this.set({ report, cycle: this.state.cycle + 1, step: 0 });
         const advance = () => {
@@ -219,7 +320,7 @@ export class SequentialAnalyst {
             ready_left: no_pullback ? READY_TICKS : 0,
             last_end: null,
         });
-        if (no_pullback) this.scoring = signal;
+        if (no_pullback) this.openEntry(signal);
     }
 
     /** Waits for the signal's pullback (pullbackLength); drops it if the edge fades (stillHolds) or none comes. */
@@ -242,7 +343,7 @@ export class SequentialAnalyst {
                 pullback: { ...step, waited },
                 ready_left: READY_TICKS,
             });
-            this.scoring = signal;
+            this.openEntry(signal);
             return;
         }
         if (waited >= PULLBACK_TIMEOUT) {

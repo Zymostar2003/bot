@@ -294,8 +294,8 @@ export const AnalystPanel = ({ state, can_trade, onClose, actions }: TAnalystPan
             )}
             <p className='agent-analyst__record'>
                 <Localize
-                    i18n_default_text='Entry accuracy this session (first tick after entry): {{wins}}–{{losses}}'
-                    values={{ wins: state.record.wins, losses: state.record.losses }}
+                    i18n_default_text='Entry accuracy this session (digits: next tick; Rise/Fall: entry price vs the price {{ticks}} ticks later): {{wins}}–{{losses}}'
+                    values={{ wins: state.record.wins, losses: state.record.losses, ticks: state.rise_fall_ticks }}
                 />
             </p>
         </div>

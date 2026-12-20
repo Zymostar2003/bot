@@ -4,7 +4,7 @@ import { observer as globalObserver } from '../../../utils/observer';
 import { API_RESUBSCRIBED_EVENT, api_base } from '../../api/api-base';
 import { contract as broadcastContract, contractCorrected, contractStatus, notify } from '../utils/broadcast';
 import { openContractReceived, sell } from './state/actions';
-import { canSettleFromTicks, settleFromTicks } from './tick-settle';
+import { canSettleFromTicks, settleFromTicks, tickSettlementDrift } from './tick-settle';
 
 // Contracts whose value is fixed once they expire (the result is decided by the exit tick). Multipliers and
 // accumulators are left out: they end by being sold, not by expiring.
@@ -161,6 +161,13 @@ export default Engine =>
             local.checked = true;
 
             const deriv = withFinalValue(contract);
+            // The bot read T0 → TN from its own tick stream; Deriv's entry_spot → exit_tick decides. Log any
+            // difference in the ticks even when the result agrees, so a misaligned stream shows up.
+            const drift = tickSettlementDrift(local.contract, deriv, this.getPipSize?.());
+            if (drift.length) {
+                // eslint-disable-next-line no-console
+                console.warn('[tick-settle] client vs Deriv drift on contract', contract.contract_id, drift);
+            }
             if (Number(deriv.profit) === Number(local.contract.profit)) return;
 
             this.correctTotals(local.contract, deriv);
