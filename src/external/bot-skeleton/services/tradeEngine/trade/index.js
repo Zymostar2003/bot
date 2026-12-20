@@ -56,6 +56,8 @@ export default class TradeEngine extends Balance(
         const validated_trade_options = this.validateTradeOptions(tradeOptions);
 
         this.tradeOptions = { ...validated_trade_options, symbol: this.options.symbol };
+        // A buy left hanging by an earlier run (stopped mid-request) must not block this one.
+        this.buy_in_flight = false;
         this.store.dispatch(start());
         this.checkLimits(validated_trade_options);
 

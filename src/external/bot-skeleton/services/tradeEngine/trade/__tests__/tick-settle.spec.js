@@ -21,7 +21,7 @@ jest.mock('../../utils/broadcast', () => ({
 }));
 
 const broadcast = require('../../utils/broadcast');
-const { settleFromTicks } = require('../tick-settle');
+const { settleFromTicks, tickSettlementDrift } = require('../tick-settle');
 const OpenContract = require('../OpenContract').default;
 const Total = require('../Total').default;
 
@@ -70,6 +70,36 @@ describe('settleFromTicks', () => {
         expect(settleFromTicks(open({ tick_count: 3 }), ticks, { pip: 2 })).toBeNull();
         const done = settleFromTicks(open({ tick_count: 3 }), [...ticks, { epoch: 1008, quote: 99 }], { pip: 2 });
         expect(done).toMatchObject({ status: 'lost', exit_tick: 99, exit_tick_time: 1008 });
+    });
+
+    it('settles N=3 from the entry spot T0 to the exit spot T3, whatever T1 and T2 do', () => {
+        // T0=100.00 at epoch 1002, then T1=99.80, T2=100.10, T3.
+        const fall = open({ contract_type: 'PUT', tick_count: 3, entry_tick: 100.0 });
+        const rise = open({ contract_type: 'CALL', tick_count: 3, entry_tick: 100.0 });
+        const ticks = t3 => stream([100.3, 100.0, 99.8, 100.1, t3]);
+
+        expect(settleFromTicks(fall, ticks(99.5), { pip: 2 })).toMatchObject({ status: 'won', exit_tick: 99.5 });
+        expect(settleFromTicks(fall, ticks(100.2), { pip: 2 }).status).toBe('lost');
+        expect(settleFromTicks(fall, ticks(100.0), { pip: 2 }).status).toBe('lost');
+
+        expect(settleFromTicks(rise, ticks(100.2), { pip: 2 }).status).toBe('won');
+        expect(settleFromTicks(rise, ticks(99.5), { pip: 2 }).status).toBe('lost');
+        expect(settleFromTicks(rise, ticks(100.0), { pip: 2 }).status).toBe('lost');
+        // T3 above T2 but below T0: a Fall win, not a one-tick Rise.
+        expect(settleFromTicks(fall, ticks(99.9), { pip: 2 }).status).toBe('won');
+        expect(settleFromTicks(rise, ticks(99.9), { pip: 2 }).status).toBe('lost');
+
+        expect(
+            settleFromTicks(open({ contract_type: 'PUTE', tick_count: 3, entry_tick: 100.0 }), ticks(100.0), { pip: 2 })
+                .status
+        ).toBe('won');
+    });
+
+    it('never settles a digit contract from the tick stream', () => {
+        const ticks = stream([100, 100.25, 100.5, 100.75]);
+        ['DIGITEVEN', 'DIGITODD', 'DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].forEach(contract_type => {
+            expect(settleFromTicks(open({ contract_type, tick_count: 1 }), ticks, { pip: 2 })).toBeNull();
+        });
     });
 
     it('uses the purchase for a duration or payout Deriv left out', () => {
@@ -170,5 +200,34 @@ describe('the engine with tick settlement', () => {
         poc(open({ contract_type: 'DIGITEVEN' }));
         engine.settleFromTickStream(stream([100, 100.25, 100.5]));
         expect(engine.afterPromise).not.toHaveBeenCalled();
+    });
+});
+
+describe('tickSettlementDrift', () => {
+    const local = settleFromTicks(
+        open({ contract_type: 'PUT', tick_count: 3, entry_tick: 100.0 }),
+        stream([100.3, 100.0, 99.8, 100.1, 99.5]),
+        {
+            pip: 2,
+        }
+    );
+    const deriv = extra => ({ ...local, settled_from_ticks: undefined, is_sold: 1, ...extra });
+
+    it('is empty when Deriv read the same ticks', () => {
+        expect(tickSettlementDrift(local, deriv())).toEqual([]);
+    });
+
+    it('lists the ticks and result Deriv read differently', () => {
+        const drift = tickSettlementDrift(
+            local,
+            deriv({ exit_tick: 100.2, exit_tick_time: 1010, status: 'lost', profit: -1 })
+        );
+        expect(drift.map(d => d.field)).toEqual(['exit_tick_time', 'exit_tick', 'status', 'profit']);
+        expect(drift[1]).toEqual({ field: 'exit_tick', client: 99.5, deriv: 100.2 });
+    });
+
+    it('flags a different entry tick even when the result agrees', () => {
+        const drift = tickSettlementDrift(local, deriv({ entry_tick: 100.05, entry_tick_time: 1004 }));
+        expect(drift.map(d => d.field)).toEqual(['entry_tick_time', 'entry_spot']);
     });
 });

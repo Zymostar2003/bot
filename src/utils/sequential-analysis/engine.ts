@@ -13,6 +13,7 @@
 // Rise/Fall (tick direction). Pure functions, no UI.
 
 import type { TBotContract } from '@/utils/agent/even-odd-bot';
+import { nTickMoves } from '@/utils/rise-fall/settlement';
 
 export const SEQ_WINDOWS = [1000, 500, 250, 100, 50, 25] as const;
 export type TSeqWindow = (typeof SEQ_WINDOWS)[number];
@@ -111,7 +112,7 @@ export const winsDigit = (candidate: Pick<TSeqCandidate, 'contract' | 'barrier'>
     }
 };
 
-/** Tick moves: +1 up, −1 down, 0 flat (flat ticks lose both Rise and Fall). */
+/** One-tick moves: +1 up, −1 down, 0 flat (flat ticks lose both Rise and Fall). See nTickMoves for N ticks. */
 export const movesOf = (prices: number[]): number[] => prices.slice(1).map((price, i) => Math.sign(price - prices[i]));
 
 /** Whether one tick move wins for a Rise/Fall candidate. */
@@ -213,25 +214,33 @@ const evaluate = (candidate: TSeqCandidate, samples: number[]): TSeqResult => {
 export const rankResults = (a: TSeqResult, b: TSeqResult) =>
     Number(b.passes) - Number(a.passes) || b.confidence - a.confidence || b.recent_edge - a.recent_edge;
 
-/** One full pass (stages 1-4) over digits and, when prices are given, Rise/Fall. */
+/**
+ * One full pass (stages 1-4) over digits and, when prices are given, Rise/Fall. A Rise/Fall sample is one
+ * `rise_fall_ticks`-tick contract: the price N ticks after an entry against the entry price (nTickMoves), not the
+ * last tick against the one before it. Digit samples are the last digits, whatever the duration.
+ */
 export const analyse = ({
     digits,
     prices,
     families,
+    rise_fall_ticks = 1,
 }: {
     digits: number[];
     prices?: number[];
     families?: TSeqFamily[];
+    rise_fall_ticks?: number;
 }): TSeqReport => {
     const allow = (c: TSeqCandidate) => !families || families.includes(c.family);
     const ranked: TSeqResult[] = [];
     if (digits.length) DIGIT_CANDIDATES.filter(allow).forEach(c => ranked.push(evaluate(c, digits)));
+    let moves = 0;
     if (prices && prices.length > 1) {
-        const moves = movesOf(prices);
-        RISE_FALL_CANDIDATES.filter(allow).forEach(c => ranked.push(evaluate(c, moves)));
+        const samples = nTickMoves(prices, rise_fall_ticks);
+        moves = samples.length;
+        if (samples.length) RISE_FALL_CANDIDATES.filter(allow).forEach(c => ranked.push(evaluate(c, samples)));
     }
     ranked.sort(rankResults);
-    return { samples: digits.length || Math.max(0, (prices?.length ?? 1) - 1), ranked, best: ranked[0] ?? null };
+    return { samples: digits.length || moves, ranked, best: ranked[0] ?? null };
 };
 
 export const PATTERN_NAME: Record<TSeqPattern, string> = {
