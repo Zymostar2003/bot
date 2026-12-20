@@ -4,10 +4,10 @@ import { DerivStream } from '@/utils/deriv-websocket';
 type TTick = { epoch: number; quote: number };
 import './recent-ticks.scss';
 
-// A small live strip in the phone run panel: the last 6 digits of the bot's market for digit trades, or whether
-// each of the last 6 ticks went up (R, rise) or down (F, fall) for Rise/Fall and other trades.
+// A small live strip in the phone run panel: the last 9 digits of the bot's market for digit trades, or whether
+// each of the last 9 ticks went up (R, rise) or down (F, fall) for Rise/Fall and other trades.
 
-export const RECENT_TICKS_COUNT = 6;
+export const RECENT_TICKS_COUNT = 9;
 const DEFAULT_SYMBOL = '1HZ100V';
 
 export type TStripMode = 'digits' | 'risefall';
