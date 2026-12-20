@@ -2,9 +2,9 @@
 .recent-ticks {
     position: absolute;
     top: 0.9rem;
-    left: 1.2rem;
+    left: 0.8rem;
     display: flex;
-    gap: 0.3rem;
+    gap: 0.2rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -13,10 +13,12 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 2rem;
-        height: 2rem;
+
+        // Nine circles fit in the left half of the bar, beside the arrow in the middle, even on narrow phones.
+        width: min(1.9rem, calc((50vw - 5.6rem) / 9));
+        height: min(1.9rem, calc((50vw - 5.6rem) / 9));
         border-radius: 50%;
-        font-size: 1.1rem;
+        font-size: min(1.1rem, calc((50vw - 5.6rem) / 14));
         font-weight: 700;
         line-height: 1;
         color: #fff;
