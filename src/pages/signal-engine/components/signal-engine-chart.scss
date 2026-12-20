@@ -270,6 +270,18 @@
         }
     }
 
+    &__doji-zone {
+        font-size: 1rem;
+
+        strong {
+            color: #a21caf;
+        }
+
+        &--waiting {
+            background: rgb(217 70 239 / 15%);
+        }
+    }
+
     &__candle-features {
         font-size: 1rem;
         color: var(--text-less-prominent);
