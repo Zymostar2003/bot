@@ -146,17 +146,16 @@
         color: var(--text-less-prominent);
     }
 
-    &__doji-pattern {
+    // The long-wick counts: lower wicks push the close line up, upper wicks push it down.
+    &__doji-wick {
+        font-weight: 700;
+
         &--rise {
             color: #16a34a;
         }
 
         &--fall {
             color: #dc2626;
-        }
-
-        &--flat {
-            color: var(--text-less-prominent);
         }
     }
 
@@ -198,17 +197,6 @@
         &--all {
             margin-inline-start: 0.3rem;
             border-style: dashed;
-        }
-
-        // "HOLC": how the lines are built, not a frame; set apart like "Avg".
-        &--mode {
-            margin-inline-start: 0.3rem;
-            border-style: dashed;
-            color: var(--text-less-prominent);
-
-            &.signal-engine-chart__doji-frame--active {
-                color: #a21caf;
-            }
         }
 
         &--active {
