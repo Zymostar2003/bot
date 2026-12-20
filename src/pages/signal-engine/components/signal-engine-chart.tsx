@@ -19,6 +19,7 @@ import { frameLabel, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames'
 import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker, TGravitonPoint, TPulsePoint } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
+import LineSettingsPanel from './line-settings-panel';
 import './signal-engine-chart.scss';
 
 // Candle spacing in px (the candle body is ~80% of it). Phones get 8px (~40 candles on screen)
@@ -194,10 +195,12 @@ const SmartStatus = ({
     tuning,
     regime,
     last,
+    auto,
 }: {
     tuning: TSmartTuning | null;
     regime: TRegime | null;
     last: TSmartSignal | null;
+    auto: boolean;
 }) => {
     if (!tuning) {
         return (
@@ -212,7 +215,7 @@ const SmartStatus = ({
         <div className='signal-engine-chart__smart' role='status'>
             <span className='signal-engine-chart__smart-row'>
                 <strong>
-                    <Localize i18n_default_text='Smart' />
+                    {auto ? <Localize i18n_default_text='Smart' /> : <Localize i18n_default_text='Manual' />}
                 </strong>
                 {` P${config.pulse_period} · G${config.graviton_max}`}
                 {crosses > 0 && ` · ${localize('{{rate}}% right ({{n}})', { rate: hit_rate, n: crosses })}`}
@@ -272,6 +275,8 @@ const SignalEngineChart = observer(() => {
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
+    const [show_settings, setShowSettings] = React.useState(false);
+    const closeSettings = React.useCallback(() => setShowSettings(false), []);
     const [v_scale, setVScale] = React.useState(1);
     const [panel_top, setPanelTop] = React.useState(0);
     const digits_ref = React.useRef<HTMLDivElement | null>(null);
@@ -465,7 +470,19 @@ const SignalEngineChart = observer(() => {
                 >
                     {localize('Doji')}
                 </button>
+                <button
+                    type='button'
+                    aria-label={localize('Graviton and Pulse settings')}
+                    aria-expanded={show_settings}
+                    className={`signal-engine-chart__settings-toggle${
+                        show_settings ? ' signal-engine-chart__settings-toggle--active' : ''
+                    }`}
+                    onClick={() => setShowSettings(value => !value)}
+                >
+                    ⚙
+                </button>
             </div>
+            {show_settings && <LineSettingsPanel onClose={closeSettings} />}
             {show_doji && doji_frame_candles.length > 0 && (
                 <table
                     className='signal-engine-chart__doji'
@@ -496,7 +513,12 @@ const SignalEngineChart = observer(() => {
                 </table>
             )}
             {!show_digits && candle_history.length > 0 && (
-                <SmartStatus tuning={smart_tuning} regime={smart_regime} last={last_smart_signal} />
+                <SmartStatus
+                    tuning={smart_tuning}
+                    regime={smart_regime}
+                    last={last_smart_signal}
+                    auto={signal_engine.line_settings.auto}
+                />
             )}
             {show_digits && (
                 <div ref={digits_ref} className='signal-engine-chart__digits-wrap'>

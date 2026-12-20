@@ -1,5 +1,5 @@
-import { calcGraviton } from './graviton';
-import { calcPulse } from './pulse';
+import { calcGraviton, TGravitonOptions } from './graviton';
+import { calcPulse, TPulseOptions } from './pulse';
 import { TCandle, TGravitonPoint, TPulsePoint } from './types';
 
 // Smart PULSE × GRAVITON engine.
@@ -37,6 +37,9 @@ export type TSmartSignal = {
     regime: TRegime;
     reason: string;
 };
+
+/** The trader's other line settings (⚙): everything but the two periods the Smart engine tunes. */
+export type TLineOptions = { graviton?: Omit<TGravitonOptions, 'n_max'>; pulse?: Omit<TPulseOptions, 'period'> };
 
 export const DEFAULT_CONFIG: TSmartConfig = { pulse_period: 25, graviton_max: 34 };
 export const PULSE_PERIODS = [14, 21, 25, 34];
@@ -109,10 +112,25 @@ export const scoreCrosses = (
     return { config, score: weighted / (weights + PRIOR_WEIGHT), crosses, hits, by_dir };
 };
 
+// Scores one pair of periods (the trader's own, with auto-tune off) on these (closed) candles.
+export const scoreLines = (candles: TCandle[], config: TSmartConfig, options: TLineOptions = {}): TSmartTuning =>
+    scoreCrosses(
+        candles,
+        calcGraviton(candles, { ...options.graviton, n_max: config.graviton_max }),
+        calcPulse(candles, { ...options.pulse, period: config.pulse_period }),
+        config
+    );
+
 // Picks the line settings that have worked best on these (closed) candles.
-export const tuneLines = (candles: TCandle[], previous?: TSmartConfig | null): TSmartTuning => {
-    const gravitons = new Map(GRAVITON_MAXES.map(n_max => [n_max, calcGraviton(candles, { n_max })]));
-    const pulses = new Map(PULSE_PERIODS.map(period => [period, calcPulse(candles, { period })]));
+export const tuneLines = (
+    candles: TCandle[],
+    previous?: TSmartConfig | null,
+    options: TLineOptions = {}
+): TSmartTuning => {
+    const gravitons = new Map(
+        GRAVITON_MAXES.map(n_max => [n_max, calcGraviton(candles, { ...options.graviton, n_max })])
+    );
+    const pulses = new Map(PULSE_PERIODS.map(period => [period, calcPulse(candles, { ...options.pulse, period })]));
 
     const results: TSmartTuning[] = [];
     GRAVITON_MAXES.forEach(graviton_max =>
