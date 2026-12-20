@@ -13,6 +13,7 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
+import { readCandles, TCandleReport } from '@/utils/signal-engine/candle-reader';
 import { dojiFrameCandles, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import {
@@ -57,7 +58,7 @@ import { calcVFPI, getIndicatorBias } from '@/utils/signal-engine/vfpi';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse' | 'doji';
+type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse' | 'doji' | 'candles';
 
 type TIndicatorVisibility = Record<TIndicatorKey, boolean>;
 
@@ -100,7 +101,7 @@ export default class SignalEngineStore {
     tick_history: TTick[] = [];
     candle_history: TCandle[] = [];
     indicator_settings: TIndicatorSettings = { ...DEFAULT_INDICATOR_SETTINGS };
-    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, doji: true };
+    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, doji: true, candles: true };
     // Graviton and Pulse settings (⚙ on the chart), kept on this device.
     line_settings: TLineSettings = loadLineSettings();
     sound_enabled = false;
@@ -124,6 +125,11 @@ export default class SignalEngineStore {
     smart_regime: TRegime | null = null;
     last_smart_signal: TSmartSignal | null = null;
     pro_signal: TProSignalResult | null = null;
+    // Candle Reader (utils/signal-engine/candle-reader.ts): the newest closed candle's read, the record of earlier
+    // reads on this chart, and a marker for each read that fired.
+    candle_report: TCandleReport | null = null;
+    candle_markers: TChartMarker[] = [];
+    _candle_judged_epoch = 0;
 
     constructor(root_store: RootStore) {
         makeObservable(this, {
@@ -154,6 +160,10 @@ export default class SignalEngineStore {
             runSmartLines: action,
             resetSmartLines: action,
             pro_signal: observable,
+            candle_report: observable.ref,
+            candle_markers: observable.ref,
+            runCandleReader: action,
+            resetCandleReader: action,
             available_symbols: observable,
             full_history: computed,
             graviton_data: computed,
@@ -223,6 +233,10 @@ export default class SignalEngineStore {
         reaction(
             () => this.closed_candles_key,
             () => this.runSmartLines()
+        );
+        reaction(
+            () => this.closed_candles_key,
+            () => this.runCandleReader()
         );
 
         // New Graviton or Pulse settings: save them and re-tune (once the sliders settle).
@@ -336,6 +350,40 @@ export default class SignalEngineStore {
         if (!signal) return;
         this.last_smart_signal = signal;
         if (signal.fired) this.fireCrossSignal(signal.dir, +last.close, signal.confidence, last.epoch);
+    };
+
+    // Reads the newest closed candle (and replays the earlier ones for its confidence) once per closed candle.
+    runCandleReader = () => {
+        const closed = this.candle_history.slice(0, -1);
+        if (!closed.length) {
+            this.candle_report = null;
+            return;
+        }
+        const report = readCandles(closed, {
+            granularity: this.granularity,
+            graviton: this.graviton_data,
+            pulse: this.pulse_data,
+        });
+        this.candle_report = report;
+        const last = report.last;
+        if (!last?.fired || !last.dir || last.time === this._candle_judged_epoch) return;
+        this._candle_judged_epoch = last.time;
+        const rise = last.dir === 'RISE';
+        const marker: TChartMarker = {
+            time: last.time,
+            position: rise ? 'belowBar' : 'aboveBar',
+            color: rise ? '#0ea5e9' : '#f97316',
+            shape: 'circle',
+            text: `${rise ? '▲' : '▼'} ${Math.round((last.confidence ?? 0) * 100)}%`,
+        };
+        const next = [...this.candle_markers, marker];
+        this.candle_markers = next.length > MAX_CHART_MARKERS ? next.slice(-MAX_CHART_MARKERS) : next;
+    };
+
+    resetCandleReader = () => {
+        this.candle_report = null;
+        this.candle_markers = [];
+        this._candle_judged_epoch = 0;
     };
 
     resetSmartLines = () => {
@@ -559,6 +607,7 @@ export default class SignalEngineStore {
         this.tick_history = [];
         this.candle_history = [];
         this.resetSmartLines();
+        this.resetCandleReader();
         this.startMonitoring();
     };
 
@@ -567,6 +616,7 @@ export default class SignalEngineStore {
         this.granularity = granularity;
         this.candle_history = [];
         this.resetSmartLines();
+        this.resetCandleReader();
         if (this.stream && this.symbol) {
             const symbol = this.symbol;
             this.stream.subscribeCandles(
