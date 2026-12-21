@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
 import PWAInstallButton from '@/components/pwa-install-button';
-import { standalone_routes } from '@/components/shared';
+import { getUrlBase, standalone_routes } from '@/components/shared';
 import Button from '@/components/shared_ui/button';
 import SocialChat from '@/components/social-chat/social-chat';
 import TradeJournal from '@/components/trade-journal/trade-journal';
@@ -205,6 +205,14 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
             <Wrapper variant='left'>
                 <AppLogo />
                 <MobileMenu />
+                {/* The owner's photo, head to just above the elbows, next to the menu (next to the logo on desktop). */}
+                <img
+                    className='app-header__photo'
+                    src={getUrlBase('/assets/images/header-photo.jpg')}
+                    alt={localize('Profile photo')}
+                    width={36}
+                    height={36}
+                />
                 {isDesktop && <MenuItems />}
             </Wrapper>
             <Wrapper variant='right'>

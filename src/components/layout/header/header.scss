@@ -2,6 +2,19 @@
 @use 'components/shared/styles/mixins' as *;
 
 .app-header {
+    // Round photo beside the menu (☰) on phones and the logo on desktop.
+    &__photo {
+        flex: none;
+        width: 3.6rem;
+        height: 3.6rem;
+        margin-inline: 0.8rem;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        box-shadow: 0 0 0 1px var(--border-normal);
+        object-fit: cover;
+        align-self: center;
+    }
+
     &__account-settings {
         padding-inline-end: 1.2rem;
         border-inline-end: 0.1rem solid var(--general-section-1);
