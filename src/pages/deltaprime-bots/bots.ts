@@ -20,9 +20,11 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
     },
     // The bots below are standalone: Scanner and Agent only ever open the
     // Universal Risk Manager (by its id), so keep that one first and unchanged.
+    // They are named by number (Bot 1, Bot 2, …); the description says what each one trades.
     {
+        // Parity Streak Reversal: Even/Odd against a run of three same-parity digits.
         id: 'parity-streak-reversal',
-        name: 'Parity Streak Reversal',
+        name: 'Bot 1',
         description: 'Even/Odd after a 3-digit run',
         badge: 'NEW',
         loadXml: () => import('@/xml/deltaprime/parity-streak-reversal.xml').then(module => module.default),
@@ -30,7 +32,7 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
     {
         // Over 2, entered only after the last two digits were both 2 or below; Over 4 to recover a loss.
         id: 'over-two-recovery',
-        name: 'Over 2 Recovery',
+        name: 'Bot 2',
         description: 'Over 2 with Over 4 recovery',
         badge: 'NEW',
         loadXml: () => import('@/xml/deltaprime/over-two-recovery.xml').then(module => module.default),
@@ -38,10 +40,19 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
     {
         // Buys Over and Under on the same tick ("Purchase two at the same time"): Over 5 + Under 4 by default.
         id: 'over-under-pair',
-        name: 'Over/Under Pair',
+        name: 'Bot 3',
         description: 'Over and Under on one tick',
         badge: 'NEW',
         loadXml: () => import('@/xml/deltaprime/over-under-pair.xml').then(module => module.default),
+    },
+    {
+        // Bot 2 with a changing contract length: before every trade its Choose Ticks function replays the last
+        // 20 ticks and uses 1 or 2 ticks, whichever Over 2 would have won more often (1 on a tie).
+        id: 'over-two-tick-switch',
+        name: 'Bot 4',
+        description: 'Over 2, picks 1 or 2 ticks',
+        badge: 'NEW',
+        loadXml: () => import('@/xml/deltaprime/over-two-tick-switch.xml').then(module => module.default),
     },
 ];
 
