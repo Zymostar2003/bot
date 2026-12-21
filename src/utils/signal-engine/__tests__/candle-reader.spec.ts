@@ -214,6 +214,24 @@ describe('candle lines', () => {
         const moved = (candles: TCandle[]) => Math.abs(candleLines(candles).fast[40] - candleLines(candles).fast[39]);
         expect(moved(impulse)).toBeGreaterThan(5 * moved(doji));
     });
+
+    it('is pulled up by a hammer, a dragonfly or a bullish pin bar, and down by a bearish pin bar', () => {
+        const flat = Array.from({ length: 40 }, (_, i) => c(1000, 1001, 999, 1000.1, i * 60));
+        const after = (candle: TCandle) => candleLines([...flat, { ...candle, epoch: 40 * 60 }]);
+        // Each against a plain candle with the same close and no long wick.
+        const cases: [TCandle, TCandle, 1 | -1][] = [
+            [c(1000.6, 1001.3, 999.2, 1001.2), c(1000.7, 1001.7, 1000.6, 1001.2), 1], // hammer
+            [c(1000, 1000.6, 994, 1000.5), c(1000, 1001, 999.9, 1000.5), 1], // dragonfly doji
+            [c(1000.2, 1001.1, 994, 1001), c(1000.5, 1001.5, 1000.4, 1001), 1], // bullish pin bar
+            [c(1000, 1006, 999.9, 999.95), c(1000.4, 1000.5, 999.4, 999.95), -1], // bearish pin bar
+        ];
+        cases.forEach(([wick, plain, dir]) => {
+            const pulled = after(wick);
+            const base = after(plain);
+            expect(dir * (pulled.fast[40] - base.fast[40])).toBeGreaterThan(0.1);
+            expect(dir * (pulled.slow[40] - base.slow[40])).toBeGreaterThan(0.03);
+        });
+    });
 });
 
 describe('higher-frame dojis in the Candle Reader', () => {

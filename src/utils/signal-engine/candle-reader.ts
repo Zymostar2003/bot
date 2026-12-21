@@ -1,6 +1,7 @@
 import { dojiFrames, dojiState } from './doji-frames';
 import { dojiContext, TDojiContext } from './doji-zones';
 import { TCandle } from './types';
+import { rejectionOf, WICK_REACH } from './wick-rejection';
 
 // Candle Reader: two moving averages that read the candles instead of only averaging closes. A cross of the fast
 // line over the slow one is a Rise/Fall signal for the next candle.
@@ -17,6 +18,9 @@ import { TCandle } from './types';
 //    candle: a clean impulse candle (big body, little overlap) moves it at its fastest period, a doji or an
 //    inside bar barely moves it. The fast line runs between 3 and 10 candles, the slow one between 10 and 30;
 //    both get a final light smoothing.
+//    Wick rejections (utils/signal-engine/wick-rejection.ts: pin bars either way, hammers and dragonfly dojis) pull
+//    harder: their read price is the close pushed half the long wick (times its strength) the way price was
+//    rejected, and they move the lines at least as fast as their wick's share of the range sets.
 // 4. Crosses and context. A cross counts once the lines are 0.1 ATR apart, on a closed candle. It is judged in
 //    its context: the market regime (efficiency ratio and candle overlap: trending, mixed or choppy, shown with
 //    it) and the candle forming on each higher frame (5 m to 1 h, as in the doji table). When candles pile on
@@ -330,7 +334,8 @@ export const candleBasics = (candles: TCandle[]) => {
         return candlePatterns(c, candles[i - 1], features[i], run);
     });
     const structure = candles.map((_, i) => structureScore(features[i], patterns[i]));
-    return { atr, features, patterns, structure };
+    const rejection = candles.map((c, i) => rejectionOf(c, candles[i - 1], atr[i - 1] ?? atr[i]));
+    return { atr, features, patterns, structure, rejection };
 };
 
 type TCandleBasics = ReturnType<typeof candleBasics>;
@@ -378,18 +383,25 @@ const emaOf = (values: number[], period: number) => {
 
 /**
  * The fast and slow lines for every candle: adaptive averages of the read price (close moved by the candle's
- * structure), each candle setting the period between `periods[0]` (clean impulse) and `periods[1]` (doji). While
- * the higher frames are undecided (`doji`, from dojiContext), the lines move at INDECISION_SPEED of that.
+ * structure, or by its long wick on a pin bar, hammer or dragonfly doji), each candle setting the period between
+ * `periods[0]` (clean impulse or strong rejection) and `periods[1]` (doji). While the higher frames are undecided
+ * (`doji`, from dojiContext), the lines move at INDECISION_SPEED of that.
  */
 export const candleLines = (
     candles: TCandle[],
     basics: TCandleBasics = candleBasics(candles),
     doji: TDojiContext[] = []
 ) => {
-    const { atr, features, patterns, structure } = basics;
-    const read_price = candles.map((c, i) => num(c.close) + 0.5 * structure[i] * (atr[i - 1] ?? atr[i]));
+    const { atr, features, patterns, structure, rejection } = basics;
+    const read_price = candles.map((c, i) => {
+        const hit = rejection[i];
+        if (hit) return num(c.close) + hit.dir * WICK_REACH * hit.strength * (num(c.high) - num(c.low));
+        return num(c.close) + 0.5 * structure[i] * (atr[i - 1] ?? atr[i]);
+    });
     const quality = features.map(
-        (f, i) => candleQuality(f, patterns[i]) * (doji[i]?.indecision ? INDECISION_SPEED : 1)
+        (f, i) =>
+            Math.max(candleQuality(f, patterns[i]), rejection[i]?.strength ?? 0) *
+            (doji[i]?.indecision ? INDECISION_SPEED : 1)
     );
     const adaptive = ([fastest, slowest]: readonly [number, number]) => {
         const out: number[] = [];
@@ -488,7 +500,9 @@ export const readCandles = (candles: TCandle[], options: TCandleReaderOptions = 
         if (!crossed || was_unknown || !now) return;
 
         const sign = now === 'RISE' ? 1 : -1;
-        const reversal = read.patterns.some(p => REVERSALS.includes(p) && PATTERN_DIR[p] === sign);
+        const reversal =
+            read.patterns.some(p => REVERSALS.includes(p) && PATTERN_DIR[p] === sign) ||
+            basics.rejection[i]?.dir === sign;
         const frame_bias = read.frames.total ? (read.frames.rise - read.frames.fall) / read.frames.total : 0;
         // A recent doji breakout still holding: crosses its way follow it, crosses against it wait.
         const recent: { dir: TCandleDir; index: number; level: number; frames: number[] } | null = last_breakout;
