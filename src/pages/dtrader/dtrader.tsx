@@ -33,6 +33,12 @@ export const getDTraderUrl = (value = process.env.DTRADER_URL) => {
 // the login is sent only to that origin.
 type TDTraderMessage = { type?: string; account_id?: unknown; balance?: unknown };
 
+// DTrader says 'dtrader:ready' from the top of its page, so a frame that hasn't said it by then never loaded (no
+// connection to DTrader's server, which Chrome shows as a broken-page icon). The tab then offers Retry and tries
+// again by itself, sooner at first, and at once when the connection comes back or the page is shown again.
+export const READY_TIMEOUT_MS = 15_000;
+export const RETRY_DELAYS_MS = [15_000, 30_000, 60_000];
+
 export const handleDTraderMessage = (
     event: MessageEvent<TDTraderMessage>,
     {
@@ -41,13 +47,23 @@ export const handleDTraderMessage = (
         account_id,
         is_dark = false,
         login,
-    }: { origin: string; frame: Window | null | undefined; account_id?: string; is_dark?: boolean; login: () => void }
+        onReady,
+    }: {
+        origin: string;
+        frame: Window | null | undefined;
+        account_id?: string;
+        is_dark?: boolean;
+        login: () => void;
+        onReady?: () => void;
+    }
 ) => {
     if (!frame || event.origin !== origin || event.source !== frame) return;
     const type = event.data?.type;
     // The theme goes with the session, so DTrader starts in this site's light or dark mode.
-    if (type === 'dtrader:ready') shareSessionWith(frame, origin, account_id, { dark: is_dark });
-    else if (type === 'dtrader:login') login();
+    if (type === 'dtrader:ready') {
+        shareSessionWith(frame, origin, account_id, { dark: is_dark });
+        onReady?.();
+    } else if (type === 'dtrader:login') login();
     else if (type === 'dtrader:logout') setOptionsAccessToken(null);
     else if (type === 'dtrader:balance') {
         const { account_id, balance } = event.data ?? {};
@@ -82,6 +98,40 @@ const DTrader = observer(() => {
     // The account picked in the header (Demo unless Real was picked there).
     const account_id = account?.account_id;
 
+    // Whether the current frame has said it loaded. 'failed' after READY_TIMEOUT_MS without it.
+    const [load_state, setLoadState] = React.useState<'loading' | 'ready' | 'failed'>('loading');
+    const failures = React.useRef(0);
+    const frame_key = `${session}:${account_id ?? ''}`;
+    // Wait for the accounts so DTrader opens once, on the right account. Only the first time: the header refreshes
+    // the accounts after every trade to update the balance, and that must not reload DTrader.
+    const waiting_for_accounts = has_token && is_loading_accounts && !accounts.length;
+    const retry = React.useCallback(() => setSession(n => n + 1), []);
+
+    React.useEffect(() => {
+        if (!origin || waiting_for_accounts) return undefined;
+        setLoadState(state => (state === 'failed' ? state : 'loading'));
+        const timer = window.setTimeout(() => {
+            setLoadState(state => (state === 'ready' ? state : 'failed'));
+        }, READY_TIMEOUT_MS);
+        return () => window.clearTimeout(timer);
+    }, [origin, frame_key, waiting_for_accounts]);
+
+    React.useEffect(() => {
+        if (load_state === 'ready') failures.current = 0;
+        if (load_state !== 'failed') return undefined;
+        const delay = RETRY_DELAYS_MS[Math.min(failures.current, RETRY_DELAYS_MS.length - 1)];
+        failures.current += 1;
+        const timer = window.setTimeout(retry, delay);
+        const onVisible = () => document.visibilityState === 'visible' && retry();
+        window.addEventListener('online', retry);
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            window.clearTimeout(timer);
+            window.removeEventListener('online', retry);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [load_state, frame_key, retry]);
+
     React.useEffect(() => {
         if (!origin) return undefined;
         const onMessage = (event: MessageEvent<TDTraderMessage>) =>
@@ -91,6 +141,7 @@ const DTrader = observer(() => {
                 account_id,
                 is_dark: is_dark_mode_on,
                 login: () => startOAuthLogin('/#dtrader').catch(() => undefined),
+                onReady: () => setLoadState('ready'),
             });
         window.addEventListener('message', onMessage);
         return () => window.removeEventListener('message', onMessage);
@@ -112,9 +163,7 @@ const DTrader = observer(() => {
         );
     }
 
-    // Wait for the accounts so DTrader opens once, on the right account. Only the first time: the header refreshes
-    // the accounts after every trade to update the balance, and that must not reload DTrader.
-    if (has_token && is_loading_accounts && !accounts.length) {
+    if (waiting_for_accounts) {
         return (
             <div className='dtrader-tab dtrader-tab--empty'>
                 <p>
@@ -127,12 +176,26 @@ const DTrader = observer(() => {
     return (
         <div className='dtrader-tab'>
             <iframe
-                key={`${session}:${account_id ?? ''}`}
+                key={frame_key}
                 ref={frame}
                 src={url}
                 title={localize('DTrader')}
                 allow='clipboard-write; fullscreen'
             />
+            {load_state === 'failed' && (
+                <div className='dtrader-tab__failed' role='alert'>
+                    <AppIcon name='warning' size={24} />
+                    <p>
+                        <Localize i18n_default_text="DTrader couldn't load. Check your connection." />
+                    </p>
+                    <p className='dtrader-tab__failed-hint'>
+                        <Localize i18n_default_text='Trying again automatically…' />
+                    </p>
+                    <button type='button' className='dtrader-tab__retry' onClick={retry}>
+                        <Localize i18n_default_text='Retry now' />
+                    </button>
+                </div>
+            )}
         </div>
     );
 });

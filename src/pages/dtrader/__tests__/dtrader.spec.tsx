@@ -3,8 +3,8 @@ import { mockStore, StoreProvider } from '@/hooks/useStore';
 import { mock_ws } from '@/utils/mock';
 import { options_account_store } from '@/utils/options-trading/account-store';
 import { hasOptionsAccessToken, setOptionsAccessToken } from '@/utils/options-trading/options-auth';
-import { render, screen } from '@testing-library/react';
-import DTrader, { getDTraderUrl, handleDTraderMessage } from '../dtrader';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import DTrader, { getDTraderUrl, handleDTraderMessage, READY_TIMEOUT_MS, RETRY_DELAYS_MS } from '../dtrader';
 
 const ORIGIN = 'https://dtrader.example.com';
 
@@ -128,5 +128,67 @@ describe('DTrader tab', () => {
         send({ type: 'dtrader:balance', account_id: 'DOT1', balance: '1e9' });
         send({ type: 'dtrader:balance', account_id: 'DOT1', balance: 5 }, 'https://evil.example.com');
         expect(options_account_store.accounts[0].balance).toBe(9490.6);
+    });
+
+    describe('when DTrader does not load', () => {
+        let saved: string | undefined;
+        beforeEach(() => {
+            jest.useFakeTimers();
+            saved = process.env.DTRADER_URL;
+            process.env.DTRADER_URL = ORIGIN;
+        });
+        afterEach(() => {
+            jest.useRealTimers();
+            process.env.DTRADER_URL = saved;
+        });
+
+        const frameEl = () => document.querySelector('iframe') as HTMLIFrameElement;
+        const sayReady = () =>
+            act(() => {
+                window.dispatchEvent(
+                    new MessageEvent('message', {
+                        data: { type: 'dtrader:ready' },
+                        origin: ORIGIN,
+                        source: frameEl().contentWindow,
+                    })
+                );
+            });
+        const wait = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
+
+        it('shows Retry instead of a broken frame, and reloads the frame', () => {
+            renderTab();
+            wait(READY_TIMEOUT_MS - 1);
+            expect(screen.queryByRole('alert')).toBeNull();
+            wait(1);
+            expect(screen.getByText("DTrader couldn't load. Check your connection.")).toBeInTheDocument();
+
+            const first = frameEl();
+            fireEvent.click(screen.getByText('Retry now'));
+            expect(frameEl()).not.toBe(first);
+            // The message stays up while the new frame loads, and goes once DTrader says it is ready.
+            expect(screen.getByRole('alert')).toBeInTheDocument();
+            sayReady();
+            expect(screen.queryByRole('alert')).toBeNull();
+        });
+
+        it('tries again by itself, and when the connection comes back', () => {
+            renderTab();
+            wait(READY_TIMEOUT_MS);
+            const first = frameEl();
+            wait(RETRY_DELAYS_MS[0]);
+            const second = frameEl();
+            expect(second).not.toBe(first);
+            act(() => void window.dispatchEvent(new Event('online')));
+            expect(frameEl()).not.toBe(second);
+        });
+
+        it('stays quiet once DTrader has loaded', () => {
+            renderTab();
+            sayReady();
+            const loaded = frameEl();
+            wait(READY_TIMEOUT_MS * 4);
+            expect(screen.queryByRole('alert')).toBeNull();
+            expect(frameEl()).toBe(loaded);
+        });
     });
 });
