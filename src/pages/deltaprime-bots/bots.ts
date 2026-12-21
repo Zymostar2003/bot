@@ -28,11 +28,12 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
         loadXml: () => import('@/xml/deltaprime/parity-streak-reversal.xml').then(module => module.default),
     },
     {
-        id: 'over-one-recovery',
-        name: 'Over 1 Recovery',
-        description: 'Over 1 with Over 4 recovery',
+        // Over 2, entered only after the last two digits were both 2 or below; Over 4 to recover a loss.
+        id: 'over-two-recovery',
+        name: 'Over 2 Recovery',
+        description: 'Over 2 with Over 4 recovery',
         badge: 'NEW',
-        loadXml: () => import('@/xml/deltaprime/over-one-recovery.xml').then(module => module.default),
+        loadXml: () => import('@/xml/deltaprime/over-two-recovery.xml').then(module => module.default),
     },
     {
         // Buys Over and Under on the same tick ("Purchase two at the same time"): Over 5 + Under 4 by default.

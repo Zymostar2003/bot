@@ -52,7 +52,7 @@ jest.mock(
         virtual: true,
     }
 );
-jest.mock('@/xml/deltaprime/over-one-recovery.xml', () => ({ __esModule: true, default: 'over-one-recovery' }), {
+jest.mock('@/xml/deltaprime/over-two-recovery.xml', () => ({ __esModule: true, default: 'over-two-recovery' }), {
     virtual: true,
 });
 jest.mock('@/xml/deltaprime/over-under-pair.xml', () => ({ __esModule: true, default: 'over-under-pair' }), {
@@ -88,7 +88,7 @@ const blockTypes = (doc: Document) => Array.from(doc.querySelectorAll('block')).
 // The gallery's own bots, by the file each one loads.
 const STANDALONE_BOTS = [
     { id: 'parity-streak-reversal', contract: 'evenodd' },
-    { id: 'over-one-recovery', contract: 'overunder' },
+    { id: 'over-two-recovery', contract: 'overunder' },
     { id: 'over-under-pair', contract: 'overunder' },
 ];
 // The Normal bots tab, which skips ticks between trades.
@@ -389,5 +389,75 @@ describe('DeltaprimeBots sections', () => {
         unmount();
         render(<DeltaprimeBots />);
         expect(screen.getByRole('tab', { name: 'Normal bots' })).toHaveAttribute('aria-selected', 'true');
+    });
+});
+
+describe('Over 2 Recovery bot', () => {
+    const doc = () => parseXml('over-two-recovery.xml');
+    const initialValue = (d: Document, name: string) =>
+        Array.from(d.querySelectorAll('statement[name="INITIALIZATION"] block[type="variables_set"]'))
+            .find(block => block.querySelector(':scope > field[name="VAR"]')?.textContent === name)
+            ?.querySelector(':scope > value[name="VALUE"] field[name="NUM"]')?.textContent;
+
+    // Works out a condition block for the given variables and last digits (oldest first).
+    const evaluate = (block: Element | null | undefined, vars: Record<string, number>, digits: number[]): unknown => {
+        if (!block) throw new Error('missing block');
+        const field = (name: string) => block.querySelector(`:scope > field[name="${name}"]`)?.textContent ?? '';
+        const input = (name: string) =>
+            evaluate(block.querySelector(`:scope > value[name="${name}"] > block`), vars, digits);
+        switch (block.getAttribute('type')) {
+            case 'math_number':
+                return Number(field('NUM'));
+            case 'variables_get':
+                return field('VAR') === 'Digits' ? digits : vars[field('VAR')];
+            case 'last_digit':
+                return digits[digits.length - 1];
+            case 'lists_getIndex': {
+                expect(field('WHERE')).toBe('FROM_END');
+                const list = input('VALUE') as number[];
+                return list[list.length - (input('AT') as number)];
+            }
+            case 'logic_operation':
+                return field('OP') === 'AND' ? input('A') && input('B') : input('A') || input('B');
+            case 'logic_compare': {
+                const [a, b] = [input('A') as number, input('B') as number];
+                return { LTE: a <= b, LT: a < b, GT: a > b, GTE: a >= b, EQ: a === b }[field('OP')];
+            }
+            default:
+                throw new Error(`unexpected block ${block.getAttribute('type')}`);
+        }
+    };
+
+    // Whether Before Purchase buys, and on which branch.
+    const buys = (digits: number[], steps = 0) => {
+        const d = doc();
+        const vars = { 'Entry Prediction': 2, 'Recovery Steps': steps };
+        const if_block = d.querySelector('statement[name="BEFOREPURCHASE_STACK"] block[type="controls_if"]');
+        const branch = (n: number) =>
+            evaluate(if_block?.querySelector(`:scope > value[name="IF${n}"] > block`), vars, digits);
+        if (branch(0)) return 'recovery';
+        if (branch(1)) return 'entry';
+        return false;
+    };
+
+    it('trades Over 2, with Over 4 to recover a loss', () => {
+        const d = doc();
+        expect(initialValue(d, 'Entry Prediction')).toBe('2');
+        expect(initialValue(d, 'Recovery Prediction')).toBe('4');
+        expect(d.querySelector('field[name="TYPE_LIST"]')?.textContent).toBe('DIGITOVER');
+    });
+
+    it('enters only after the last two digits were both 2 or below', () => {
+        expect(buys([7, 1, 2])).toBe('entry');
+        expect(buys([2, 0])).toBe('entry');
+        expect(buys([0, 0, 1])).toBe('entry');
+        expect(buys([5, 2])).toBe(false); // only one
+        expect(buys([1, 3])).toBe(false); // the latest is above
+        expect(buys([2, 9])).toBe(false);
+        expect(buys([3, 4])).toBe(false);
+    });
+
+    it('buys the recovery at once, without waiting', () => {
+        expect(buys([8, 9], 1)).toBe('recovery');
     });
 });
