@@ -53,6 +53,7 @@ export const getScaleMargins = (v_scale: number, min_top = 0) => {
 };
 
 const REJECTION_COLOR = '#d500f9';
+const BODY_COLOR = '#2962ff';
 
 const getDefaultBarSpacing = (width: number) => (width < NARROW_WIDTH ? BAR_SPACING_NARROW : BAR_SPACING_WIDE);
 
@@ -181,6 +182,7 @@ const SignalEngineChart = observer(() => {
         graviton_data,
         pulse_data,
         rejection_data,
+        body_data,
         chart_markers,
         indicator_visibility,
     } = signal_engine;
@@ -191,6 +193,7 @@ const SignalEngineChart = observer(() => {
     const graviton_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const rejection_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
+    const body_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
     const [show_settings, setShowSettings] = React.useState(false);
@@ -297,12 +300,23 @@ const SignalEngineChart = observer(() => {
             priceLineVisible: false,
             priceScaleId: 'right',
         });
+        // Strong-body line, the pin bar / doji line's opposite.
+        const body_series = chart.addLineSeries({
+            color: BODY_COLOR,
+            lineWidth: 2,
+            lineStyle: LineStyle.Solid,
+            crosshairMarkerVisible: false,
+            lastValueVisible: true,
+            priceLineVisible: false,
+            priceScaleId: 'right',
+        });
 
         chart_ref.current = chart;
         candle_series_ref.current = candle_series;
         graviton_series_ref.current = graviton_series;
         pulse_series_ref.current = pulse_series;
         rejection_series_ref.current = rejection_series;
+        body_series_ref.current = body_series;
 
         return () => {
             chart.remove();
@@ -311,6 +325,7 @@ const SignalEngineChart = observer(() => {
             graviton_series_ref.current = null;
             pulse_series_ref.current = null;
             rejection_series_ref.current = null;
+            body_series_ref.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -334,6 +349,7 @@ const SignalEngineChart = observer(() => {
         graviton_series_ref.current?.applyOptions({ priceFormat: price_format });
         pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
         rejection_series_ref.current?.applyOptions({ priceFormat: price_format });
+        body_series_ref.current?.applyOptions({ priceFormat: price_format });
         // No forced auto-fit here: it would undo the user's own vertical zoom on every tick.
         candle_series.setData(data);
 
@@ -364,6 +380,13 @@ const SignalEngineChart = observer(() => {
         if (!rejection_series) return;
         rejection_series.setData(indicator_visibility.rejection ? toLineData(rejection_data) : []);
     }, [rejection_data, indicator_visibility.rejection]);
+
+    // ── Strong-body line ──
+    React.useEffect(() => {
+        const body_series = body_series_ref.current;
+        if (!body_series) return;
+        body_series.setData(indicator_visibility.body ? toLineData(body_data) : []);
+    }, [body_data, indicator_visibility.body]);
 
     // ── Graviton×Pulse crossover markers (reference: _fireGravitonPulseSignal, line 12730) ──
     React.useEffect(() => {
@@ -406,6 +429,18 @@ const SignalEngineChart = observer(() => {
                     onClick={() => signal_engine.toggleIndicator('rejection')}
                 >
                     ✚
+                </button>
+                <button
+                    type='button'
+                    aria-label={localize('Strong-body line')}
+                    title={localize('Strong-body line: while shown, a cross needs price on its side')}
+                    aria-pressed={indicator_visibility.body}
+                    className={`signal-engine-chart__body-toggle${
+                        indicator_visibility.body ? ' signal-engine-chart__body-toggle--active' : ''
+                    }`}
+                    onClick={() => signal_engine.toggleIndicator('body')}
+                >
+                    ▮
                 </button>
                 <button
                     type='button'

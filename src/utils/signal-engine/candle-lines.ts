@@ -1,5 +1,7 @@
 import { TCandle } from './types';
 
+// Two candle lines that confirm Graviton × Pulse crosses.
+//
 // Pin bar / doji rejection line.
 //
 // Every candle has a "rejection price" read from its high, open, low and close: where the market pushed and got
@@ -8,13 +10,20 @@ import { TCandle } from './types';
 // much of its range is wick rather than body, so strong pin bars and dojis steer the line and plain full-bodied
 // candles barely move it. The line is the weighted average of those prices over the last PERIOD candles.
 //
-// It confirms Graviton × Pulse: a cross up counts only with price above the line, a cross down only with price
-// below it.
+// Strong-body line (its opposite). Each candle counts by how much of its range is body: full-bodied momentum
+// candles (marubozu) steer it and pin bars and dojis barely move it. Its price is the candle's close, where the
+// side that won the candle left it. Same weighted average over the last PERIOD candles.
+//
+// Each line confirms Graviton × Pulse the same way: a cross up counts only with price above the line, a cross down
+// only with price below it.
 
-export type TRejectionPoint = { time: number; value: number };
-export type TRejection = { price: number; weight: number };
+export type TCandleLinePoint = { time: number; value: number };
+export type TRejectionPoint = TCandleLinePoint;
+export type TCandlePart = { price: number; weight: number };
+export type TRejection = TCandlePart;
 
 export const REJECTION_PERIOD = 20;
+export const BODY_PERIOD = 20;
 // Even a candle with no wicks counts a little, so the line never stops on a run of full-bodied candles.
 const MIN_WEIGHT = 0.05;
 
@@ -32,10 +41,18 @@ export const rejectionOf = (candle: TCandle): TRejection => {
     return { price, weight: Math.max(MIN_WEIGHT, (upper + lower) / range) };
 };
 
-export const calcRejectionLine = (candles: TCandle[], period = REJECTION_PERIOD): TRejectionPoint[] => {
+export const bodyOf = (candle: TCandle): TCandlePart => {
+    const { open, high, low, close } = candle;
+    const range = high - low;
+    if (!(range > 0)) return { price: close, weight: MIN_WEIGHT };
+    return { price: close, weight: Math.max(MIN_WEIGHT, Math.abs(close - open) / range) };
+};
+
+// Weighted moving average of each candle's price, over the last `period` candles.
+const weightedLine = (candles: TCandle[], partOf: (c: TCandle) => TCandlePart, period: number) => {
     const size = Math.max(1, Math.floor(period));
-    const parts = candles.map(rejectionOf);
-    const points: TRejectionPoint[] = [];
+    const parts = candles.map(partOf);
+    const points: TCandleLinePoint[] = [];
     let sum_wp = 0;
     let sum_w = 0;
     parts.forEach((part, i) => {
@@ -49,6 +66,11 @@ export const calcRejectionLine = (candles: TCandle[], period = REJECTION_PERIOD)
     });
     return points;
 };
+
+export const calcRejectionLine = (candles: TCandle[], period = REJECTION_PERIOD) =>
+    weightedLine(candles, rejectionOf, period);
+
+export const calcBodyLine = (candles: TCandle[], period = BODY_PERIOD) => weightedLine(candles, bodyOf, period);
 
 /** A cross up needs price above the line, a cross down price below it. No line yet: nothing to confirm against. */
 export const confirmsCross = (dir: 'BUY' | 'SELL', price: number, line_value: number | undefined) => {

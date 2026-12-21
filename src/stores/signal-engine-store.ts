@@ -13,6 +13,7 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
+import { calcBodyLine, calcRejectionLine, confirmsCross, TCandleLinePoint } from '@/utils/signal-engine/candle-lines';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import {
     cleanLineSettings,
@@ -26,7 +27,6 @@ import {
     TPulseSettings,
 } from '@/utils/signal-engine/line-settings';
 import { calcPulse } from '@/utils/signal-engine/pulse';
-import { calcRejectionLine, confirmsCross, TRejectionPoint } from '@/utils/signal-engine/rejection-line';
 import {
     efficiencyRatio,
     evaluateLastCross,
@@ -49,7 +49,7 @@ import {
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-type TIndicatorKey = 'graviton' | 'pulse' | 'rejection';
+type TIndicatorKey = 'graviton' | 'pulse' | 'rejection' | 'body';
 
 type TIndicatorVisibility = Record<TIndicatorKey, boolean>;
 
@@ -70,8 +70,9 @@ export default class SignalEngineStore {
     granularity = 60;
     tick_history: TTick[] = [];
     candle_history: TCandle[] = [];
-    // rejection: the pin bar / doji line. While it's shown, a cross fires only with price on its side.
-    indicator_visibility: TIndicatorVisibility = { graviton: true, pulse: true, rejection: true };
+    // rejection: the pin bar / doji line; body: its opposite, the strong-body line. While either is shown, a cross
+    // fires only with price on its side.
+    indicator_visibility: TIndicatorVisibility = { graviton: true, pulse: true, rejection: true, body: true };
     // Graviton and Pulse settings (⚙ on the chart), kept on this device.
     line_settings: TLineSettings = loadLineSettings();
 
@@ -111,6 +112,7 @@ export default class SignalEngineStore {
             graviton_data: computed,
             pulse_data: computed,
             rejection_data: computed,
+            body_data: computed,
             market_options: computed,
             symbol_options: computed,
             setSymbol: action.bound,
@@ -194,9 +196,13 @@ export default class SignalEngineStore {
         return calcPulse(this.candle_history, pulseOptions(pulse, period));
     }
 
-    // Pin bar / doji rejection line (utils/signal-engine/rejection-line.ts).
-    get rejection_data(): TRejectionPoint[] {
+    // Pin bar / doji rejection line and the strong-body line (utils/signal-engine/candle-lines.ts).
+    get rejection_data(): TCandleLinePoint[] {
         return calcRejectionLine(this.candle_history);
+    }
+
+    get body_data(): TCandleLinePoint[] {
+        return calcBodyLine(this.candle_history);
     }
 
     // The trader's settings for the Smart engine, besides the two periods it tunes.
@@ -238,18 +244,27 @@ export default class SignalEngineStore {
         const pulse = calcPulse(closed, { ...options.pulse, period: tuning.config.pulse_period });
         const judged = evaluateLastCross(closed, graviton, pulse, tuning);
         if (!judged) return;
-        const signal = this.confirmWithRejectionLine(judged, closed);
+        const signal = this.confirmWithCandleLines(judged, closed);
         this.last_smart_signal = signal;
         if (signal.fired) this.fireCrossSignal(signal.dir, +last.close, signal.confidence, last.epoch);
     };
 
-    // While the pin bar / doji line is shown, a cross up needs the close above it and a cross down below it.
-    confirmWithRejectionLine = (signal: TSmartSignal, closed: TCandle[]): TSmartSignal => {
-        if (!signal.fired || !this.indicator_visibility.rejection) return signal;
-        const line = calcRejectionLine(closed);
-        const last = closed[closed.length - 1];
-        if (confirmsCross(signal.dir, +last.close, line[line.length - 1]?.value)) return signal;
-        return { ...signal, fired: false, reason: 'Price on the wrong side of the pin bar / doji line' };
+    // Each candle line that's shown must agree: a cross up needs the close above it, a cross down below it.
+    confirmWithCandleLines = (signal: TSmartSignal, closed: TCandle[]): TSmartSignal => {
+        if (!signal.fired) return signal;
+        const close = +closed[closed.length - 1].close;
+        const lines = [
+            { shown: this.indicator_visibility.rejection, calc: calcRejectionLine, name: 'pin bar / doji line' },
+            { shown: this.indicator_visibility.body, calc: calcBodyLine, name: 'strong-body line' },
+        ];
+        for (const { shown, calc, name } of lines) {
+            if (!shown) continue;
+            const line = calc(closed);
+            if (!confirmsCross(signal.dir, close, line[line.length - 1]?.value)) {
+                return { ...signal, fired: false, reason: `Price on the wrong side of the ${name}` };
+            }
+        }
+        return signal;
     };
 
     resetSmartLines = () => {

@@ -1,4 +1,4 @@
-import { calcRejectionLine, confirmsCross, rejectionOf } from '../rejection-line';
+import { bodyOf, calcBodyLine, calcRejectionLine, confirmsCross, rejectionOf } from '../candle-lines';
 
 const candle = (open: number, high: number, low: number, close: number, epoch = 0) => ({
     epoch,
@@ -8,7 +8,7 @@ const candle = (open: number, high: number, low: number, close: number, epoch = 
     close,
 });
 
-describe('rejection-line', () => {
+describe('candle-lines', () => {
     it('puts a hammer near its low and a shooting star near its high', () => {
         const hammer = rejectionOf(candle(9.5, 10, 0, 10));
         expect(hammer.price).toBeLessThan(2);
@@ -51,5 +51,27 @@ describe('rejection-line', () => {
         expect(confirmsCross('SELL', 9, 10)).toBe(true);
         expect(confirmsCross('SELL', 11, 10)).toBe(false);
         expect(confirmsCross('BUY', 9, undefined)).toBe(true);
+    });
+
+    it('counts strong-body candles at their close, and barely counts pin bars and dojis', () => {
+        expect(bodyOf(candle(0, 10, 0, 10))).toEqual({ price: 10, weight: 1 });
+        expect(bodyOf(candle(10, 10.5, -0.5, 0))).toEqual({ price: 0, weight: 10 / 11 });
+        expect(bodyOf(candle(5, 10, 0, 5)).weight).toBe(0.05);
+        expect(bodyOf(candle(9.5, 10, 0, 10)).weight).toBe(0.05);
+        expect(bodyOf(candle(5, 5, 5, 5))).toEqual({ price: 5, weight: 0.05 });
+    });
+
+    it('averages closes by body strength', () => {
+        const candles = [
+            candle(0, 10, 0, 10, 1), // marubozu up, close 10, weight 1
+            candle(5, 10, 0, 5, 2), // doji, close 5, weight 0.05
+            candle(10, 10, 4, 4, 3), // strong down, close 4, weight 1
+        ];
+        const line = calcBodyLine(candles, 2);
+        expect(line.map(p => p.time)).toEqual([2, 3]);
+        expect(line[0].value).toBeCloseTo((10 + 0.05 * 5) / 1.05);
+        expect(line[1].value).toBeCloseTo((0.05 * 5 + 4) / 1.05);
+        // The opposite of the pin bar / doji line on the same candles.
+        expect(calcRejectionLine(candles, 2)[0].value).toBeLessThan(line[0].value);
     });
 });
