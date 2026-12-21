@@ -55,7 +55,7 @@
         display: flex;
         gap: 0.6rem;
 
-        // All three buttons share the settings gear's look: no frame, a faint backdrop so they stay
+        // All the buttons share the settings gear's look: no frame, a faint backdrop so they stay
         // readable over the candles, and colour (not a border) for "on".
         button {
             display: flex;
@@ -81,6 +81,16 @@
         button.signal-engine-chart__digits-toggle {
             font-size: 1.4rem;
             font-weight: 700;
+        }
+
+        button.signal-engine-chart__rejection-toggle {
+            font-size: 1.6rem;
+        }
+
+        // Same colour as the line it shows.
+        button.signal-engine-chart__rejection-toggle--active {
+            color: #d500f9;
+            background: rgb(213 0 249 / 12%);
         }
 
         button.signal-engine-chart__settings-toggle--active {
