@@ -40,26 +40,6 @@ type TNotifyData = {
     variable_name?: string;
 } & TMessage;
 
-export interface IJournalStore {
-    is_filter_dialog_visible: boolean;
-    journal_filters: string[];
-    filters: { id: string; label: string }[];
-    unfiltered_messages: TMessageItem[];
-    toggleFilterDialog: () => void;
-    onLogSuccess: (message: TlogSuccess) => void;
-    onError: (message: Error | string) => void;
-    onNotify: (data: TNotifyData) => void;
-    pushMessage: (message: string, message_type: string, className: string, extra?: TExtra) => void;
-    filtered_messages: TMessageItem[];
-    getServerTime: () => Date;
-    playAudio: (sound: string) => void;
-    checked_filters: string[];
-    filterMessage: (checked: boolean, item_id: string) => void;
-    clear: () => void;
-    registerReactions: () => void;
-    restoreStoredJournals: () => void;
-}
-
 export default class JournalStore {
     root_store: RootStore;
     core: RootStore['core'];

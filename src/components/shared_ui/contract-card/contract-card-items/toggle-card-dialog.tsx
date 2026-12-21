@@ -11,7 +11,7 @@ import ContractCardDialog from './contract-card-dialog';
 import ContractUpdateForm, { TGeneralContractCardBodyProps } from './contract-update-form';
 import './sass/contract-card-dialog.scss';
 
-export type TToggleCardDialogProps = Pick<
+type TToggleCardDialogProps = Pick<
     TGeneralContractCardBodyProps,
     | 'addToast'
     | 'current_focus'

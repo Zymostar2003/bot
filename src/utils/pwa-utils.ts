@@ -282,7 +282,7 @@ const SW_ON_KEY = 'sw_enabled';
 const isAndroid = () => /Android/i.test(navigator.userAgent);
 
 /** Handles ?sw=off / ?sw=on and the Android default. Returns true when the service worker must stay off. */
-export const applyServiceWorkerSwitch = async (): Promise<boolean> => {
+const applyServiceWorkerSwitch = async (): Promise<boolean> => {
     let is_off = false;
     try {
         const param = new URLSearchParams(window.location.search).get('sw');
@@ -322,27 +322,6 @@ export const applyServiceWorkerSwitch = async (): Promise<boolean> => {
 
 export const registerPWA = () => pwaManager.registerServiceWorker();
 export const showInstallPrompt = () => pwaManager.showInstallPrompt();
-export const canInstallPWA = () => pwaManager.canInstall();
-export const isPWAInstalled = () => pwaManager.isInstalled();
-export const isPWAStandalone = () => pwaManager.isStandalone();
-export const getPWAInstallState = () => pwaManager.getInstallState();
-export const onPWAInstallStateChange = (callback: (canInstall: boolean) => void) =>
-    pwaManager.onInstallStateChange(callback);
-export const onPWAUpdateAvailable = (callback: () => void) => pwaManager.onUpdateAvailable(callback);
-export const updatePWA = () => pwaManager.updateApp();
-export const isSafariDesktopBrowser = () => isSafari() && window.innerWidth > 768;
-export const isUnsupportedPWABrowser = () => !(/Chrome/.test(navigator.userAgent) && !isFirefox() && !isSafari());
-export const isChromeOnlyPWA = () => /Chrome/.test(navigator.userAgent) && !isFirefox() && !isSafari();
-
-// Mobile source detection utilities
-export const isMobileSource = (): boolean => {
-    const urlParams = new URLSearchParams(window.location.search);
-    return urlParams.get('source') === 'mobile';
-};
-
-export const isPWALaunch = (): boolean => {
-    return pwaManager.isStandalone() && isMobileSource();
-};
 
 export const getMobileSourceInfo = () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -358,16 +337,16 @@ export const getMobileSourceInfo = () => {
 };
 
 // PWA Modal timing utilities
-export const PWA_MODAL_STORAGE_KEY = 'pwa-modal-timing';
+const PWA_MODAL_STORAGE_KEY = 'pwa-modal-timing';
 
-export interface PWAModalTiming {
+interface PWAModalTiming {
     lastShown?: string;
     dismissCount: number;
     firstVisit?: string;
     hasBeenShown: boolean;
 }
 
-export const getPWAModalTiming = (): PWAModalTiming => {
+const getPWAModalTiming = (): PWAModalTiming => {
     try {
         const stored = localStorage.getItem(PWA_MODAL_STORAGE_KEY);
         if (stored) {
@@ -383,54 +362,12 @@ export const getPWAModalTiming = (): PWAModalTiming => {
     };
 };
 
-export const setPWAModalTiming = (timing: PWAModalTiming): void => {
+const setPWAModalTiming = (timing: PWAModalTiming): void => {
     try {
         localStorage.setItem(PWA_MODAL_STORAGE_KEY, JSON.stringify(timing));
     } catch (error) {
         console.warn('[PWA] Failed to save modal timing data:', error);
     }
-};
-
-export const shouldShowPWAModal = (): boolean => {
-    const timing = getPWAModalTiming();
-    const now = new Date();
-
-    // Don't show if already installed
-    if (pwaManager.isStandalone()) {
-        return false;
-    }
-
-    // Only show PWA modal on Chrome browsers
-    const isChrome = /Chrome/.test(navigator.userAgent) && !isFirefox() && !isSafari();
-    if (!isChrome) {
-        return false;
-    }
-
-    // Don't show on mobile (only desktop)
-    if (pwaManager.isMobile()) {
-        return false;
-    }
-
-    // Show on first visit if never shown before
-    if (!timing.hasBeenShown && !timing.firstVisit) {
-        return true;
-    }
-
-    // Don't show if dismissed more than 3 times
-    if (timing.dismissCount >= 3) {
-        return false;
-    }
-
-    // Don't show if shown in the last 7 days
-    if (timing.lastShown) {
-        const lastShown = new Date(timing.lastShown);
-        const daysSinceLastShown = (now.getTime() - lastShown.getTime()) / (1000 * 60 * 60 * 24);
-        if (daysSinceLastShown < 7) {
-            return false;
-        }
-    }
-
-    return true;
 };
 
 export const markPWAModalShown = (): void => {
@@ -454,5 +391,3 @@ export const markPWAModalDismissed = (): void => {
         lastShown: new Date().toISOString(),
     });
 };
-
-export default pwaManager;

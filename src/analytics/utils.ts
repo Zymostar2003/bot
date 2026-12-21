@@ -1,9 +1,9 @@
 import { STRATEGIES } from '../pages/bot-builder/quick-strategy/config';
 import { STORED_ITEM_NOT_FOUND, TFormStrategy } from './constants';
 
-export const rudderstack_text_error = 'Rudderstack: unable to get dropdown text';
+const rudderstack_text_error = 'Rudderstack: unable to get dropdown text';
 
-export const getRsDropdownTextFromLocalStorage = () => {
+const getRsDropdownTextFromLocalStorage = () => {
     try {
         return JSON.parse(localStorage?.getItem('qs-analytics') ?? '{}');
     } catch (error) {
@@ -16,8 +16,6 @@ export const getRsDropdownTextFromLocalStorage = () => {
 const hasStoredText = (parameter: string) => parameter && parameter !== STORED_ITEM_NOT_FOUND;
 
 export const getRsStrategyType = (selected_strategy: string) => STRATEGIES()[selected_strategy]?.rs_strategy_name;
-
-export const getQsActiveTabString = (tab: string) => (tab === 'TRADE_PARAMETERS' ? 'trade parameters' : 'learn more');
 
 enum LOAD_MODAL_TABS_VALUE {
     recent = 'recent',

@@ -13,7 +13,7 @@ export enum DRAGGABLE_CONSTANTS {
 export const SAFETY_MARGIN = 5;
 export const EXTRA_BOTTOM_RIGHT_SAFETY_MARGIN = 2;
 
-export type TCalculateWidth = {
+type TCalculateWidth = {
     prevWidth: number;
     leftOffset: number;
     boundaryRect: DOMRect | undefined;
@@ -25,7 +25,7 @@ export type TCalculateWidth = {
     self: DOMRect | undefined;
 };
 
-export type TCalculateHeight = {
+type TCalculateHeight = {
     prevHeight: number;
     topOffset: number;
     boundaryRect: DOMRect | undefined;
@@ -37,7 +37,7 @@ export type TCalculateHeight = {
     self: DOMRect | undefined;
 };
 
-export type TCalculateZindex = {
+type TCalculateZindex = {
     setZIndex: (zIndex: number) => void;
 };
 

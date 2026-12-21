@@ -36,29 +36,14 @@
 // All of this reads past ticks. Synthetic index digits come from a random number generator, so no
 // rule can promise the next digit; the self-check is there to show how the calls have really done.
 
-import {
-    analyseWindows,
-    CONFIRM_TICKS,
-    pickKey,
-    signalText,
-    TAverageSignal,
-    TDigitGroup,
-} from '@/utils/agent/average-analysis';
+import { analyseWindows, pickKey, signalText, TAverageSignal, TDigitGroup } from '@/utils/agent/average-analysis';
 import type { TDigitContract } from '@/utils/agent/even-odd-bot';
-import { backtestSignal, evaluateSignalAt, isSupported, parityOf, prefixCounts } from '@/utils/agent/even-odd-signal';
+import { backtestSignal, evaluateSignalAt, isSupported, prefixCounts } from '@/utils/agent/even-odd-signal';
 import type { TContractType, TScoreResult } from '@/utils/scanner/types';
 
 export type TSourceId = 'av' | 'stats' | 'delta' | 'scanner' | 'now' | 'balance';
 export const SOURCE_IDS: TSourceId[] = ['av', 'stats', 'delta', 'scanner', 'now', 'balance'];
-export const SOURCE_LABEL: Record<TSourceId, string> = {
-    av: 'Av',
-    stats: 'Stats',
-    delta: 'Δ',
-    scanner: 'Scanner',
-    now: 'Now',
-    balance: 'Balance',
-};
-export const BASE_WEIGHTS: Record<TSourceId, number> = {
+const BASE_WEIGHTS: Record<TSourceId, number> = {
     av: 1,
     stats: 1.2,
     delta: 0.6,
@@ -67,31 +52,31 @@ export const BASE_WEIGHTS: Record<TSourceId, number> = {
     balance: 1.3,
 };
 
-export const LIVE_WINDOWS = [1000, 500, 300, 100, 50];
+const LIVE_WINDOWS = [1000, 500, 300, 100, 50];
 // The replay must leave room for many past ticks inside the ~1200 kept in memory, so it skips the
 // 1000 window.
-export const REPLAY_WINDOWS = [500, 300, 100, 50];
+const REPLAY_WINDOWS = [500, 300, 100, 50];
 
 /** Ticks a candidate must hold before the AI node calls it ready. Simulated: 3 instead of 10 gives
  * about 3× as many signals, each within a few ticks of the setup, and keeps most of the edge. */
 export const READY_TICKS = 3;
-export const READY_CONSENSUS = 0.3;
+const READY_CONSENSUS = 0.3;
 export const WATCH_CONSENSUS = 0.1;
-export const MIN_AGREE = 3;
+const MIN_AGREE = 3;
 // A balance call stands on two branches: a clear lead (Av) and a record that this asset balances back.
-export const MIN_AGREE_BALANCE = 2;
-export const STRONG_AGAINST = -0.4;
+const MIN_AGREE_BALANCE = 2;
+const STRONG_AGAINST = -0.4;
 // A vote counts as for or against when it is at least this far from zero.
 export const VOTE_DEADBAND = 0.15;
 // Past calls needed before the self-check has a say.
-export const MIN_CHECK_CALLS = 8;
+const MIN_CHECK_CALLS = 8;
 // The balance branch switches the call to the balancing side only on clear evidence: at least this
 // many past setups like the current one, with the leading side winning this far below fair.
-export const MIN_FLIP_SAMPLES = 40;
-export const FLIP_Z = 2.2;
+const MIN_FLIP_SAMPLES = 40;
+const FLIP_Z = 2.2;
 // Momentum: the latest NOW_SHORT ticks against the latest NOW_LONG.
-export const NOW_SHORT = 50;
-export const NOW_LONG = 300;
+const NOW_SHORT = 50;
+const NOW_LONG = 300;
 // Samples needed before a branch's learned weight moves from its base weight.
 const MIN_LEARN_SAMPLES = 20;
 
@@ -423,7 +408,7 @@ const emptyCheck = (): TSelfCheck => ({ calls: 0, hits: 0, expected: 0, variance
 export const voteScore = (value: number, won: boolean, fair_p: number) =>
     (Math.sign(value) * ((won ? 1 : 0) - fair_p)) / Math.sqrt(fair_p * (1 - fair_p));
 
-export const addTally = (tally: TSourceTally, value: number, won: boolean, fair_p: number) => {
+const addTally = (tally: TSourceTally, value: number, won: boolean, fair_p: number) => {
     if (Math.abs(value) < VOTE_DEADBAND) return;
     tally.n += 1;
     tally.s += voteScore(value, won, fair_p);
@@ -505,7 +490,7 @@ export const replayBrain = (digits: number[], windows: number[] = REPLAY_WINDOWS
     return { sources, checks, phases };
 };
 
-export type TBrainInput = {
+type TBrainInput = {
     digits: number[];
     /** The Scanner's scores for the digit contracts on the same ticks, if available. */
     scanner?: TScannerScores;
@@ -648,5 +633,3 @@ export const heldOf = (report: TBrainReport) =>
 
 export const isWin = (pick: Pick<TBrainPick, 'contract' | 'barrier'>, digit: number) =>
     winningDigits(pick.contract, pick.barrier).includes(digit);
-
-export { CONFIRM_TICKS, parityOf };

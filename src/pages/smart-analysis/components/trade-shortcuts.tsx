@@ -13,7 +13,7 @@ import { TSaContractType } from '@/utils/smart-analysis/types';
 
 type TShortcut = { contract: TBotContract; label: string; tone: 'up' | 'down' };
 
-export const SHORTCUTS: Record<TSaContractType, TShortcut[]> = {
+const SHORTCUTS: Record<TSaContractType, TShortcut[]> = {
     rise_fall: [
         { contract: 'CALL', label: 'Rise', tone: 'up' },
         { contract: 'PUT', label: 'Fall', tone: 'down' },
@@ -42,7 +42,7 @@ const NEEDS_DIGIT: Record<TSaContractType, boolean> = {
 const DIGITS = Array.from({ length: 10 }, (_, i) => i);
 
 /** Over 9 and Under 0 can never win, so Deriv refuses them. */
-export const isPossible = (contract: TBotContract, digit: number | null) =>
+const isPossible = (contract: TBotContract, digit: number | null) =>
     !(contract === 'DIGITOVER' && digit === 9) && !(contract === 'DIGITUNDER' && digit === 0);
 
 const TradeShortcuts = observer(() => {

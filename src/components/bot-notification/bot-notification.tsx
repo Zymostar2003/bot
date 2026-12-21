@@ -2,7 +2,7 @@ import React from 'react';
 import { toast } from 'react-toastify';
 import { notification_style, TAction, TNotificationContent, TNotificationStyle } from './bot-notification-utils';
 
-export const NotificationContent: React.FC<TNotificationContent> = ({ message, primary_action, closeToast }) => {
+const NotificationContent: React.FC<TNotificationContent> = ({ message, primary_action, closeToast }) => {
     React.useEffect(() => {
         const handleToastVisibility = () => {
             if (document.visibilityState === 'hidden') {

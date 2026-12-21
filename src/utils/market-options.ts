@@ -1,13 +1,7 @@
 import { ActiveSymbols } from '@deriv/api-types';
 
-// Market and asset dropdown options built from the full `active_symbols` list, the same list the
-// Charts tab offers: every market (Derived, Forex, Stock Indices, Commodities, Cryptocurrencies),
-// Derived first and the rest in alphabetical order, each market's assets grouped by submarket.
-
-export type TActiveSymbol = ActiveSymbols[number];
-
-export type TMarketOption = { text: string; value: string };
-export type TSymbolOption = { text: string; value: string; group: string };
+type TMarketOption = { text: string; value: string };
+type TSymbolOption = { text: string; value: string; group: string };
 
 export const DERIVED_MARKET = 'synthetic_index';
 

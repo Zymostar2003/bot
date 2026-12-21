@@ -5,7 +5,7 @@ import { TContractInfo } from '@/components/shared/utils/contract/contract-types
 import { Button } from '@deriv-com/ui';
 import { TGetCardLables } from '../../types';
 
-export type TContractCardSellProps = {
+type TContractCardSellProps = {
     contract_info: TContractInfo;
     getCardLabels: TGetCardLables;
     is_sell_requested: boolean;

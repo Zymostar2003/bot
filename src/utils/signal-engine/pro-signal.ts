@@ -15,7 +15,7 @@ export function dPcts(fullHistory: TFullHistoryTick[], n: number): TDigitPct[] {
     return counts.map((c, d) => ({ digit: d, count: c, pct: (c / total) * 100 }));
 }
 
-export function driftOf(fullHistory: TFullHistoryTick[], d: number, longN?: number, shortN?: number): number {
+function driftOf(fullHistory: TFullHistoryTick[], d: number, longN?: number, shortN?: number): number {
     const ln = longN || 1000;
     const sn = shortN || 50;
     return dPcts(fullHistory, sn)[d].pct - dPcts(fullHistory, ln)[d].pct;
@@ -45,38 +45,13 @@ export function rsiCalc(prices: number[], p?: number): number | null {
     return al === 0 ? 100 : 100 - 100 / (1 + ag / al);
 }
 
-export function stdDev(vals: number[]): number {
+function stdDev(vals: number[]): number {
     if (!vals.length) return 0;
     const m = vals.reduce((a, b) => a + b, 0) / vals.length;
     return Math.sqrt(vals.reduce((a, b) => a + Math.pow(b - m, 2), 0) / vals.length);
 }
 
-export function curStreak(
-    fullHistory: TFullHistoryTick[],
-    candleHistory: TCandle[]
-): { type: 'RISE' | 'FALL' | 'N/A'; len: number } {
-    // Uses candleHistory so it follows switched asset AND respects timeframe
-    const useCandles = candleHistory.length >= 3;
-    const hist: Array<TCandle | TFullHistoryTick> = useCandles ? candleHistory : fullHistory;
-    if (!hist.length) return { type: 'N/A', len: 0 };
-    const last = hist[hist.length - 1];
-    const isRise = useCandles
-        ? parseFloat(String((last as TCandle).close)) >= parseFloat(String((last as TCandle).open))
-        : (last as TFullHistoryTick).diff >= 0;
-    const type: 'RISE' | 'FALL' = isRise ? 'RISE' : 'FALL';
-    let len = 1;
-    for (let si = hist.length - 2; si >= 0; si--) {
-        const item = hist[si];
-        const r2 = useCandles
-            ? parseFloat(String((item as TCandle).close)) >= parseFloat(String((item as TCandle).open))
-            : (item as TFullHistoryTick).diff >= 0;
-        if ((r2 ? 'RISE' : 'FALL') === type) len++;
-        else break;
-    }
-    return { type, len };
-}
-
-export function consecDir(fullHistory: TFullHistoryTick[], candleHistory: TCandle[]): { rise: number; fall: number } {
+function consecDir(fullHistory: TFullHistoryTick[], candleHistory: TCandle[]): { rise: number; fall: number } {
     // Uses candleHistory for candle direction (asset + timeframe aware)
     const useCandles = candleHistory.length >= 3;
     const hist: Array<TCandle | TFullHistoryTick> = useCandles ? candleHistory : fullHistory;
@@ -98,7 +73,7 @@ export function consecDir(fullHistory: TFullHistoryTick[], candleHistory: TCandl
     return { rise: rC, fall: fC };
 }
 
-export function consecEO(fullHistory: TFullHistoryTick[]): { even: number; odd: number } {
+function consecEO(fullHistory: TFullHistoryTick[]): { even: number; odd: number } {
     let eC = 0,
         oC = 0;
     for (let i = fullHistory.length - 1; i >= 0; i--) {
@@ -114,7 +89,7 @@ export function consecEO(fullHistory: TFullHistoryTick[]): { even: number; odd: 
     return { even: eC, odd: oC };
 }
 
-export function shannonEnt(fullHistory: TFullHistoryTick[]): number {
+function shannonEnt(fullHistory: TFullHistoryTick[]): number {
     const sample = dPcts(fullHistory, 1000);
     const H = sample.reduce((a, t) => {
         const p = t.pct / 100;
@@ -133,14 +108,14 @@ export function iframeZScore(observed: number, n: number, p: number): number {
     return sigma < 0.001 ? 0 : (observed - mu) / sigma;
 }
 
-export function iframeChi2(a: number, b: number): number {
+function iframeChi2(a: number, b: number): number {
     const total = a + b;
     if (total < 2) return 0;
     const exp = total / 2;
     return ((a - exp) * (a - exp) + (b - exp) * (b - exp)) / exp;
 }
 
-export function iframeHysteresis(state: THysteresisState, key: keyof THysteresisState, rawDir: string): string {
+function iframeHysteresis(state: THysteresisState, key: keyof THysteresisState, rawDir: string): string {
     const s = state[key];
     if (s.dir === null) {
         s.dir = rawDir;

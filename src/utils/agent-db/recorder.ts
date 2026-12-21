@@ -5,7 +5,7 @@
 import { buildRecord, resolveRecord, TRecordInput, TTickRecord } from './record';
 import { TAgentStore } from './store';
 
-export const RECENT_KEEP = 2000;
+const RECENT_KEEP = 2000;
 
 export class TickRecorder {
     readonly symbol: string;

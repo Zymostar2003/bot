@@ -853,7 +853,7 @@ type TSocketEndpoints = {
 
 export type TSocketEndpointNames = keyof TSocketEndpoints;
 
-export type TSocketError<T extends TSocketEndpointNames> = {
+type TSocketError<T extends TSocketEndpointNames> = {
     /**
      * Echo of the request made.
      */

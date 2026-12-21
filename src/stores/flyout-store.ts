@@ -4,7 +4,7 @@ import { config } from '@/external/bot-skeleton';
 import GTM from '@/utils/gtm';
 import RootStore from './root-store';
 
-export interface IFlyoutStore {
+interface IFlyoutStore {
     block_listeners: unknown[];
     block_workspaces: Element[];
     flyout_min_width: number;

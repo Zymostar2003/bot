@@ -12,15 +12,15 @@ import {
 import { getStrategyType } from '../analytics/utils';
 import RootStore from './root-store';
 
-export type TErrorWithStatus = Error & { status?: number; result?: { error: { message: string } } };
+type TErrorWithStatus = Error & { status?: number; result?: { error: { message: string } } };
 
-export type TFileOptions = {
+type TFileOptions = {
     content: string;
     mimeType: string;
     name: string;
 };
 
-export type TPickerCallbackResponse = {
+type TPickerCallbackResponse = {
     action: string;
     docs: { id: string; name: string; driveError?: string }[];
 };

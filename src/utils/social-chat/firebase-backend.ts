@@ -59,7 +59,7 @@ const toReply = (reply: unknown): TChatReply | undefined => {
         : undefined;
 };
 
-export const toMessages = (value: Record<string, TStored> | null): TChatMessage[] =>
+const toMessages = (value: Record<string, TStored> | null): TChatMessage[] =>
     Object.entries(value ?? {})
         .filter(([, m]) => m && typeof m.text === 'string' && typeof m.ts === 'number')
         .map(([id, m]) => {
@@ -73,7 +73,7 @@ export const toMessages = (value: Record<string, TStored> | null): TChatMessage[
 
 const KINDS = new Set<string>(REACTIONS.map(r => r.key));
 
-export const toReactions = (value: Record<string, Record<string, Record<string, boolean>>> | null): TChatReactions => {
+const toReactions = (value: Record<string, Record<string, Record<string, boolean>>> | null): TChatReactions => {
     const out: TChatReactions = {};
     Object.entries(value ?? {}).forEach(([id, kinds]) => {
         Object.entries(kinds ?? {}).forEach(([kind, users]) => {

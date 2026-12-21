@@ -216,7 +216,6 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
                 <SocialChat logged_in={!!activeLoginid || !!client?.is_logged_in} floating={!isDesktop} />
                 {renderAccountSection()}
             </Wrapper>
-            {/* <PWAInstallModalTest /> */}
         </Header>
     );
 });

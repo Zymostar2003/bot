@@ -54,18 +54,4 @@ const DigitCircle = ({
     );
 };
 
-// Indexes of the highest and lowest values (ties included); empty when all are equal.
-export const getDigitExtremes = (pcts: number[]) => {
-    const max = Math.max(...pcts);
-    const min = Math.min(...pcts);
-    if (max === min) return { most: [] as number[], least: [] as number[] };
-    return {
-        most: pcts.flatMap((p, i) => (p === max ? [i] : [])),
-        least: pcts.flatMap((p, i) => (p === min ? [i] : [])),
-    };
-};
-
-export const getDigitTone = (digit: number, ext: { most: number[]; least: number[] }): TDigitCircleTone =>
-    ext.most.includes(digit) ? 'most' : ext.least.includes(digit) ? 'least' : 'none';
-
 export default DigitCircle;

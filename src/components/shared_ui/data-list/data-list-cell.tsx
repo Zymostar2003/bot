@@ -27,10 +27,6 @@ export type TRenderCellContent = {
     is_turbos?: boolean;
     is_vanilla?: boolean;
 };
-export type THeaderProps = {
-    title?: React.ReactNode;
-    is_vanilla?: boolean;
-};
 
 export type TDataListCell = {
     className?: string;

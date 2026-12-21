@@ -55,7 +55,7 @@ export type TJournalStats = {
     largest_loss: number | null;
 };
 
-export type TCalendarDay = {
+type TCalendarDay = {
     /** Local date, YYYY-MM-DD. */
     key: string;
     date: Date;

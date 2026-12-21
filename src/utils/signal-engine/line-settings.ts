@@ -8,7 +8,6 @@ import { TPulseOptions } from './pulse';
 export type TGravitonSettings = { slow: number; fast: number; smoothing: number; fractal_window: number };
 export type TPulseSettings = { period: number; smoothing: number; momentum: number; lead: number };
 export type TLineSettings = { auto: boolean; graviton: TGravitonSettings; pulse: TPulseSettings };
-export type TLineName = 'graviton' | 'pulse';
 
 // The reference's values.
 export const DEFAULT_LINE_SETTINGS: TLineSettings = {

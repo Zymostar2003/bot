@@ -24,10 +24,10 @@ export const HEARTBEAT_URL = '/ping.txt';
 
 export const CLOSED_GRACE_MS = 4000;
 export const POLL_MS = 3000;
-export const SLOW_POLL_MS = 6000;
-export const SLOW_POLL_AFTER_MS = 60_000;
+const SLOW_POLL_MS = 6000;
+const SLOW_POLL_AFTER_MS = 60_000;
 export const SOCKET_CHECK_MS = 15_000;
-export const HEARTBEAT_TIMEOUT_MS = 6000;
+const HEARTBEAT_TIMEOUT_MS = 6000;
 // A drop this short that left the market socket open broke nothing, so it needs no refresh.
 export const BLIP_MS = 5000;
 // Refreshes for the network are at least this far apart, so a connection that keeps flapping can't loop them.
@@ -64,7 +64,7 @@ export const checkConnection = (timeout_ms = HEARTBEAT_TIMEOUT_MS): Promise<bool
 };
 
 /** Claims the right to refresh for the network now; false if the last such refresh was too recent. */
-export const claimNetworkReload = (now = Date.now()): boolean => {
+const claimNetworkReload = (now = Date.now()): boolean => {
     try {
         const last = Number(window.sessionStorage.getItem(RELOAD_KEY) || 0);
         if (now - last < RELOAD_GAP_MS) return false;
@@ -77,7 +77,7 @@ export const claimNetworkReload = (now = Date.now()): boolean => {
 };
 
 /** How long until a refresh for the network is allowed again (0: now), or null without storage (no loop guard). */
-export const getNetworkReloadWait = (now = Date.now()): number | null => {
+const getNetworkReloadWait = (now = Date.now()): number | null => {
     try {
         const last = Number(window.sessionStorage.getItem(RELOAD_KEY) || 0);
         return Math.max(0, RELOAD_GAP_MS - (now - last));
@@ -93,13 +93,6 @@ export const setNetworkBusyCheck = (check: () => boolean) => {
 };
 // Other things that must not be interrupted by a refresh (e.g. a bot that trades outside Bot Builder).
 const extra_busy_checks = new Set<() => boolean>();
-/** Adds a check; returns a function that removes it. */
-export const addNetworkBusyCheck = (check: () => boolean) => {
-    extra_busy_checks.add(check);
-    return () => {
-        extra_busy_checks.delete(check);
-    };
-};
 export const isNetworkRefreshBlocked = () => busy_check() || [...extra_busy_checks].some(check => check());
 
 type TSubscription = { unsubscribe: () => void };
@@ -118,7 +111,7 @@ export type TNetworkRecoveryOptions = {
     poll_ms?: number;
 };
 
-export class NetworkWatchdog {
+class NetworkWatchdog {
     state: TNetworkState = 'online';
     private readonly listeners = new Set<(state: TNetworkState) => void>();
     private readonly isBusy: () => boolean;

@@ -34,7 +34,7 @@ const multipliers_regex = new RegExp(`${base_pattern}_(\\d+)_(\\d+)`);
 // category_underlying_amount_starttime_endtime_barrier
 const options_regex = new RegExp(`${base_pattern}_([A-Z\\d]+)_([A-Z\\d]+)_?([A-Z\\d]+)?`);
 
-export const extractInfoFromShortcode = (shortcode: string): TInfoFromShortcode => {
+const extractInfoFromShortcode = (shortcode: string): TInfoFromShortcode => {
     const info_from_shortcode = {
         category: '',
         underlying: '',
@@ -94,9 +94,4 @@ const getStartTime = (shortcode: string) => {
 export const isForwardStarting = (shortcode: string, purchase_time?: number) => {
     const start_time = getStartTime(shortcode);
     return start_time && purchase_time && /f$/gi.test(start_time);
-};
-
-export const hasForwardContractStarted = (shortcode: string) => {
-    const start_time = getStartTime(shortcode);
-    return start_time && Date.now() / 1000 > Number(start_time.slice(0, -1));
 };

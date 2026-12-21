@@ -1,7 +1,7 @@
 // Browser side of the AI Copilot: sends a question and the Agent's data summary to /api/copilot
 // (server/copilot/ask.ts holds the Gemini key) and streams the answer back as it is written.
 
-export type TAskResult =
+type TAskResult =
     | { ok: true; text: string; interaction_id: string | null }
     | { ok: false; reason: 'not_configured' | 'rate_limited' | 'unavailable' | 'aborted' };
 

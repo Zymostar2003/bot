@@ -14,17 +14,7 @@ export const tour_type: TTourType = {
     key: 'onboard_tour',
 };
 
-export const tour_status_ended: TTourStatus = {
-    key: '',
-    toggle: '',
-    type: `${tour_type.key}_status`,
-};
-
 export type TTourType = Pick<TTourStatus, 'key'>;
-
-export const setTourType = (param: string) => {
-    tour_type.key = param;
-};
 
 export const highlightLoadModalButton = (tour_active: string, step: number) => {
     const el_ref = document.querySelector('#db-toolbar__import-button');

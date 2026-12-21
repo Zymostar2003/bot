@@ -1,6 +1,6 @@
 import { CONTRACT_TYPES } from '@/components/shared';
 
-export const DEFAULT_OPTIONS_PROPOSAL_REQUEST = {
+const DEFAULT_OPTIONS_PROPOSAL_REQUEST = {
     amount: undefined,
     basis: 'stake',
     contract_type: undefined,

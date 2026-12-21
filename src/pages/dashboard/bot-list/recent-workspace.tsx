@@ -19,7 +19,7 @@ import { rudderStackSendDashboardClickEvent } from '../../../analytics/ruddersta
 import { STRATEGY } from '../../../constants/dashboard';
 import './index.scss';
 
-export const CONTEXT_MENU = [
+const CONTEXT_MENU = [
     {
         type: STRATEGY.OPEN,
         icon: <LabelPairedPageCircleArrowRightSmRegularIcon fill='var(--text-general)' />,

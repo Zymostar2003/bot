@@ -79,5 +79,3 @@ export const useKeepPageInPlace = (is_enabled: boolean) => {
         };
     }, [is_enabled]);
 };
-
-export default useKeepPageInPlace;

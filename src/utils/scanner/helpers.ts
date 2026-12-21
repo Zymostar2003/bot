@@ -100,7 +100,7 @@ export function agreementGate(zScores: number[], dir: string): number {
     return 0.4;
 }
 
-export type TClusterCompression = {
+type TClusterCompression = {
     range: number;
     digits: number[];
     compressed: boolean;

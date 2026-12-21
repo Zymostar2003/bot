@@ -1,18 +1,7 @@
 import React from 'react';
 import { localize } from '@deriv-com/translations';
-import { CONTRACT_TYPES, TRADE_TYPES } from '../contract';
+import { CONTRACT_TYPES } from '../contract';
 import { TContractOptions } from '../contract/contract-types';
-
-export const getLocalizedBasis = () =>
-    ({
-        accumulator: localize('Accumulators'),
-        multiplier: localize('Multiplier'),
-        payout_per_pip: localize('Payout per pip'),
-        payout_per_point: localize('Payout per point'),
-        payout: localize('Payout'),
-        stake: localize('Stake'),
-        turbos: localize('Turbos'),
-    }) as const;
 
 type TContractConfig = {
     button_name?: React.ReactNode;
@@ -23,18 +12,6 @@ type TContractConfig = {
 };
 
 type TGetSupportedContracts = keyof ReturnType<typeof getSupportedContracts>;
-
-export type TTextValueStrings = {
-    text: string;
-    value: string;
-};
-
-export type TTradeTypesCategories = {
-    [key: string]: {
-        name: string;
-        categories: Array<string | TTextValueStrings>;
-    };
-};
 
 export const getCardLabels = () =>
     ({
@@ -180,7 +157,7 @@ export const getMarketNamesMap = () =>
         CRYLTCUSD: localize('LTC/USD'),
     }) as const;
 
-export const getUnsupportedContracts = () =>
+const getUnsupportedContracts = () =>
     ({
         CALLSPREAD: {
             name: localize('Spread Up'),
@@ -198,7 +175,7 @@ export const getUnsupportedContracts = () =>
  * @param {Boolean} is_high_low
  * @returns { object }
  */
-export const getSupportedContracts = (is_high_low?: boolean) =>
+const getSupportedContracts = (is_high_low?: boolean) =>
     ({
         [CONTRACT_TYPES.ACCUMULATOR]: {
             button_name: localize('Buy'),
@@ -345,7 +322,7 @@ export const getSupportedContracts = (is_high_low?: boolean) =>
         },
     }) as const;
 
-export const getContractConfig = (is_high_low?: boolean) => ({
+const getContractConfig = (is_high_low?: boolean) => ({
     ...getSupportedContracts(is_high_low),
     ...getUnsupportedContracts(),
 });
@@ -357,16 +334,3 @@ export const getContractTypeDisplay = (type: string, options: TContractOptions =
     if (showMainTitle) return contract_config?.main_title ?? '';
     return (showButtonName && contract_config?.button_name) || contract_config?.name || '';
 };
-
-export const getContractTypeFeatureFlag = (type: string, is_high_low = false) => {
-    const contract_config = getContractConfig(is_high_low)[type as TGetSupportedContracts] as TContractConfig;
-    return contract_config?.feature_flag ?? '';
-};
-
-export const getContractTypePosition = (type: TGetSupportedContracts, is_high_low = false) =>
-    getContractConfig(is_high_low)?.[type]?.position || 'top';
-
-export const isCallPut = (trade_type: 'rise_fall' | 'rise_fall_equal' | 'high_low'): boolean =>
-    trade_type === TRADE_TYPES.RISE_FALL ||
-    trade_type === TRADE_TYPES.RISE_FALL_EQUAL ||
-    trade_type === TRADE_TYPES.HIGH_LOW;

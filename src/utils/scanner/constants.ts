@@ -24,7 +24,7 @@ export const SCAN_ASSETS: TScanAsset[] = [
 // Deriv offers no digit contracts (Even/Odd, Over/Under, Matches/Differs) on Jump Indices: they are scanned for
 // Rise/Fall only. `digit_symbols` (Deriv's own answer, see utils/digit-markets) also rules out any other asset
 // Deriv lists no digits for.
-export const NO_DIGITS_GROUPS: TScanAsset['g'][] = ['jump'];
+const NO_DIGITS_GROUPS: TScanAsset['g'][] = ['jump'];
 export const contractsForAsset = (
     asset: TScanAsset,
     cts: TContractType[],
@@ -90,11 +90,6 @@ export const SCANNER_FILTER_DEFAULTS: TScannerFilterFlags = {
 // requires a full ~1000-tick sample per asset before scoring it, for higher-confidence
 // signals.
 export const DEFAULT_MIN_TICKS = 1000;
-
-// Faithful port of _runScan's minTicks-not-reached log message (reference line 16884-16886)
-// — used to know how many ticks TicksService.request() returns per asset (1000, per
-// requestTicks' `count: 1000` — reference/ticks_service.js parity, not scanner-specific).
-export const SCAN_ASSET_COUNT = SCAN_ASSETS.length;
 
 // Faithful port of _runScan's tradetype family per contract (derived from
 // src/pages/bot-builder/quick-strategy/config.ts's LAST_DIGIT_PREDICTION should_have gate

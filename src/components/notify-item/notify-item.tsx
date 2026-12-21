@@ -2,7 +2,7 @@ import { Icon } from '@/utils/tmp/dummy';
 import Button from '../shared_ui/button';
 import ExpansionPanel from '../shared_ui/expansion-panel';
 
-export const getIcon = (type: string) => {
+const getIcon = (type: string) => {
     switch (type) {
         case 'error':
             return 'IcAlertDanger';
@@ -39,13 +39,6 @@ export const messageWithButton = ({ unique_id, type, message, btn_text, onClick 
             has_effect
             secondary
         />
-    </>
-);
-
-export const messageWithImage = (message: string, image: string) => (
-    <>
-        <div className='notify__item-message'>{message}</div>
-        <img src={image} style={{ width: '100%' }} />
     </>
 );
 

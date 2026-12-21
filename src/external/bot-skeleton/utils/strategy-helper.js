@@ -1,12 +1,12 @@
 /** Helper function to perform sequential execution of functions */
-export const pipe = (...fns) => {
+const pipe = (...fns) => {
     return initialValue => {
         return fns.reduce((nextParam, fn) => fn(nextParam), initialValue);
     };
 };
 
 /** Helper function to parse block information from XML */
-export const extractBlocksFromXml = xml => {
+const extractBlocksFromXml = xml => {
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(xml, 'text/xml');
     const blocks = xmlDoc.getElementsByTagName('block');
@@ -26,7 +26,7 @@ export const extractBlocksFromXml = xml => {
 };
 
 /** Helper function to sort block childs based on type or field name */
-export const sortBlockChild = blocksArray =>
+const sortBlockChild = blocksArray =>
     blocksArray.sort((a, b) => {
         if (a.type < b.type) {
             return -1;

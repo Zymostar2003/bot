@@ -16,14 +16,7 @@ type TSignalActionsProps = {
 };
 
 /** The three ways to take a signal, side by side. */
-export const SignalActions = ({
-    is_ready,
-    is_busy,
-    is_bot_running,
-    onStart,
-    contract,
-    className,
-}: TSignalActionsProps) => {
+const SignalActions = ({ is_ready, is_busy, is_bot_running, onStart, contract, className }: TSignalActionsProps) => {
     const no_pullback = !!contract && !isAiModeContract(contract);
     let ai_title = localize(
         'Wait for the double pullback (against, 2 for, 2 against), run 4 trades, then wait again; repeat'

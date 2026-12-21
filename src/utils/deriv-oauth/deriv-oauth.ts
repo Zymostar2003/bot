@@ -17,13 +17,13 @@ const AUTHORIZE_URL = 'https://auth.deriv.com/oauth2/auth';
 const TOKEN_EXCHANGE_PATH = '/api/oauth/token';
 const PENDING_KEY = 'deriv_oauth_pending';
 const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
-export const OAUTH_SCOPE = 'trade';
+const OAUTH_SCOPE = 'trade';
 
 type TPending = { state: string; code_verifier: string; return_to: string; created_at: number };
 
-export type TOAuthToken = { access_token: string; expires_in?: number };
+type TOAuthToken = { access_token: string; expires_in?: number };
 
-export const getOAuthConfig = () => {
+const getOAuthConfig = () => {
     const client_id = process.env.DERIV_OAUTH_CLIENT_ID || DEFAULT_OAUTH_CLIENT_ID;
     const redirect_uri =
         process.env.DERIV_OAUTH_REDIRECT_URI ||

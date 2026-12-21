@@ -1,6 +1,6 @@
 import { skipOutsideScript } from './utils/debug-console';
 
-export const getUrlBase = (path = '') => {
+const getUrlBase = (path = '') => {
     const l = window.location;
 
     if (!/^\/(br_)/.test(l.pathname)) return path;
@@ -10,7 +10,7 @@ export const getUrlBase = (path = '') => {
     return `/${l.pathname.split('/')[1]}${get_path}`;
 };
 
-export function setBotPublicPath(path: string) {
+function setBotPublicPath(path: string) {
     window.__webpack_public_path__ = '';
     window.__webpack_public_path__ = path; // eslint-disable-line no-global-assign
 }
@@ -77,6 +77,6 @@ const initSurvicate = () => {
     }
 };
 
-export { initSurvicate, setSurvicateCalledValue };
+export { initSurvicate };
 
 setBotPublicPath(getUrlBase('/'));

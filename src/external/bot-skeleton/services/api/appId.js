@@ -90,12 +90,6 @@ export const generateDerivApiInstance = socket_url => {
     return deriv_api;
 };
 
-export const getLoginId = () => {
-    const login_id = localStorage.getItem('active_loginid');
-    if (login_id && login_id !== 'null') return login_id;
-    return null;
-};
-
 export const V2GetActiveToken = () => {
     const token = localStorage.getItem('authToken');
     if (token && token !== 'null') return token;
@@ -112,14 +106,4 @@ export const V2GetActiveClientId = () => {
         return active_clientId;
     }
     return null;
-};
-
-export const getToken = () => {
-    const active_loginid = getLoginId();
-    const client_accounts = JSON.parse(localStorage.getItem('accountsList')) ?? undefined;
-    const active_account = (client_accounts && client_accounts[active_loginid]) || {};
-    return {
-        token: active_account ?? undefined,
-        account_id: active_loginid ?? undefined,
-    };
 };

@@ -11,18 +11,6 @@ import {
 import { LocalizeHTMLForSellConditions } from './localize_html';
 import { TConfigItem, TStrategies, TValidationItem } from './types';
 
-export const FORM_TABS = () => [
-    {
-        label: localize('Trade parameters'),
-        value: 'TRADE_PARAMETERS',
-    },
-    {
-        label: localize('Learn more'),
-        value: 'LEARN_MORE',
-        disabled: true,
-    },
-];
-
 const SELL_CONDITIONS_TYPE_INFO = (): TConfigItem => ({
     type: 'label',
     label: localize('Sell conditions'),

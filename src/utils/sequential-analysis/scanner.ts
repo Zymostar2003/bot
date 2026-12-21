@@ -7,18 +7,10 @@ import type { TScanQuality } from '@/utils/scanner/types';
 import { checkDigitPattern, describeDigitPattern, hasDigitPattern, patternConfidence } from './digit-pattern';
 import { analyse, PATTERN_NAME, rankResults, SEQ_WINDOWS, TSeqFamily, TSeqResult } from './engine';
 
-export const VALIDATION_LAG = 5;
+const VALIDATION_LAG = 5;
 /** Ticks the Scanner needs per asset: the longest window, the validation lag and one for the first move. */
 export const SCAN_TICKS = SEQ_WINDOWS[0] + VALIDATION_LAG + 1;
-export const WATCH_CONFIDENCE = 50;
-
-export const SCAN_STAGES = [
-    'Distribution analysis',
-    'Inter-window momentum',
-    'Correlation analysis',
-    'Pattern recognition',
-    'Signal validation',
-] as const;
+const WATCH_CONFIDENCE = 50;
 
 const FAMILY_OF: Record<TBotContract, TSeqFamily> = {
     DIGITEVEN: 'evenodd',
@@ -31,7 +23,7 @@ const FAMILY_OF: Record<TBotContract, TSeqFamily> = {
     PUT: 'risefall',
 };
 
-export type TSeqScan = {
+type TSeqScan = {
     best: TSeqResult;
     validated: boolean;
     quality: TScanQuality;
@@ -109,11 +101,8 @@ export const scanTicks = (ticks: { price: number; digit: number }[], contracts: 
               : 'REJECT';
     return { best, validated, quality, reasons: stageFindings(best, validated) };
 };
-
-/** Rounds per scan: every market is scanned again on fresh ticks each round. */
-export const SCAN_ROUNDS = 3;
 /** Rounds the same pick must pass in before the Scanner calls it a Signal. */
-export const ROUNDS_TO_CONFIRM = 2;
+const ROUNDS_TO_CONFIRM = 2;
 
 /**
  * One market's result over every round of a scan: the last round's pick, scored by how it did across the

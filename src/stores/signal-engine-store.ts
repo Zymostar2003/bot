@@ -25,7 +25,6 @@ import {
     TLineSettings,
     TPulseSettings,
 } from '@/utils/signal-engine/line-settings';
-import { consecDir, createHysteresisState, proSignal } from '@/utils/signal-engine/pro-signal';
 import { calcPulse } from '@/utils/signal-engine/pulse';
 import {
     efficiencyRatio,
@@ -38,42 +37,20 @@ import {
     TSmartTuning,
     tuneLines,
 } from '@/utils/signal-engine/smart-lines';
-import { beepSignal } from '@/utils/signal-engine/sound';
 import {
     TCandle,
     TChartMarker,
-    TCrossSignal,
     TFullHistoryTick,
     TGravitonPoint,
-    THysteresisState,
-    TIndicatorBias,
-    TProSignalResult,
     TPulsePoint,
     TTick,
-    TVfpiResult,
 } from '@/utils/signal-engine/types';
-import { calcVFPI, getIndicatorBias } from '@/utils/signal-engine/vfpi';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse';
+type TIndicatorKey = 'graviton' | 'pulse';
 
 type TIndicatorVisibility = Record<TIndicatorKey, boolean>;
-
-type TIndicatorSettings = {
-    sig_strong: number;
-    sig_confirmed: number;
-    sig_noise_floor: number;
-    vfpi_sig_conf: number;
-};
-
-// Faithful defaults from the reference app's IS_DEF (index-335-black-bars.html, line 7946).
-const DEFAULT_INDICATOR_SETTINGS: TIndicatorSettings = {
-    sig_strong: 72,
-    sig_confirmed: 50,
-    sig_noise_floor: 30,
-    vfpi_sig_conf: 52,
-};
 
 const MAX_CHART_MARKERS = 30;
 
@@ -84,45 +61,27 @@ export default class SignalEngineStore {
     has_set_initial_symbol = false;
     _stream_pip_size = 2;
 
-    // Algorithmic memory that the ported functions mutate — kept as plain (non-observable)
-    // fields, matching the reference's module-global _lastCrossSignal / _iframeSigState /
-    // lastSignalPlay / audioCtx. Their effects surface via the observable fields below.
-    // Epoch of the last closed candle the Smart engine judged, so a cross fires once.
+    // Epoch of the last closed candle the Smart engine judged, so a cross fires once (plain, not observable).
     _smart_judged_epoch = 0;
-    _hysteresis_state: THysteresisState = createHysteresisState();
-    _last_signal_play = '';
-    _audio_ctx: AudioContext | null = null;
 
     symbol = '';
     market = DERIVED_MARKET;
     granularity = 60;
     tick_history: TTick[] = [];
     candle_history: TCandle[] = [];
-    indicator_settings: TIndicatorSettings = { ...DEFAULT_INDICATOR_SETTINGS };
-    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true };
+    indicator_visibility: TIndicatorVisibility = { graviton: true, pulse: true };
     // Graviton and Pulse settings (⚙ on the chart), kept on this device.
     line_settings: TLineSettings = loadLineSettings();
-    sound_enabled = false;
-    is_subscribed = false;
-    network_latency = 0;
-    network_strength: 1 | 2 | 3 | 4 = 4;
 
     // Asset picker options — a local observable copy of every active symbol (all markets, as on Charts)
     available_symbols: ActiveSymbols = [];
 
-    // Written by the reaction watching vfpi_results, mirroring the reference's
-    // _lastVfpiValue: it's "sticky" — it only updates when calcVFPI returns a non-empty
-    // result, so a momentary gap (e.g. too few candles) doesn't reset bias to neutral.
-    last_vfpi_value = 0;
-
-    cross_signal: TCrossSignal = null;
     chart_markers: TChartMarker[] = [];
     // Smart PULSE × GRAVITON (utils/signal-engine/smart-lines.ts): tuned line settings for this market,
     // the market regime, and the last cross it judged (fired or skipped).
     smart_tuning: TSmartTuning | null = null;
     smart_regime: TRegime | null = null;
     last_smart_signal: TSmartSignal | null = null;
-    pro_signal: TProSignalResult | null = null;
 
     constructor(root_store: RootStore) {
         makeObservable(this, {
@@ -131,7 +90,6 @@ export default class SignalEngineStore {
             granularity: observable,
             tick_history: observable,
             candle_history: observable,
-            indicator_settings: observable,
             indicator_visibility: observable,
             line_settings: observable.ref,
             line_options: computed,
@@ -139,12 +97,6 @@ export default class SignalEngineStore {
             updateGravitonSetting: action.bound,
             updatePulseSetting: action.bound,
             resetLineSettings: action.bound,
-            sound_enabled: observable,
-            is_subscribed: observable,
-            network_latency: observable,
-            network_strength: observable,
-            last_vfpi_value: observable,
-            cross_signal: observable,
             chart_markers: observable,
             smart_tuning: observable.ref,
             smart_regime: observable,
@@ -152,33 +104,22 @@ export default class SignalEngineStore {
             closed_candles_key: computed,
             runSmartLines: action,
             resetSmartLines: action,
-            pro_signal: observable,
             available_symbols: observable,
             full_history: computed,
             graviton_data: computed,
             pulse_data: computed,
-            vfpi_results: computed,
-            vfpi_bias: computed,
-            rf_gating: computed,
             market_options: computed,
             symbol_options: computed,
             setSymbol: action.bound,
             setMarket: action.bound,
             setGranularity: action.bound,
             setAvailableSymbols: action.bound,
-            setNetworkStats: action.bound,
-            updateIndicatorSetting: action.bound,
-            resetIndicatorSettings: action.bound,
             toggleIndicator: action.bound,
-            toggleSound: action.bound,
             onTick: action,
             onTicksUpdate: action,
             onCandle: action,
             onCandlesUpdate: action,
-            setSubscribed: action,
             initDefaultSymbol: action,
-            setLastVfpiValue: action,
-            setProSignal: action,
             fireCrossSignal: action,
         });
 
@@ -206,16 +147,6 @@ export default class SignalEngineStore {
             }
         );
 
-        // _lastVfpiValue is "sticky" in the reference (only updateVFP's non-empty branch
-        // writes it) — replicated here instead of as a plain `computed` (see field comment).
-        reaction(
-            () => this.vfpi_results,
-            results => {
-                const last = results[results.length - 1];
-                if (last) this.setLastVfpiValue(last.vfpi);
-            }
-        );
-
         // Smart PULSE × GRAVITON: re-tune the lines and judge the cross once per closed candle
         // (not on every tick of the forming candle, so signals can't appear and vanish).
         reaction(
@@ -232,34 +163,6 @@ export default class SignalEngineStore {
             () => this.line_settings,
             () => this.runSmartLines(),
             { delay: 300 }
-        );
-
-        // Faithful port of proSignal()'s call site (renderRF, reference line 7206) — it's
-        // one confluence engine computing rf/eo/ou/diff/mtch together, so it recomputes
-        // whenever the tick history or VFPI bias changes, not just when the RF tab is open.
-        reaction(
-            () => ({ fullHistory: this.full_history, bias: this.vfpi_bias }),
-            ({ fullHistory, bias }) => {
-                const result = proSignal(fullHistory, this.candle_history, bias, this._hysteresis_state);
-                this.setProSignal(result);
-            }
-        );
-
-        // Faithful port of `if(hasSig && sigType) beepSignal(sigType);` (renderRF,
-        // reference line 7214) — fires only when rf_gating.sigType actually changes,
-        // which combined with beepSignal's own lastSignalPlay de-dupe matches the
-        // reference's "don't re-beep on every render" behavior.
-        reaction(
-            () => this.rf_gating.sigType,
-            sigType => {
-                if (!sigType) return;
-                this._last_signal_play = beepSignal(
-                    this.getAudioCtx,
-                    this.sound_enabled,
-                    sigType,
-                    this._last_signal_play
-                );
-            }
         );
     }
 
@@ -339,29 +242,6 @@ export default class SignalEngineStore {
         this.chart_markers = [];
     };
 
-    get vfpi_results(): TVfpiResult[] {
-        return calcVFPI(this.candle_history, this.indicator_settings.vfpi_sig_conf);
-    }
-
-    get vfpi_bias(): TIndicatorBias {
-        return getIndicatorBias(this.last_vfpi_value);
-    }
-
-    // Faithful port of renderRF's riseReady/fallReady/hasSig/sigType gating
-    // (reference lines 7136-7142).
-    get rf_gating() {
-        const cd = consecDir(this.full_history, this.candle_history);
-        const bias = this.vfpi_bias;
-        const biasBoostRise = bias === 'bull' ? 1 : bias === 'bear' ? -1 : 0;
-        const rCnt = cd.rise;
-        const fCnt = cd.fall;
-        const riseReady = rCnt >= 3 && biasBoostRise >= 0;
-        const fallReady = fCnt >= 3 && biasBoostRise <= 0;
-        const hasSig = riseReady || fallReady;
-        const sigType: 'RISE' | 'FALL' | null = riseReady ? 'RISE' : fallReady ? 'FALL' : null;
-        return { rCnt, fCnt, riseReady, fallReady, hasSig, sigType, bias };
-    }
-
     // Market dropdown options: every market Charts offers, Derived first.
     get market_options() {
         return getMarketOptions(this.available_symbols);
@@ -373,34 +253,11 @@ export default class SignalEngineStore {
         return getSymbolOptions(this.available_symbols, this.market);
     }
 
-    // ── Sound (lazy AudioContext, matching the reference's beep()) ──
-
-    getAudioCtx = (): AudioContext => {
-        if (!this._audio_ctx) {
-            const AudioCtxCtor =
-                window.AudioContext ||
-                (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-            this._audio_ctx = new AudioCtxCtor();
-        }
-        return this._audio_ctx;
-    };
-
-    // ── Crossover / pro-signal side-effect setters (called from the reactions above) ──
-
-    setLastVfpiValue = (value: number) => {
-        this.last_vfpi_value = value;
-    };
-
-    setProSignal = (result: TProSignalResult | null) => {
-        this.pro_signal = result;
-    };
-
     // Faithful port of _fireGravitonPulseSignal's marker logic (reference lines 5996-6018).
     // The reference also guards a call to `_tpBeep`, but that function is never actually
     // defined anywhere in the reference app — the `typeof _tpBeep==='function'` check
     // always fails, so it's a no-op in practice and is not ported.
     fireCrossSignal = (signal: 'BUY' | 'SELL', price: number, confidence?: number, time?: number) => {
-        this.cross_signal = signal;
         const marker: TChartMarker = {
             time: time ?? this.pulse_data[this.pulse_data.length - 1]?.time ?? 0,
             position: signal === 'BUY' ? 'belowBar' : 'aboveBar',
@@ -439,9 +296,6 @@ export default class SignalEngineStore {
         if (!this.stream) {
             this.stream = new DerivStream({
                 tag: 'SignalEngine',
-                callbacks: {
-                    onLatency: (latencyMs, strength) => this.setNetworkStats(latencyMs, strength),
-                },
             });
         }
         this.stream.requestActiveSymbols(symbols => {
@@ -454,9 +308,6 @@ export default class SignalEngineStore {
         if (!this.stream) {
             this.stream = new DerivStream({
                 tag: 'SignalEngine',
-                callbacks: {
-                    onLatency: (latencyMs, strength) => this.setNetworkStats(latencyMs, strength),
-                },
             });
         }
 
@@ -488,7 +339,6 @@ export default class SignalEngineStore {
             }
         );
 
-        this.setSubscribed(true);
         // eslint-disable-next-line no-console
         console.log('[SignalEngineStore] stream monitoring started', {
             symbol: this.symbol,
@@ -500,7 +350,6 @@ export default class SignalEngineStore {
         if (this.stream) {
             this.stream.unsubscribe('all');
         }
-        this.setSubscribed(false);
     };
 
     onTick = (tick: TTick, pips?: number) => {
@@ -534,15 +383,6 @@ export default class SignalEngineStore {
         this.candle_history = candles.slice(-1500);
         // eslint-disable-next-line no-console
         console.log('[SignalEngineStore] candle batch', this.symbol, this.granularity, candles.length);
-    };
-
-    setNetworkStats = (latency: number, strength: 1 | 2 | 3 | 4) => {
-        this.network_latency = latency;
-        this.network_strength = strength;
-    };
-
-    setSubscribed = (is_subscribed: boolean) => {
-        this.is_subscribed = is_subscribed;
     };
 
     setSymbol = (symbol: string) => {
@@ -593,22 +433,6 @@ export default class SignalEngineStore {
         }
     };
 
-    // Faithful port of the reference app's isUpdate ordering-enforcement
-    // (index-335-black-bars.html, lines 7993-8006): noise-floor < confirmed < strong.
-    updateIndicatorSetting = (key: keyof TIndicatorSettings, value: number) => {
-        this.indicator_settings[key] = value;
-        if (this.indicator_settings.sig_noise_floor >= this.indicator_settings.sig_confirmed) {
-            this.indicator_settings.sig_confirmed = this.indicator_settings.sig_noise_floor + 5;
-        }
-        if (this.indicator_settings.sig_confirmed >= this.indicator_settings.sig_strong) {
-            this.indicator_settings.sig_strong = this.indicator_settings.sig_confirmed + 5;
-        }
-    };
-
-    resetIndicatorSettings = () => {
-        this.indicator_settings = { ...DEFAULT_INDICATOR_SETTINGS };
-    };
-
     setLineAuto = (auto: boolean) => {
         this.line_settings = { ...this.line_settings, auto };
     };
@@ -633,9 +457,5 @@ export default class SignalEngineStore {
 
     toggleIndicator = (which: TIndicatorKey) => {
         this.indicator_visibility[which] = !this.indicator_visibility[which];
-    };
-
-    toggleSound = () => {
-        this.sound_enabled = !this.sound_enabled;
     };
 }

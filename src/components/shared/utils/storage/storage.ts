@@ -30,7 +30,7 @@ if (typeof Storage !== 'undefined') {
     Storage.prototype.setObject = setObject;
 }
 
-export const isStorageSupported = (storage: Storage) => {
+const isStorageSupported = (storage: Storage) => {
     if (typeof storage === 'undefined') {
         return false;
     }
@@ -129,7 +129,7 @@ InScriptStore.prototype = {
     },
 };
 
-export const State = new (InScriptStore as any)();
+const State = new (InScriptStore as any)();
 State.prototype = InScriptStore.prototype;
 /**
  * Shorthand function to get values from response object of State
@@ -148,7 +148,7 @@ State.prototype.getResponse = function (pathname: string | string[]) {
 State.prototype.getByMsgType = State.getResponse;
 State.set('response', {});
 
-export const CookieStorage = function (this: TCookieStorageThis, cookie_name: string, cookie_domain?: string) {
+const CookieStorage = function (this: TCookieStorageThis, cookie_name: string, cookie_domain?: string) {
     const hostname = window.location.hostname;
 
     this.initialized = false;
@@ -227,7 +227,4 @@ export const removeCookies = (...cookie_names: string[]) => {
 
 export const LocalStore = isStorageSupported(window.localStorage)
     ? new (Store as any)(window.localStorage)
-    : new (InScriptStore as any)();
-export const SessionStore = isStorageSupported(window.sessionStorage)
-    ? new (Store as any)(window.sessionStorage)
     : new (InScriptStore as any)();

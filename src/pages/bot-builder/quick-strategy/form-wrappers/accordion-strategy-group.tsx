@@ -17,7 +17,7 @@ type TDescriptionContent = {
     font_size: string;
 };
 
-export const DescriptionContent = ({ item, font_size }: TDescriptionContent) => {
+const DescriptionContent = ({ item, font_size }: TDescriptionContent) => {
     const content_data: TDescriptionItem[] | string = Array.isArray(item) ? item : item.slice(1);
     return (
         <>

@@ -40,7 +40,7 @@ import { SCAN_BURST_GAP_S, SCAN_BURST_PIPS, scanBurst, scanDone } from '@/utils/
 import { TTick } from '@/utils/signal-engine/types';
 import RootStore from './root-store';
 
-export type TScanStatus = 'idle' | 'scanning' | 'done' | 'stopped';
+type TScanStatus = 'idle' | 'scanning' | 'done' | 'stopped';
 
 // Pace of the visible stages per asset. Every market is scanned SCAN_ROUNDS times on fresh ticks, so with ~15
 // markets a scan takes about 10-15 seconds.
@@ -54,7 +54,7 @@ const SCAN_BURST_MS = SCAN_BURST_PIPS * SCAN_BURST_GAP_S * 1000 + 500;
 // _activateResult's own extraction (reference/index-335-black-bars.html, lines 22924-22931:
 // `res.dir.match(/\d+/)`, clamped to 0-9). Exported so scanner-live-digits.tsx can highlight
 // the same digit its live grid is tracking.
-export function extractBarrierDigit(result: TScanResult): number | undefined {
+function extractBarrierDigit(result: TScanResult): number | undefined {
     if (result.barrier != null) return result.barrier;
     const match = result.dir.match(/\d+/);
     if (!match) return undefined;

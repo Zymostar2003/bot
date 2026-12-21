@@ -2,7 +2,7 @@
 // loaded. Its script (window.__appBoot) waits for the app to report how far it got: it fills the progress ring,
 // ticks off the steps and fades out once the workspace is ready (after a short minimum, or a time limit).
 
-export type TBootStep = 'engine' | 'markets' | 'workspace';
+type TBootStep = 'engine' | 'markets' | 'workspace';
 
 type TBootApi = {
     step?: (id: TBootStep) => void;
@@ -17,9 +17,6 @@ const getBoot = (): TBootApi | undefined =>
 
 /** engine: the app's code runs; markets: the market connection is open; workspace: the bot builder is ready. */
 export const bootStep = (id: TBootStep) => getBoot()?.step?.(id);
-
-/** Everything is loaded: fade the welcome screen out. */
-export const bootReady = () => getBoot()?.ready?.();
 
 /** Hides the welcome screen now, so an error message under it can be read. */
 export const bootDismiss = () => getBoot()?.dismiss?.();

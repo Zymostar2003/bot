@@ -6,7 +6,7 @@ type TContractStageText = {
     contract_stage: number | undefined;
 };
 
-export const text_contract_stages = Object.freeze({
+const text_contract_stages = Object.freeze({
     NOT_RUNNING: 'Bot is not running',
     STARTING: 'Bot is starting',
     RUNNING: 'Bot running',

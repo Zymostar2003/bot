@@ -127,11 +127,6 @@ export const getLastDigit = tick => {
     return Number(number_string[number_string.length - 1]);
 };
 
-export const getLastDigitForList = (tick, pip_size = 0) => {
-    const value = Number(tick).toFixed(pip_size);
-    return value[value.length - 1];
-};
-
 const getBackoffDelayInMs = (error_obj, delay_index) => {
     const base_delay = 2.5;
     const max_delay = 15;
@@ -198,7 +193,7 @@ const getBackoffDelayInMs = (error_obj, delay_index) => {
     return next_delay_in_seconds * 1000;
 };
 
-export const updateErrorMessage = error => {
+const updateErrorMessage = error => {
     if (error.error?.code === 'InputValidationFailed') {
         if (error.error.details?.duration) {
             error.error.message = localize('Duration must be a positive integer');
@@ -209,7 +204,7 @@ export const updateErrorMessage = error => {
     }
 };
 
-export const shouldThrowError = (error, errors_to_ignore = []) => {
+const shouldThrowError = (error, errors_to_ignore = []) => {
     if (!error.error) {
         return false;
     }

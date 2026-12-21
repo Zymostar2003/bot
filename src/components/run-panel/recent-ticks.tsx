@@ -7,11 +7,11 @@ import './recent-ticks.scss';
 // A small live strip in the phone run panel: the last 9 digits of the bot's market for digit trades, or whether
 // each of the last 9 ticks went up (R, rise) or down (F, fall) for Rise/Fall and other trades.
 
-export const RECENT_TICKS_COUNT = 9;
+const RECENT_TICKS_COUNT = 9;
 const DEFAULT_SYMBOL = '1HZ100V';
 
-export type TStripMode = 'digits' | 'risefall';
-export type TStripItem = { label: string; tone: 'even' | 'odd' | 'rise' | 'fall' | 'flat' };
+type TStripMode = 'digits' | 'risefall';
+type TStripItem = { label: string; tone: 'even' | 'odd' | 'rise' | 'fall' | 'flat' };
 
 /** The last digit of each quote, shown with the market's decimals (so 123.40 ends in 0). */
 export const lastDigits = (quotes: number[], pip_size: number, count = RECENT_TICKS_COUNT): TStripItem[] =>

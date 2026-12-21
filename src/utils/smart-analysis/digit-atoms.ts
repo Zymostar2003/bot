@@ -13,13 +13,13 @@ import { TSaContractType } from './types';
 export const ATOM_WINDOW = 1000;
 export const ATOM_RECENT = 100;
 // |z| at which a side counts as gaining or losing rather than stable.
-export const ATOM_FLOW_Z = 1;
+const ATOM_FLOW_Z = 1;
 // The check: how far ahead a reading is scored.
-export const ATOM_CHECK_AHEAD = 25;
+const ATOM_CHECK_AHEAD = 25;
 // Fewer flagged readings than this and the check says it cannot judge yet.
 export const ATOM_CHECK_MIN_SAMPLES = 30;
 
-export type TAtomSide = {
+type TAtomSide = {
     key: string;
     label: string;
     // Fair share of ticks, 0–1.
@@ -201,7 +201,7 @@ const DIGIT_SIDES = atomSides('digits', null);
 export const gainingDigits = (digit_atoms: TAtom[]) =>
     digit_atoms.filter(a => a.state === 'gaining').map(a => Number(a.key));
 
-export type TDigitSignal = {
+type TDigitSignal = {
     key: string;
     label: string;
     // The gaining digits on the signalled side.
@@ -238,7 +238,7 @@ export const digitSignal = (
 // reading the history with those ticks added, exactly as the Atoms view would read it then.
 
 // Hits in a row a grey digit needs to turn green; above this it is not shown.
-export const HITS_TO_GREEN_MAX = 3;
+const HITS_TO_GREEN_MAX = 3;
 
 const withNext = (history: TFullHistoryTick[], digits: number[]): TFullHistoryTick[] => [
     ...history.slice(-ATOM_WINDOW),
@@ -288,7 +288,7 @@ export const signalWarnings = (
     return [...warnings.values()].sort((a, b) => b.digits.length - a.digits.length);
 };
 
-export type TAtomScanRow = {
+type TAtomScanRow = {
     symbol: string;
     ticks: number;
     // The side gaining fastest on this market (highest flow z), and whether that is beyond noise.

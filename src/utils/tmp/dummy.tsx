@@ -25,8 +25,3 @@ const IconComponent: React.FC<TIconComponent> = ({ icon, ...rest }) => {
 };
 
 export const Icon = memo(IconComponent);
-
-export const IconTradeTypes = ({ children }) => {
-    // Simulate scrollbars
-    return <div className='dummy-IconTradeTypes'>{children}</div>;
-};

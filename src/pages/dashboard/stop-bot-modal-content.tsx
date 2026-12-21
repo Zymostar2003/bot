@@ -5,7 +5,7 @@ import StaticUrl from '@/components/shared_ui/static-url';
 import Text from '@/components/shared_ui/text';
 import { Localize, localize } from '@deriv-com/translations';
 
-export type TStopBotModalContent = {
+type TStopBotModalContent = {
     is_running: boolean;
     is_dialog_open: boolean;
     is_contract_dialog_open: boolean;

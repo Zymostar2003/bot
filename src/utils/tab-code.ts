@@ -7,14 +7,14 @@ import { isChunkLoadError } from './chunk-reload';
 import { debugLog } from './debug-console';
 import { checkConnection } from './network-recovery';
 
-export const RETRY_MS = 3000;
+const RETRY_MS = 3000;
 /** Give up after about ten minutes; the error page and the network watchdog take over from there. */
-export const MAX_TRIES = 200;
+const MAX_TRIES = 200;
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Waits until the site answers again. */
-export const waitForConnection = async (retry_ms = RETRY_MS) => {
+const waitForConnection = async (retry_ms = RETRY_MS) => {
     // eslint-disable-next-line no-await-in-loop
     while (!(await checkConnection())) await sleep(retry_ms);
 };

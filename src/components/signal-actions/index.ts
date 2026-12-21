@@ -1,1 +1,1 @@
-export { default, SignalActions } from './signal-actions';
+export { default } from './signal-actions';

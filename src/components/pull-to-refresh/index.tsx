@@ -19,7 +19,7 @@ const isScrolledDown = (target: Element | null) => {
     return false;
 };
 
-export const canStartPull = (target: EventTarget | null) => {
+const canStartPull = (target: EventTarget | null) => {
     const element = target instanceof Element ? target : null;
     if (!element) return false;
     if (element.closest(IGNORE_SELECTOR)) return false;

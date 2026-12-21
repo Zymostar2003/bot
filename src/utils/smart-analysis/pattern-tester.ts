@@ -38,7 +38,7 @@ export const DEFAULT_TESTER_SETTINGS: TTesterSettings = {
     min_samples: 150,
 };
 
-export type TBet = {
+type TBet = {
     id: string;
     label: string;
     /** Chance of winning with a random digit. */
@@ -46,7 +46,7 @@ export type TBet = {
     wins: (digit: number) => boolean;
 };
 
-export const makeBets = (barrier: number): TBet[] => [
+const makeBets = (barrier: number): TBet[] => [
     { id: 'even', label: 'Even', chance: 0.5, wins: d => d % 2 === 0 },
     { id: 'odd', label: 'Odd', chance: 0.5, wins: d => d % 2 === 1 },
     { id: 'over', label: `Over ${barrier}`, chance: (9 - barrier) / 10, wins: d => d > barrier },
@@ -59,7 +59,7 @@ export const makeBets = (barrier: number): TBet[] => [
     })),
 ];
 
-export type TPatternParts = {
+type TPatternParts = {
     long: 'up' | 'down' | 'flat';
     short: 'up' | 'down' | 'flat';
     speed: 'fast' | 'slow';
@@ -80,7 +80,7 @@ export type TPatternResult = {
     is_edge: boolean;
 };
 
-export type TSample = { samples: number; wins: number; rate: number; z: number };
+type TSample = { samples: number; wins: number; rate: number; z: number };
 
 export type TTesterResult = {
     ticks: number;
@@ -127,7 +127,7 @@ export const describePattern = (parts: TPatternParts) =>
  * Labels every tick from the ticks before it. Thresholds (what counts as flat, fast or a long candle) come from
  * the learn part only, so the check part stays unseen.
  */
-export const labelTicks = (quotes: number[], settings: TTesterSettings, learn_end: number) => {
+const labelTicks = (quotes: number[], settings: TTesterSettings, learn_end: number) => {
     const { long_ticks, short_ticks, candle_ticks } = settings;
     const start = Math.max(long_ticks, short_ticks, candle_ticks);
     const moves = (i: number, back: number) => quotes[i] - quotes[i - back];

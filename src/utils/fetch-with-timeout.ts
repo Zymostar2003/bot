@@ -3,7 +3,7 @@
 // Every request the app depends on gets a deadline instead: past it, the request is aborted and fails like any
 // other network error, so the usual retry runs.
 
-export const DEFAULT_TIMEOUT_MS = 15000;
+const DEFAULT_TIMEOUT_MS = 15000;
 
 export class FetchTimeoutError extends Error {
     constructor(url: string, timeout_ms: number) {

@@ -72,7 +72,7 @@ const fromSeq = (r: TSeqResult): TMarketResult => ({
     seq: r,
 });
 
-export const rankMarket = (a: TMarketResult, b: TMarketResult) =>
+const rankMarket = (a: TMarketResult, b: TMarketResult) =>
     Number(b.passes) - Number(a.passes) || b.confidence - a.confidence || b.z - a.z;
 
 /** One full pass over the digits and, when prices are given, Rise/Fall. */

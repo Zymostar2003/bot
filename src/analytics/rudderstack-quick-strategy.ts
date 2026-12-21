@@ -27,12 +27,3 @@ export const rudderStackSendQsEditStrategyEvent = ({
         ...getTradeParameterData({ form_values, selected_strategy }),
     });
 };
-
-export const rudderStackSendQsSelectedTabEvent = ({ quick_strategy_tab }: TEvents['ce_bot_form']) => {
-    Analytics.trackEvent('ce_bot_form', {
-        action: ACTION.SWITCH_QUICK_STRATEGY_TAB,
-        form_name,
-        subform_name: 'quick_strategy',
-        quick_strategy_tab,
-    });
-};

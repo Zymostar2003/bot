@@ -16,7 +16,7 @@ type TExpandedSubtitlesStorageDefault = {
     [key: string]: boolean;
 };
 
-export type TDataGroupedObjectsByTitle = {
+type TDataGroupedObjectsByTitle = {
     type: string;
     content: string[];
 };

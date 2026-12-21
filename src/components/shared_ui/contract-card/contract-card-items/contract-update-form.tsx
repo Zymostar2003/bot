@@ -39,7 +39,7 @@ export type TGeneralContractCardBodyProps = {
     progress_slider?: React.ReactNode;
     is_positions?: boolean;
 };
-export type TContractUpdateFormProps = Pick<
+type TContractUpdateFormProps = Pick<
     TGeneralContractCardBodyProps,
     | 'addToast'
     | 'current_focus'

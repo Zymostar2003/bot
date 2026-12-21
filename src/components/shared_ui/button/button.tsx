@@ -1,13 +1,10 @@
 import React from 'react';
 import classNames from 'classnames';
-
 import { Icon } from '@/utils/tmp/dummy';
-
 import Text from '../text';
-
 import ButtonLoading from './button_loading';
 
-export type TButtonCommonProps = {
+type TButtonCommonProps = {
     alternate: boolean;
     black: boolean;
     blue: boolean;
@@ -31,7 +28,7 @@ export type TButtonCommonProps = {
     text: string;
     transparent: boolean;
 };
-export type TButtonProps = React.PropsWithChildren<React.ButtonHTMLAttributes<HTMLButtonElement>> &
+type TButtonProps = React.PropsWithChildren<React.ButtonHTMLAttributes<HTMLButtonElement>> &
     TButtonCommonProps & {
         classNameSpan: string;
         icon: React.ReactNode;
@@ -40,7 +37,7 @@ export type TButtonProps = React.PropsWithChildren<React.ButtonHTMLAttributes<HT
         wrapperClassName: string;
     };
 
-export type TButtonGroupProps = {
+type TButtonGroupProps = {
     children: React.ReactNode | React.ReactNode[];
     className?: string;
 };

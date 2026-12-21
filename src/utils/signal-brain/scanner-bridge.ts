@@ -10,14 +10,7 @@ import { applyScannerFilters, scoreCombo } from '@/utils/scanner/scoring';
 import type { TContractType, TFullHistoryTick, TScanBrain, TScoreResult } from '@/utils/scanner/types';
 import { TBrainPick, TBrainReport, TScannerScores, WATCH_CONSENSUS } from './brain';
 
-export const DIGIT_CTS: TContractType[] = [
-    'DIGITEVEN',
-    'DIGITODD',
-    'DIGITOVER',
-    'DIGITUNDER',
-    'DIGITMATCH',
-    'DIGITDIFF',
-];
+const DIGIT_CTS: TContractType[] = ['DIGITEVEN', 'DIGITODD', 'DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
 
 const GROUP_OF: Partial<Record<TContractType, TBrainPick['group']>> = {
     DIGITEVEN: 'evenodd',
@@ -27,8 +20,6 @@ const GROUP_OF: Partial<Record<TContractType, TBrainPick['group']>> = {
     DIGITMATCH: 'matchesdiffers',
     DIGITDIFF: 'matchesdiffers',
 };
-
-export const isDigitContract = (ct: TContractType) => GROUP_OF[ct] !== undefined;
 
 // The Scanner's score (with its filters) for each digit contract.
 export const scoreDigitContracts = (hist: TFullHistoryTick[], cts: TContractType[] = DIGIT_CTS): TScannerScores => {
@@ -46,10 +37,10 @@ const digitOf = (res: TScoreResult) => {
     return m ? parseInt(m[0], 10) : null;
 };
 
-export type TBrainStance = 'agree' | 'against' | 'neutral';
+type TBrainStance = 'agree' | 'against' | 'neutral';
 
 // Whether the node's pick backs a Scanner result for contract `ct`.
-export const stanceOf = (ct: TContractType, res: TScoreResult, pick: TBrainPick): TBrainStance => {
+const stanceOf = (ct: TContractType, res: TScoreResult, pick: TBrainPick): TBrainStance => {
     const same_contract = pick.contract === (ct as TDigitContract);
     const is_md = pick.group === 'matchesdiffers';
     const same_digit = digitOf(res) === pick.barrier;

@@ -17,11 +17,11 @@
 //    started over the dead network).
 
 /** WebSocket ready states, as numbers: a mocked or patched WebSocket class may not carry the constants. */
-export const WS_CONNECTING = 0;
+const WS_CONNECTING = 0;
 export const WS_OPEN = 1;
 
 /** A socket still connecting after this long is given up on. */
-export const CONNECT_TIMEOUT_MS = 10000;
+const CONNECT_TIMEOUT_MS = 10000;
 /** Back online or page shown while a socket has been connecting at least this long: it was started over the dead
  * network, so it is replaced at once rather than waited on. */
 export const STALE_CONNECTING_MS = 2500;

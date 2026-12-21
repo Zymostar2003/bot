@@ -35,7 +35,7 @@ const validRequired = (value?: string | number /* , options, field */) => {
     return str.length > 0;
 };
 export const address_permitted_special_characters_message = ". , ' : ; ( ) ° @ # / -";
-export const validAddress = (value: string, options?: TOptions) => {
+const validAddress = (value: string, options?: TOptions) => {
     if (options?.is_required && (!value || value.match(/^\s*$/))) {
         return {
             is_ok: false,
@@ -54,35 +54,29 @@ export const validAddress = (value: string, options?: TOptions) => {
     }
     return { is_ok: true };
 };
-export const validPostCode = (value: string) => value === '' || /^[A-Za-z0-9][A-Za-z0-9\s-]*$/.test(value);
-export const validTaxID = (value: string) => /(?!^$|\s+)[A-Za-z0-9./\s-]$/.test(value);
-export const validPhone = (value: string) => /^\+?([0-9-]+\s)*[0-9-]+$/.test(value);
-export const validLetterSymbol = (value: string) => /^[A-Za-z]+([a-zA-Z.' -])*[a-zA-Z.' -]+$/.test(value);
-export const validName = (value: string) => /^(?!.*\s{2,})[\p{L}\s'.-]{2,50}$/u.test(value);
+const validPostCode = (value: string) => value === '' || /^[A-Za-z0-9][A-Za-z0-9\s-]*$/.test(value);
+const validTaxID = (value: string) => /(?!^$|\s+)[A-Za-z0-9./\s-]$/.test(value);
+const validPhone = (value: string) => /^\+?([0-9-]+\s)*[0-9-]+$/.test(value);
+const validName = (value: string) => /^(?!.*\s{2,})[\p{L}\s'.-]{2,50}$/u.test(value);
 // eslint-disable-next-line default-param-last
-export const validLength = (value = '', options: TOptions) =>
+const validLength = (value = '', options: TOptions) =>
     (options.min ? value.length >= Number(options.min) : true) &&
     (options.max ? value.length <= Number(options.max) : true);
-export const validPassword = (value: string) => /^(?=.*[a-z])(?=.*\d)(?=.*[A-Z])[!-~]{8,25}$/.test(value);
-export const validEmail = (value: string) => /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$/.test(value);
+const validPassword = (value: string) => /^(?=.*[a-z])(?=.*\d)(?=.*[A-Z])[!-~]{8,25}$/.test(value);
+const validEmail = (value: string) => /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$/.test(value);
 const validBarrier = (value: string) => /^[+-]?\d+\.?\d*$/.test(value);
 const validGeneral = (value: string) => !/[`~!@#$%^&*)(_=+[}{\]\\/";:?><|]+/.test(value);
 const validRegular = (value: string, options: TOptions) => options.regex?.test(value);
 const confirmRequired = (value: string) => !!value;
 const checkPOBox = (value: string) => !/p[.\s]+o[.\s]+box/i.test(value);
 const validEmailToken = (value: string) => value.trim().length === 8;
-export const hasInvalidCharacters = (target_string: string) => /[^\dX\s]/.test(target_string);
-export const isFormattedCardNumber = (target_string: string) =>
-    /(^\d{4})\s(\d{2}X{2})\s(X{4})\s(\d{4}$)/.test(target_string);
-export const validFile = (file: File) => file?.type && /(image|application)\/(jpe?g|pdf|png)$/.test(file?.type);
-export const validMT5Password = (value: string) => /^(?=.*[!@#$%^&*()+\-=[\]{};':"|,.<>/?_~])[ -~]{8,16}$/.test(value);
 
 let pre_build_dvrs: TInitPreBuildDVRs, form_error_messages: TFormErrorMessagesTypes;
 
 const isMoreThanMax = (value: number, options: TOptions) =>
     options.type === 'float' ? +value > Number(options.max) : compareBigUnsignedInt(value, options.max) === 1;
 
-export const validNumber = (value: string, opts: TOptions) => {
+const validNumber = (value: string, opts: TOptions) => {
     const options = cloneObject(opts);
     let message = null;
     if (options.allow_empty && value.length === 0) {
@@ -134,7 +128,7 @@ export const validNumber = (value: string, opts: TOptions) => {
     return { is_ok, message };
 };
 
-export type TInitPreBuildDVRs = ReturnType<typeof initPreBuildDVRs>;
+type TInitPreBuildDVRs = ReturnType<typeof initPreBuildDVRs>;
 const initPreBuildDVRs = () => ({
     address: {
         func: validAddress,
@@ -187,8 +181,4 @@ export const initFormErrorMessages = (all_form_error_messages: Partial<TFormErro
 
 export const getPreBuildDVRs = () => {
     return pre_build_dvrs;
-};
-
-export const getErrorMessages = () => {
-    return form_error_messages;
 };

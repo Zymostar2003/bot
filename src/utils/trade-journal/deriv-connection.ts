@@ -9,7 +9,7 @@ const POLL_MS = 300;
  * The account's authorised socket (the legacy login's, or the new Deriv login's options socket), once it is ready:
  * the journal reads the profit table over the same connection the bot trades on.
  */
-export const connectToDerivAccount = async (timeout_ms = READY_TIMEOUT_MS): Promise<TSend> => {
+const connectToDerivAccount = async (timeout_ms = READY_TIMEOUT_MS): Promise<TSend> => {
     const started = Date.now();
     while (!(api_base.api && api_base.is_authorized)) {
         if (Date.now() - started > timeout_ms) {

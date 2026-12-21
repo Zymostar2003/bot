@@ -12,10 +12,10 @@
 // grows and short-window deviations are mostly noise. Every figure carries its sample size and z-score so a
 // signal on few ticks isn't over-trusted. composite.ts turns these features into scores.
 
-export const WINDOWS = [20, 50, 100, 500, 1000, 5000] as const;
+const WINDOWS = [20, 50, 100, 500, 1000, 5000] as const;
 export type TWindow = (typeof WINDOWS)[number];
 /** The windows compared against the long one for shift. */
-export const SHORT_WINDOWS = [20, 50, 100] as const;
+const SHORT_WINDOWS = [20, 50, 100] as const;
 /** The short window most scores use. */
 export const SHIFT_WINDOW = 100;
 /** Momentum: the shift now minus the shift this many ticks ago. */
@@ -24,7 +24,7 @@ export const MOMENTUM_SPAN = 10;
 export const OVER_THRESHOLD = 5;
 export const MAX_ENTROPY = Math.log(10);
 /** Long-window entropy below this share of the maximum counts as concentrated (an entropy crossing event). */
-export const LOW_ENTROPY_RATIO = 0.99;
+const LOW_ENTROPY_RATIO = 0.99;
 
 const EVEN = [0, 2, 4, 6, 8];
 const MID_BAND = [3, 4, 5, 6];
@@ -47,11 +47,11 @@ export const ci95 = (pct: number, n: number) => {
 };
 
 /** Shannon entropy (natural log) of the digit distribution; MAX_ENTROPY ≈ 2.303 when uniform. */
-export const entropy = (counts: number[], n: number) =>
+const entropy = (counts: number[], n: number) =>
     n ? -counts.reduce((h, c) => (c ? h + (c / n) * Math.log(c / n) : h), 0) || 0 : 0;
 
 /** The entropy a fair RNG gives on n ticks on average (small samples look a little concentrated). */
-export const expectedEntropy = (n: number) => (n ? MAX_ENTROPY - 9 / (2 * n) : 0);
+const expectedEntropy = (n: number) => (n ? MAX_ENTROPY - 9 / (2 * n) : 0);
 
 export type TWindowStats = {
     window: TWindow;

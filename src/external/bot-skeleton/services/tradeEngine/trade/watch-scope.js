@@ -23,7 +23,7 @@ const getPassed = store => {
     return passed_entries.get(store);
 };
 
-export const watchScope = ({ store, stopScope, passScope, passFlag }) => {
+const watchScope = ({ store, stopScope, passScope, passFlag }) => {
     const passed = getPassed(store);
     const isReady = state => state.scope === passScope && Boolean(state[passFlag]);
     const isFirstPass = state => isReady(state) && passed[passScope] !== state.entry;

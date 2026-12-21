@@ -12,7 +12,7 @@ export const GROUP_NAME: Record<TDigitGroup, string> = {
     matchesdiffers: 'Matches/Differs',
 };
 
-export type TAccuracy = {
+type TAccuracy = {
     /** Resolved rows counted. */
     n: number;
     /** Average future probability given (%), and how often the call actually won (%). */
@@ -27,10 +27,7 @@ const empty = (): TAccuracy => ({ n: 0, predicted: 0, actual: 0, fair: 0 });
 const finish = (sum: { n: number; p: number; a: number; f: number }): TAccuracy =>
     sum.n ? { n: sum.n, predicted: sum.p / sum.n, actual: (sum.a / sum.n) * 100, fair: sum.f / sum.n } : empty();
 
-export type TAccuracyReport = Record<
-    TDigitGroup,
-    { all: TAccuracy; ready: TAccuracy; follow: TAccuracy; balance: TAccuracy }
->;
+type TAccuracyReport = Record<TDigitGroup, { all: TAccuracy; ready: TAccuracy; follow: TAccuracy; balance: TAccuracy }>;
 
 // How the AI node's future probabilities compare with what happened, per contract: over every
 // resolved tick, over "ready" calls only, and split by follow / balance.
@@ -66,7 +63,7 @@ export const forecastAccuracy = (records: TTickRecord[]): TAccuracyReport => {
     return out;
 };
 
-export type TWindowShift = {
+type TWindowShift = {
     window: number;
     /** Average size of a share move per tick (pp). */
     avg_abs: number;

@@ -57,7 +57,7 @@ const EMOJI_ICONS: Record<string, TIconSpec> = {
 // U+FE0F variation selector and one following space go with them (the icon has its own margin).
 const EMOJI_RE = /(\p{Extended_Pictographic}|[⚠⏹▶⬆⬇↩✈⚙❄⏳⏱⛔])\uFE0F? ?/gu;
 
-export const getEmojiIcon = (emoji: string): TIconSpec | undefined => EMOJI_ICONS[emoji.replace(/\uFE0F/g, '')];
+const getEmojiIcon = (emoji: string): TIconSpec | undefined => EMOJI_ICONS[emoji.replace(/\uFE0F/g, '')];
 
 type TIconTextProps = { text: string; className?: string };
 

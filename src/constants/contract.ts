@@ -2,12 +2,12 @@ import { getTotalProfit, TContractStore } from '@/components/shared';
 import { TContractOptions } from '@/components/shared';
 import { localize } from '@deriv-com/translations';
 
-export type TContract = {
+type TContract = {
     name: string;
     position: string;
 };
 
-export type TContractType =
+type TContractType =
     | 'ACCU'
     | 'ASIANU'
     | 'ASIAND'
@@ -45,7 +45,7 @@ type TSupportedContracts = {
     [key in TContractType]: TContract;
 };
 
-export const getSupportedContracts = (is_high_low: TContractOptions): TSupportedContracts => ({
+const getSupportedContracts = (is_high_low: TContractOptions): TSupportedContracts => ({
     ACCU: {
         name: localize('Accumulators'),
         position: 'top',
@@ -176,7 +176,7 @@ export const getSupportedContracts = (is_high_low: TContractOptions): TSupported
     },
 });
 
-export const getContractConfig = (is_high_low: boolean) => ({
+const getContractConfig = (is_high_low: boolean) => ({
     ...getSupportedContracts(is_high_low),
 });
 

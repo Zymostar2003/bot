@@ -285,5 +285,3 @@ const Interpreter = () => {
     return { stop, run, terminateSession, bot, unsubscribeFromTicksService };
 };
 export default Interpreter;
-
-export const createInterpreter = () => new Interpreter();

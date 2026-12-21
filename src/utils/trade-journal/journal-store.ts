@@ -27,15 +27,15 @@ export const PAGE_SIZE = 500;
 /** Pages read for a month or a day before stopping to ask ("Load more"): 10,000 trades. */
 export const BATCH_PAGES = 20;
 /** Seconds waited each time Deriv answers that the profit table was asked for too often, before giving up. */
-export const RATE_LIMIT_WAITS = [15, 30, 45, 60, 60];
+const RATE_LIMIT_WAITS = [15, 30, 45, 60, 60];
 /** Seconds waited each time the connection drops while reading (Wi-Fi off and on), before giving up: the account
  * connection comes back by itself, and the reading carries on from the page it was on. */
-export const RECONNECT_WAITS = [3, 5, 10, 15, 20];
+const RECONNECT_WAITS = [3, 5, 10, 15, 20];
 /** The account connection is not up (yet): thrown by the journal's connect() after waiting for it. */
 export const NOT_CONNECTED = 'NotConnected';
 /** Past the end of a month or day, how long trades bought in it are still looked for (the profit table may go by
  * sell time). */
-export const SELL_MARGIN = 3600;
+const SELL_MARGIN = 3600;
 /** How long before the last check new trades are looked for: contracts bought before it that closed since. */
 const RECENT_MARGIN = 3600;
 
@@ -43,14 +43,13 @@ const toNumber = (value: unknown) => Number(value) || 0;
 
 const errorOf = (error: unknown) => (error as { error?: { code?: string; message?: string } })?.error ?? {};
 
-export const isRateLimited = (error: unknown) => {
+const isRateLimited = (error: unknown) => {
     const { code = '', message = '' } = errorOf(error);
     return code === 'RateLimit' || /rate limit/i.test(message);
 };
 
 /** The request failed because the connection dropped, or there was none: worth trying again once it is back. */
-export const isDisconnected = (error: unknown) =>
-    ['DisconnectError', NOT_CONNECTED].includes(errorOf(error).code ?? '');
+const isDisconnected = (error: unknown) => ['DisconnectError', NOT_CONNECTED].includes(errorOf(error).code ?? '');
 
 const errorMessage = (error: unknown) =>
     errorOf(error).message || (error instanceof Error ? error.message : '') || 'Could not load your trades.';
@@ -70,7 +69,7 @@ export const pageCursor = (rows: TProfitTableRow[]): number | null => {
     return null;
 };
 
-export type TPage = {
+type TPage = {
     rows: TProfitTableRow[];
     /** Nothing older is left in the window. */
     complete: boolean;
@@ -110,8 +109,8 @@ export const JOURNAL_TAGS = [
 ] as const;
 export type TJournalTag = (typeof JOURNAL_TAGS)[number];
 
-export type TDayJournal = { note: string; tags: TJournalTag[]; rating: number };
-export type TAccountJournal = { days: Record<string, TDayJournal>; trades: Record<string, string> };
+type TDayJournal = { note: string; tags: TJournalTag[]; rating: number };
+type TAccountJournal = { days: Record<string, TDayJournal>; trades: Record<string, string> };
 
 export const NOTES_KEY = 'trade_journal_v1';
 const EMPTY_DAY: TDayJournal = { note: '', tags: [], rating: 0 };
@@ -130,7 +129,7 @@ export const loadNotes = (account_id: string): TAccountJournal => {
     return { days: { ...(saved?.days ?? {}) }, trades: { ...(saved?.trades ?? {}) } };
 };
 
-export const saveNotes = (account_id: string, journal: TAccountJournal) => {
+const saveNotes = (account_id: string, journal: TAccountJournal) => {
     try {
         const all = readAll();
         all[account_id] = journal;
@@ -145,7 +144,7 @@ export const hasDayJournal = (day?: TDayJournal) =>
     !!day && (!!day.note.trim() || day.tags.length > 0 || day.rating > 0);
 
 /** A month or a day of trades, read from the profit table newest first. Times are epoch seconds. */
-export type TSpan = {
+type TSpan = {
     /** The window asked for. */
     from: number;
     to: number;
@@ -167,8 +166,8 @@ export type TSpan = {
 };
 
 /** How much of a day has been read: all of it, some (its newest trades), none yet, or being read now. */
-export type TDayStatus = 'loaded' | 'partial' | 'loading' | 'not_loaded';
-export type TDayView = { trades: TJournalTrade[]; status: TDayStatus };
+type TDayStatus = 'loaded' | 'partial' | 'loading' | 'not_loaded';
+type TDayView = { trades: TJournalTrade[]; status: TDayStatus };
 
 const newSpan = (from: number, to: number, keep_from = from, keep_to = to): TSpan => ({
     from,
@@ -192,7 +191,7 @@ const mergeTrades = (a: TJournalTrade[], b: TJournalTrade[]) => {
 };
 
 /** A span with one more page read. */
-export const addPage = (span: TSpan, page: TPage, read_at: number): TSpan => {
+const addPage = (span: TSpan, page: TPage, read_at: number): TSpan => {
     const fresh = toJournalTrades(page.rows).filter(t => t.buy_time >= span.keep_from && t.buy_time <= span.keep_to);
     // A page that doesn't move the window back (500 trades in its last second) can't be read past.
     const stuck = !page.complete && (page.next_to === null || span.next_to === null || page.next_to >= span.next_to);
@@ -221,7 +220,7 @@ const groupedByDay = (trades: TJournalTrade[]) => {
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
 /** A day's first and last second, local time. */
-export const dayRange = (key: string) => {
+const dayRange = (key: string) => {
     const date = keyDate(key);
     return {
         start: seconds(date),
@@ -229,7 +228,7 @@ export const dayRange = (key: string) => {
     };
 };
 
-export type TJournalOptions = {
+type TJournalOptions = {
     now?: () => Date;
     sleep?: (ms: number) => Promise<void>;
     /** How long the calendar stays on a month before it is read, so paging past months doesn't ask for each. */
