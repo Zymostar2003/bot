@@ -1,12 +1,5 @@
 import { ReactNode } from 'react';
 
-export type TDurationItemRaw = {
-    display: string;
-    unit: string;
-    min: number;
-    max: number;
-};
-
 export type TFormData = {
     [key: string]: string | number | boolean;
 };
@@ -116,7 +109,7 @@ export type TApiHelpersInstance = {
     };
 };
 
-export type TRsStrategyName =
+type TRsStrategyName =
     | `d'alembert`
     | `martingale`
     | `oscar's-grind`
@@ -131,8 +124,6 @@ export type TRsStrategyName =
     | `accumulators_reverse_martingale_on_stat_reset`
     | `accumulators_reverse_dalembert`
     | `accumulators_reverse_dalembert_on_stat_reset`;
-
-export type TDurationType = 't' | 's' | 'm' | 'h' | 'd';
 
 export type TFormValues = Record<string, string | number | boolean> & {
     symbol: string;

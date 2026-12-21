@@ -22,7 +22,7 @@ const svg = (size: number, children: React.ReactNode) => (
 
 // Each logo sits on white where the brand's mark is cut out (WhatsApp's bubble, Telegram's plane, Facebook's
 // "f", YouTube's play button), as in the official artwork.
-export const WhatsAppIcon = ({ size = 24 }: TIconProps) =>
+const WhatsAppIcon = ({ size = 24 }: TIconProps) =>
     svg(
         size,
         <>
@@ -31,7 +31,7 @@ export const WhatsAppIcon = ({ size = 24 }: TIconProps) =>
         </>
     );
 
-export const TelegramIcon = ({ size = 24 }: TIconProps) =>
+const TelegramIcon = ({ size = 24 }: TIconProps) =>
     svg(
         size,
         <>
@@ -41,7 +41,7 @@ export const TelegramIcon = ({ size = 24 }: TIconProps) =>
     );
 
 // TikTok's note with its cyan and red offsets, on its black badge.
-export const TikTokIcon = ({ size = 24 }: TIconProps) =>
+const TikTokIcon = ({ size = 24 }: TIconProps) =>
     svg(
         size,
         <>
@@ -54,7 +54,7 @@ export const TikTokIcon = ({ size = 24 }: TIconProps) =>
         </>
     );
 
-export const FacebookIcon = ({ size = 24 }: TIconProps) =>
+const FacebookIcon = ({ size = 24 }: TIconProps) =>
     svg(
         size,
         <>
@@ -63,7 +63,7 @@ export const FacebookIcon = ({ size = 24 }: TIconProps) =>
         </>
     );
 
-export const YouTubeIcon = ({ size = 24 }: TIconProps) =>
+const YouTubeIcon = ({ size = 24 }: TIconProps) =>
     svg(
         size,
         <>

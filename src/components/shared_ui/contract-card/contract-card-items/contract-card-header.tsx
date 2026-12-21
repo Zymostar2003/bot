@@ -22,7 +22,7 @@ import { TGetCardLables, TGetContractTypeDisplay } from '../../types/common.type
 import ContractTypeCell from './contract-type-cell';
 import TickCounterBar from './tick-counter-bar';
 
-export type TContractCardHeaderProps = {
+type TContractCardHeaderProps = {
     contract_info: TContractInfo;
     display_name: string;
     getCardLabels: TGetCardLables;

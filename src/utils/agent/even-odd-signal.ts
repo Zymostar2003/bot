@@ -16,10 +16,10 @@
 
 export type TParity = 'EVEN' | 'ODD';
 
-export const SIGNAL_TOLERANCE = 1.5;
-export const HOT_PCT = 11;
+const SIGNAL_TOLERANCE = 1.5;
+const HOT_PCT = 11;
 
-export type TSignalOptions = {
+type TSignalOptions = {
     /** Rolling windows whose Δ lines must agree. */
     windows: readonly number[];
     /** Window whose digit shares decide the hot side. */
@@ -28,7 +28,7 @@ export type TSignalOptions = {
     hot_pct?: number;
 };
 
-export type TSignal = {
+type TSignal = {
     side: TParity;
     /** Δ% per window, in the order of `windows`. */
     deltas: number[];
@@ -90,7 +90,7 @@ export const evaluateSignalAt = (
 export const evaluateSignal = (digits: number[], options: TSignalOptions): TSignal | null =>
     evaluateSignalAt(digits, prefixCounts(digits), digits.length - 1, options);
 
-export type TBacktest = { samples: number; wins: number };
+type TBacktest = { samples: number; wins: number };
 
 // Replays the rule at every past tick that has enough history and a next tick, and counts how often
 // the next digit had the signalled parity.
@@ -109,7 +109,7 @@ export const backtestSignal = (digits: number[], options: TSignalOptions): TBack
 };
 
 // Fewer than this many past signals: too few to judge, so the signal stands on its own.
-export const MIN_BACKTEST_SAMPLES = 5;
+const MIN_BACKTEST_SAMPLES = 5;
 
 // Whether the history check supports a signal: too few samples to judge, or right at least half the time.
 export const isSupported = ({ samples, wins }: TBacktest): boolean =>

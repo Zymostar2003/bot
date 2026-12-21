@@ -1,17 +1,5 @@
 /* eslint-disable */
 
-export const removeObjProperties = (property_arr: string[], { ...obj }) => {
-    property_arr.forEach(property => delete obj[property]);
-    return obj;
-};
-
-export const filterObjProperties = ({ ...obj }, property_arr: string[]) =>
-    Object.fromEntries(
-        Object.entries(obj)
-            // eslint-disable-next-line no-unused-vars
-            .filter(([key, _]) => property_arr.includes(key))
-    );
-
 export const isEmptyObject = (obj: any) => {
     let is_empty = true;
     if (obj && obj instanceof Object) {
@@ -54,7 +42,7 @@ export const isDeepEqual = (a: any, b: any) => {
     return a === b;
 };
 
-export const isEqualArray = (arr1: any[], arr2: any[]): boolean =>
+const isEqualArray = (arr1: any[], arr2: any[]): boolean =>
     arr1 === arr2 || (arr1.length === arr2.length && arr1.every((value, idx) => isDeepEqual(value, arr2[idx])));
 
 export const isEqualObject = (obj1: any, obj2: any): boolean =>
@@ -74,18 +62,6 @@ export const getPropertyValue = (obj: any, k: string | string[]): any => {
     }
     // else return clone of object to avoid overwriting data
     return obj ? cloneObject(obj[keys[0]]) : undefined;
-};
-
-export const removeEmptyPropertiesFromObject = (obj: any) => {
-    const clone = { ...obj };
-
-    Object.getOwnPropertyNames(obj).forEach(key => {
-        if ([undefined, null, ''].includes(obj[key])) {
-            delete clone[key];
-        }
-    });
-
-    return clone;
 };
 
 export const sequence = (n: number) => Array.from(Array(n).keys());

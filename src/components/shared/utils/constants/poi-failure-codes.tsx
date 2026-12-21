@@ -15,7 +15,7 @@ type TOnfidoErrorStatus = Readonly<{
     };
 }>;
 
-export const IDV_ERROR_STATUS: TIDVErrorStatus = Object.freeze({
+const IDV_ERROR_STATUS: TIDVErrorStatus = Object.freeze({
     DobMismatch: {
         code: 'DobMismatch',
         message: (
@@ -104,7 +104,7 @@ export const IDV_ERROR_STATUS: TIDVErrorStatus = Object.freeze({
     },
 });
 
-export const ONFIDO_ERROR_STATUS: TOnfidoErrorStatus = Object.freeze({
+const ONFIDO_ERROR_STATUS: TOnfidoErrorStatus = Object.freeze({
     AgeValidationMinimumAcceptedAge: {
         code: 'AgeValidationMinimumAcceptedAge',
         message: (

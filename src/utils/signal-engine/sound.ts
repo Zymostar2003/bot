@@ -6,41 +6,6 @@
 // global. Here both are owned by the caller (SignalEngineStore) and passed in — a lazy
 // `getAudioCtx` factory (so the AudioContext is still only ever constructed on the first
 // actual beep, matching the reference) and the previous `lastSignalPlay` value.
-export function beep(
-    getAudioCtx: () => AudioContext,
-    soundOn: boolean,
-    freq = 880,
-    dur = 0.15,
-    type: OscillatorType = 'sine'
-) {
-    if (!soundOn) return;
-    const audioCtx = getAudioCtx();
-    const o = audioCtx.createOscillator(),
-        g = audioCtx.createGain();
-    o.connect(g);
-    g.connect(audioCtx.destination);
-    o.frequency.value = freq;
-    o.type = type;
-    g.gain.setValueAtTime(0.3, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    o.start();
-    o.stop(audioCtx.currentTime + dur);
-}
-
-// Returns the new lastSignalPlay value (faithful to beepSignal's `lastSignalPlay=sig`
-// mutation, which happens whenever sig differs — regardless of whether soundOn is true).
-export function beepSignal(
-    getAudioCtx: () => AudioContext,
-    soundOn: boolean,
-    sig: 'RISE' | 'FALL',
-    lastSignalPlay: string
-): string {
-    if (sig !== lastSignalPlay) {
-        beep(getAudioCtx, soundOn, sig === 'RISE' ? 660 : 440, 0.3, 'sine');
-        return sig;
-    }
-    return lastSignalPlay;
-}
 
 // One tone, scheduled at `at` seconds on the context clock, with a soft attack and release so fast tones do
 // not click.
@@ -62,8 +27,8 @@ export const SCAN_BURST_PIPS = 5;
 export const SCAN_BURST_GAP_S = 0.065;
 
 // The pips rise from SCAN_PIP_BASE_HZ in SCAN_PIP_STEP_HZ steps: high and thin, like a scanner.
-export const SCAN_PIP_BASE_HZ = 2600;
-export const SCAN_PIP_STEP_HZ = 260;
+const SCAN_PIP_BASE_HZ = 2600;
+const SCAN_PIP_STEP_HZ = 260;
 
 /** The scanning sound: a quick burst of rising pips. Played every SCAN_BURST_MS while a scan runs. */
 export function scanBurst(getAudioCtx: () => AudioContext, soundOn: boolean) {

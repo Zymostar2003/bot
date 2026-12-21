@@ -6,7 +6,7 @@ import Tooltip from '../tooltip';
 import IncrementButtons, { TButtonType } from './increment-buttons';
 import Input, { TInputMode } from './input';
 
-export type TChangeEvent = { target: { name: string; value: number | string } };
+type TChangeEvent = { target: { name: string; value: number | string } };
 
 // ToDo: Refactor input_field
 // supports more than two different types of 'value' as a prop.

@@ -17,7 +17,7 @@ export const initErrorHandlingListener = (type = 'keydown') => {
     window.addEventListener(type, onKeyDownHandleError);
 };
 
-export const handleError = (errorCode, observer) => {
+const handleError = (errorCode, observer) => {
     switch (errorCode) {
         case 'BLOCK_DELETION':
             if (error_message_map?.()?.[window.Blockly.getSelected().type]) {

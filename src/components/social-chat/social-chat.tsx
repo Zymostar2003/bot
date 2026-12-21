@@ -67,7 +67,7 @@ import {
 } from './icons';
 import './social-chat.scss';
 
-export const useSocialChat = () => React.useSyncExternalStore(socialChat.subscribe, socialChat.get);
+const useSocialChat = () => React.useSyncExternalStore(socialChat.subscribe, socialChat.get);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Swipe a message this far right (px) to reply; it moves at most SWIPE_MAX. */

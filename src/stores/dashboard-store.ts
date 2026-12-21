@@ -28,7 +28,7 @@ type TDialogOptions = {
     type?: string;
 };
 
-export interface IDashboardStore {
+interface IDashboardStore {
     active_tab: number;
     dialog_options: TDialogOptions;
     faq_search_value: string | null;

@@ -3,7 +3,7 @@ import Errors from './errors';
 
 type TRule<T extends object> = string | Array<string | TRuleOptions<T>>;
 
-export const template = (string: string, content: string | Array<string>) => {
+const template = (string: string, content: string | Array<string>) => {
     let to_replace = content;
     if (content && !Array.isArray(content)) {
         to_replace = [content];

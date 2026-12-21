@@ -22,12 +22,6 @@ export type TContractInfo = ProposalOpenContract &
         contract_update?: ContractUpdate;
     };
 
-export type TTickItem = {
-    epoch?: number;
-    tick?: null | number;
-    tick_display_value?: null | string;
-};
-
 export type TDigitsInfo = { [key: number]: { digit: number; spot: string } };
 
 type TLimitProperty = {

@@ -303,7 +303,6 @@ const AppContent = observer(() => {
                 <ThemeProvider theme={is_dark_mode_on ? 'dark' : 'light'}>
                     <BlocklyLoading />
                     <div className='bot-dashboard bot' data-testid='dt_bot_dashboard'>
-                        {/* <PWAInstallModalTest /> */}
                         <Audio />
                         <Main />
                         <BotBuilder />
@@ -326,7 +325,6 @@ const AppContent = observer(() => {
             <ThemeProvider theme={is_dark_mode_on ? 'dark' : 'light'}>
                 <BlocklyLoading />
                 <div className='bot-dashboard bot' data-testid='dt_bot_dashboard'>
-                    {/* <PWAInstallModalTest /> */}
                     <Audio />
                     <Main />
                     <BotBuilder />

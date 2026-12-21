@@ -44,23 +44,23 @@ export const parsePick = (label: string): TAlertPick | null => {
     return { contract, barrier, word: label.trim().toUpperCase() };
 };
 
-export const SHIFT_SPAN = 25;
+const SHIFT_SPAN = 25;
 /** Share move (pp) over SHIFT_SPAN ticks that counts as sharp, per window. */
-export const SHIFT_LIMITS: { window: number; limit: number }[] = [
+const SHIFT_LIMITS: { window: number; limit: number }[] = [
     { window: 100, limit: 7 },
     { window: 300, limit: 3.5 },
 ];
 export const DRIFT_EVERY = 50;
-export const DRIFT_MIN_CALLS = 30;
-export const DRIFT_PP = 8;
+const DRIFT_MIN_CALLS = 30;
+const DRIFT_PP = 8;
 /** Ticks before the same alert can fire again. */
-export const COOLDOWN: Record<TAlertKind, number> = {
+const COOLDOWN: Record<TAlertKind, number> = {
     lead: 100,
     mode: 50,
     shift: 30,
     drift: 0,
 };
-export const MAX_ALERTS_PER_TICK = 3;
+const MAX_ALERTS_PER_TICK = 3;
 
 const fmt = (n: number) => n.toFixed(1);
 // "Over 3" → "Over": a move between barriers on the same side isn't a change of lead.

@@ -22,7 +22,7 @@ export const aiModePullback = (plan: Pick<TAiModePlan, 'contract' | 'barrier'>) 
 export const isAiModeContract = (contract?: string | null) =>
     !!contract && contract !== 'DIGITMATCH' && contract !== 'DIGITDIFF';
 
-export type TAiModePlan = {
+type TAiModePlan = {
     symbol: string;
     contract: TBotContract;
     barrier: number | null;
@@ -30,9 +30,9 @@ export type TAiModePlan = {
     label: string;
 };
 
-export type TAiModeTick = { epoch: number; quote: number };
+type TAiModeTick = { epoch: number; quote: number };
 
-export type TAiModeState = {
+type TAiModeState = {
     plan: TAiModePlan | null;
     /** Purchases in the current batch. */
     bought: number;

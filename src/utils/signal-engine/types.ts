@@ -32,29 +32,6 @@ export type TPulsePoint = {
     atr: number;
 };
 
-export type TVfpiRegime = 'trending' | 'ranging';
-
-export type TVfpiSignal = 'buy' | 'sell' | 'exhaustion' | null;
-
-export type TVfpiResult = {
-    time: number;
-    vfpi: number;
-    smooth: number;
-    fama: number;
-    famaSlow: number;
-    confidence: number;
-    regime: TVfpiRegime;
-    er: number;
-    hfd: number;
-    stms: number;
-    bps: number;
-    famaVel: number;
-    famaAcc: number;
-    bullCross: boolean;
-    bearCross: boolean;
-    signal: TVfpiSignal;
-};
-
 export type TIndicatorBias = 'bull' | 'bear' | 'neutral';
 
 export type TDigitPct = {
@@ -120,17 +97,10 @@ export type TProSignalResult = {
     vol: string;
 };
 
-export type TCrossSignal = 'BUY' | 'SELL' | null;
-
-export type TCrossoverResult = {
-    signal: TCrossSignal;
-    lastSignal: TCrossSignal;
-};
-
 export type TChartMarker = {
     time: number;
     position: 'belowBar' | 'aboveBar';
     color: string;
-    shape: 'arrowUp' | 'arrowDown' | 'circle' | 'square';
+    shape: 'arrowUp' | 'arrowDown';
     text: string;
 };

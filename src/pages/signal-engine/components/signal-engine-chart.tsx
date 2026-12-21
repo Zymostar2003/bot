@@ -180,19 +180,13 @@ const SignalEngineChart = observer(() => {
         pulse_data,
         chart_markers,
         indicator_visibility,
-        candle_report,
-        candle_lines,
-        toggleIndicator,
     } = signal_engine;
-    const show_candles = indicator_visibility.candles;
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
     const candle_series_ref = React.useRef<ISeriesApi<'Candlestick'> | null>(null);
     const graviton_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
-    const candle_fast_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
-    const candle_slow_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
     const [show_settings, setShowSettings] = React.useState(false);
@@ -292,19 +286,6 @@ const SignalEngineChart = observer(() => {
 
         chart_ref.current = chart;
         candle_series_ref.current = candle_series;
-        // Candle Reader: solid lines, so they never look like the dotted Graviton and Pulse.
-        const candle_line = (color: string) =>
-            chart.addLineSeries({
-                color,
-                lineWidth: 2,
-                lineStyle: LineStyle.Solid,
-                crosshairMarkerVisible: false,
-                lastValueVisible: true,
-                priceLineVisible: false,
-                priceScaleId: 'right',
-            });
-        candle_slow_ref.current = candle_line('#db2777');
-        candle_fast_ref.current = candle_line('#2563eb');
         graviton_series_ref.current = graviton_series;
         pulse_series_ref.current = pulse_series;
 
@@ -314,8 +295,6 @@ const SignalEngineChart = observer(() => {
             candle_series_ref.current = null;
             graviton_series_ref.current = null;
             pulse_series_ref.current = null;
-            candle_fast_ref.current = null;
-            candle_slow_ref.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -338,8 +317,6 @@ const SignalEngineChart = observer(() => {
         candle_series.applyOptions({ priceFormat: price_format });
         graviton_series_ref.current?.applyOptions({ priceFormat: price_format });
         pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
-        candle_fast_ref.current?.applyOptions({ priceFormat: price_format });
-        candle_slow_ref.current?.applyOptions({ priceFormat: price_format });
         // No forced auto-fit here: it would undo the user's own vertical zoom on every tick.
         candle_series.setData(data);
 
@@ -364,39 +341,10 @@ const SignalEngineChart = observer(() => {
         pulse_series.setData(indicator_visibility.pulse ? toLineData(pulse_data) : []);
     }, [pulse_data, indicator_visibility.pulse]);
 
-    // ── Candle Reader lines ──
-    React.useEffect(() => {
-        const fast = candle_fast_ref.current;
-        const slow = candle_slow_ref.current;
-        if (!fast || !slow) return;
-        fast.setData(show_candles ? toLineData(candle_lines.fast) : []);
-        slow.setData(show_candles ? toLineData(candle_lines.slow) : []);
-    }, [candle_lines, show_candles]);
-
-    // ── Candle Reader: the higher-frame doji zone, as two dashed price lines ──
-    const doji_zone = show_candles ? candle_report?.doji?.zone : null;
-    const zone_key = doji_zone ? `${doji_zone.low}|${doji_zone.high}|${doji_zone.frames.join(',')}` : '';
-    React.useEffect(() => {
-        const candle_series = candle_series_ref.current;
-        if (!candle_series || !doji_zone) return undefined;
-        const line = (value: number) =>
-            candle_series.createPriceLine({
-                price: value,
-                color: '#a21caf',
-                lineWidth: 1,
-                lineStyle: LineStyle.Dashed,
-                axisLabelVisible: true,
-            });
-        const lines = [line(doji_zone.high), line(doji_zone.low)];
-        return () => lines.forEach(price_line => candle_series.removePriceLine(price_line));
-    }, [zone_key]); // eslint-disable-line react-hooks/exhaustive-deps
-
     // ── Graviton×Pulse crossover markers (reference: _fireGravitonPulseSignal, line 12730) ──
     React.useEffect(() => {
         const pulse_series = pulse_series_ref.current;
         if (!pulse_series) return;
-        // The Candles lines' crosses and doji breakouts are not marked: on Deriv's synthetic indices they were right
-        // about half the time in backtests (ticks, 1m and 5m), so a mark would suggest an entry that isn't there.
         pulse_series.setMarkers(toMarkers(chart_markers));
     }, [chart_markers]);
 
@@ -422,19 +370,6 @@ const SignalEngineChart = observer(() => {
                     onClick={() => setShowDigits(value => !value)}
                 >
                     0-9
-                </button>
-                <button
-                    type='button'
-                    aria-label={localize(
-                        'Show the Candle Reader: two lines that read the candles (pin bars, hammers and dragonfly dojis pull them hardest), their crosses and doji breakouts'
-                    )}
-                    aria-pressed={show_candles}
-                    className={`signal-engine-chart__candles-toggle${
-                        show_candles ? ' signal-engine-chart__candles-toggle--active' : ''
-                    }`}
-                    onClick={() => toggleIndicator('candles')}
-                >
-                    {localize('Candles')}
                 </button>
                 <button
                     type='button'

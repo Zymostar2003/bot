@@ -20,7 +20,7 @@ export const DEFAULT_RISK_GUARD: TRiskGuardSettings = {
 
 export type TGuardContract = { profit: number; buy_price: number; is_completed: boolean };
 
-export type TRiskGuardStatus = {
+type TRiskGuardStatus = {
     session_profit: number;
     consecutive_losses: number;
     trades: number;

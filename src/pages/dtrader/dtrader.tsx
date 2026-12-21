@@ -31,7 +31,7 @@ export const getDTraderUrl = (value = process.env.DTRADER_URL) => {
 // 'dtrader:logout') instead of leaving the site, and its balance updates ('dtrader:balance') reach the header,
 // which is the one wallet shown (DTrader hides its own account header when framed). Messages are taken only from that frame at DTrader's origin, and
 // the login is sent only to that origin.
-export type TDTraderMessage = { type?: string; account_id?: unknown; balance?: unknown };
+type TDTraderMessage = { type?: string; account_id?: unknown; balance?: unknown };
 
 export const handleDTraderMessage = (
     event: MessageEvent<TDTraderMessage>,

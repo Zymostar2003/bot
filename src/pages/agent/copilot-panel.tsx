@@ -43,7 +43,7 @@ const Inline = ({ text }: { text: string }) => (
 );
 
 // A small, safe Markdown: paragraphs, "* " / "- " bullets and **bold**.
-export const Formatted = ({ text }: { text: string }) => {
+const Formatted = ({ text }: { text: string }) => {
     const blocks: React.ReactNode[] = [];
     let bullets: string[] = [];
     const flush = () => {

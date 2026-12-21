@@ -16,7 +16,6 @@ import type { TBotContract } from '@/utils/agent/even-odd-bot';
 import { nTickMoves } from '@/utils/rise-fall/settlement';
 
 export const SEQ_WINDOWS = [1000, 500, 250, 100, 50, 25] as const;
-export type TSeqWindow = (typeof SEQ_WINDOWS)[number];
 
 export type TSeqFamily = 'evenodd' | 'overunder' | 'matchesdiffers' | 'risefall';
 
@@ -52,7 +51,7 @@ export type TSeqResult = TSeqCandidate & {
     passes: boolean;
 };
 
-export type TSeqReport = {
+type TSeqReport = {
     samples: number;
     /** Every candidate, best first. */
     ranked: TSeqResult[];
@@ -84,7 +83,7 @@ const digitCandidates = (): TSeqCandidate[] => {
 };
 
 export const DIGIT_CANDIDATES = digitCandidates();
-export const RISE_FALL_CANDIDATES: TSeqCandidate[] = [
+const RISE_FALL_CANDIDATES: TSeqCandidate[] = [
     { contract: 'CALL', barrier: null, family: 'risefall', label: 'RISE', fair: 0.5 },
     { contract: 'PUT', barrier: null, family: 'risefall', label: 'FALL', fair: 0.5 },
 ];
@@ -116,7 +115,7 @@ export const winsDigit = (candidate: Pick<TSeqCandidate, 'contract' | 'barrier'>
 export const movesOf = (prices: number[]): number[] => prices.slice(1).map((price, i) => Math.sign(price - prices[i]));
 
 /** Whether one tick move wins for a Rise/Fall candidate. */
-export const winsMove = (candidate: Pick<TSeqCandidate, 'contract'>, move: number): boolean =>
+const winsMove = (candidate: Pick<TSeqCandidate, 'contract'>, move: number): boolean =>
     candidate.contract === 'CALL' ? move > 0 : candidate.contract === 'PUT' ? move < 0 : false;
 
 /** Whether one sample (a digit, or a move for Rise/Fall) wins for the candidate. */

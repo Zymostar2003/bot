@@ -1,6 +1,6 @@
 import { localize } from '@deriv-com/translations';
 
-export type TSidebarItem = {
+type TSidebarItem = {
     label: string;
     content: { data: string; faq_id?: string }[];
     link: boolean;

@@ -25,7 +25,7 @@ export const getBaseTraderHubUrl = (): string => {
  * @param product_type - The type of product to redirect to ('tradershub', 'cfds', 'reports', or 'cashier')
  * @returns The URL to redirect to
  */
-export const getTraderHubUrl = (product_type: 'tradershub' | 'cfds' | 'reports' | 'cashier'): string => {
+const getTraderHubUrl = (product_type: 'tradershub' | 'cfds' | 'reports' | 'cashier'): string => {
     const base_url = getBaseTraderHubUrl();
 
     // Map product_type to redirect_to parameter
@@ -78,7 +78,7 @@ export const getWalletUrl = (is_virtual?: boolean, currency?: string): string =>
  * @param hubEnabledCountryList - List of countries enabled for the hub
  * @returns Boolean indicating if redirection should happen
  */
-export const shouldRedirectToTraderHub = (
+const shouldRedirectToTraderHub = (
     has_wallet: boolean,
     residence?: string,
     hubEnabledCountryList: string[] = []

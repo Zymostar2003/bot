@@ -1,7 +1,7 @@
 import React from 'react';
 import './PWAInstallButton.scss';
 
-export interface PWAInstallButtonProps {
+interface PWAInstallButtonProps {
     variant?: 'primary' | 'secondary' | 'minimal';
     size?: 'small' | 'medium' | 'large';
     showIcon?: boolean;
@@ -9,7 +9,7 @@ export interface PWAInstallButtonProps {
     children?: React.ReactNode;
 }
 
-export const PWAInstallButton: React.FC<PWAInstallButtonProps> = () => {
+const PWAInstallButton: React.FC<PWAInstallButtonProps> = () => {
     // Install button has been removed as per requirements
     // PWA installation is now handled through:
     // 1. Automatic modal on desktop first visit

@@ -3,7 +3,7 @@ import classNames from 'classnames';
 import Field from '../field';
 import Text from '../text';
 
-export type TInputProps = {
+type TInputProps = {
     autoComplete?: string;
     bottom_label?: string;
     className?: string;

@@ -3,7 +3,7 @@ import type RootStore from '@/stores/root-store';
 import { CT_NEEDS_PREDICTION, CT_TO_TRADETYPE } from '@/utils/scanner/constants';
 import { TContractType } from '@/utils/scanner/types';
 
-export type TBotBuilderValues = {
+type TBotBuilderValues = {
     symbol?: string;
     contract_type?: TContractType;
     digit?: number;

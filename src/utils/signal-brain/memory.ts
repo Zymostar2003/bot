@@ -11,7 +11,7 @@ import { SOURCE_IDS, TBrainLevel, TSourceId, TSourceTally } from './brain';
 // Each new sample counts a little more than older ones: after ~350 samples old ones count half.
 const DECAY = 0.998;
 
-export type TScanNote = { at: number; text: string; level: TBrainLevel; score: number };
+type TScanNote = { at: number; text: string; level: TBrainLevel; score: number };
 
 type TAssetMemory = {
     tallies: Record<TSourceId, TSourceTally>;

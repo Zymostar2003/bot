@@ -137,7 +137,7 @@ export const canEdit = (message: TChatMessage, uid: string, now = Date.now()) =>
     message.uid === uid && now - message.ts < EDIT_WINDOW_MS;
 
 const LINK_ERROR = "Links aren't allowed in the chat.";
-export const NAME_LINK_ERROR = "Chat names can't look like a web address (like site.co.ke). Please pick another name.";
+const NAME_LINK_ERROR = "Chat names can't look like a web address (like site.co.ke). Please pick another name.";
 
 /** The saved name, unless it is one the chat refuses (an earlier version allowed web addresses). */
 const savedName = () => {
@@ -153,7 +153,7 @@ export const refusedSavedName = () => {
 /** Firebase errors in words a user can act on. */
 // The short Firebase code, e.g. "auth/configuration-not-found" or "PERMISSION_DENIED", shown after the message
 // so a screenshot of the error says exactly what Firebase answered. Never includes keys or tokens.
-export const errorCode = (error: unknown): string => {
+const errorCode = (error: unknown): string => {
     const code = (error as { code?: unknown })?.code;
     if (typeof code === 'string' && code) return code.slice(0, 60);
     const message = String((error as Error)?.message ?? error ?? '');
@@ -207,7 +207,7 @@ const initial = (): TSocialChatState => ({
 let audio: AudioContext | null = null;
 
 /** A short tone for a new message (higher for an @mention), and a buzz on phones for a mention. */
-export const chime = (mention: boolean) => {
+const chime = (mention: boolean) => {
     try {
         if (mention) navigator.vibrate?.([30, 60, 30]);
         const Context =

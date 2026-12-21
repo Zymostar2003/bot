@@ -72,7 +72,7 @@ const shortDay = (key: string) =>
     keyDate(key).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** "GMT+3": the trader's own time zone, which the calendar's days and times are in. */
-export const timeZoneLabel = (date = new Date()) => {
+const timeZoneLabel = (date = new Date()) => {
     const offset = -date.getTimezoneOffset();
     const hours = Math.trunc(Math.abs(offset) / 60);
     const minutes = Math.abs(offset) % 60;
@@ -118,7 +118,7 @@ const WEEKDAYS = () => [
 
 // ── Icons ──
 
-export const CalendarIcon = ({ size = 22 }: { size?: number }) => (
+const CalendarIcon = ({ size = 22 }: { size?: number }) => (
     <svg width={size} height={size} viewBox='0 0 24 24' fill='none' aria-hidden='true'>
         <rect x='3' y='4.5' width='18' height='16.5' rx='2.5' stroke='currentColor' strokeWidth='1.8' />
         <path d='M3 9.5h18M8 2.75v3.5M16 2.75v3.5' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' />

@@ -17,7 +17,7 @@ export type TDigitRank = {
     tier: TDigitRankTier;
 };
 
-export type TLast50NodeVariant = 'win' | 'lose' | 'neutral';
+type TLast50NodeVariant = 'win' | 'lose' | 'neutral';
 
 export type TLast50Node = {
     tick: TFullHistoryTick;

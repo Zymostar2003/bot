@@ -1,7 +1,7 @@
 import { api_base } from '../services/api';
 import DBotStore from './dbot-store';
 
-export const DEFAULT_PROPOSAL_REQUEST = {
+const DEFAULT_PROPOSAL_REQUEST = {
     amount: undefined,
     basis: 'stake',
     contract_type: 'ACCU',

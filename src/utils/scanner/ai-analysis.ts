@@ -4,7 +4,7 @@ import { ROUNDS_TO_CONFIRM, VALIDATION_LAG } from '@/utils/digit-framework/scann
 import { pullbackPlan } from '@/utils/sequential-analysis/engine';
 import { TScanFacts, TScanResult } from './types';
 
-export type TAiAnalysis = {
+type TAiAnalysis = {
     decision: string;
     watch: string;
     entryTrigger: string;

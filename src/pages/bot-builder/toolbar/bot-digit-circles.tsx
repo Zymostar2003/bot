@@ -27,7 +27,7 @@ export const readBotSymbol = (workspace?: TWorkspace) =>
         ?.getFieldValue('SYMBOL_LIST') ?? '';
 
 // Follows the bot's market: re-reads it whenever the workspace changes.
-export const useBotSymbol = (enabled: boolean) => {
+const useBotSymbol = (enabled: boolean) => {
     const [symbol, setSymbol] = React.useState('');
 
     React.useEffect(() => {

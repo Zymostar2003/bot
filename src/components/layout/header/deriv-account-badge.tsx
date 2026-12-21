@@ -9,7 +9,7 @@ import { LegacyChevronDown2pxIcon, LegacyChevronUp2pxIcon } from '@deriv/quill-i
 import { Localize, localize } from '@deriv-com/translations';
 import './deriv-account-badge.scss';
 
-export const formatBalance = (account: TOptionsAccount) =>
+const formatBalance = (account: TOptionsAccount) =>
     `${Number(account.balance || 0).toLocaleString(undefined, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,

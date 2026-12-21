@@ -4,10 +4,10 @@
 
 export const STALL_MS = 15000;
 /** Ticks before the stall that must have come at least this often (on average). */
-export const STEADY_GAP_MS = 3000;
-export const STEADY_TICKS = 5;
+const STEADY_GAP_MS = 3000;
+const STEADY_TICKS = 5;
 
-export type TTickWatch = {
+type TTickWatch = {
     /** Record a live tick. */
     tick: (now?: number) => void;
     /** Forget the ticks so far (new symbol, new subscription). */

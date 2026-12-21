@@ -12,7 +12,7 @@ const PARALLEL = 4;
 type TSymbol = { symbol?: string; market?: string };
 type TContract = { contract_category?: string };
 
-export const offersDigits = (contracts: TContract[] = []) => contracts.some(c => c.contract_category === 'digits');
+const offersDigits = (contracts: TContract[] = []) => contracts.some(c => c.contract_category === 'digits');
 
 export const getCachedDigitSymbols = (): Set<string> | null => {
     try {
@@ -38,7 +38,7 @@ let pending: Promise<Set<string> | null> | null = null;
 
 // Asks Deriv about every Derived market (a few at a time). Returns null when Deriv could not be asked about
 // all of them, so a half-answered list is never cached.
-export const loadDigitSymbols = (symbols: TSymbol[]): Promise<Set<string> | null> => {
+const loadDigitSymbols = (symbols: TSymbol[]): Promise<Set<string> | null> => {
     const cached = getCachedDigitSymbols();
     if (cached) return Promise.resolve(cached);
     if (pending) return pending;

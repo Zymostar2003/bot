@@ -14,7 +14,7 @@ type TMobileQSFooter = {
     setCurrentStep: (current_step: QsSteps) => void;
 };
 
-export const MobileQSFooter = observer(({ current_step, setCurrentStep }: TMobileQSFooter) => {
+const MobileQSFooter = observer(({ current_step, setCurrentStep }: TMobileQSFooter) => {
     const { quick_strategy } = useStore();
     const { selected_strategy } = quick_strategy;
     const { isValid, values } = useFormikContext<TFormValues>();

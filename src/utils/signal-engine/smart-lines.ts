@@ -44,10 +44,10 @@ export type TLineOptions = { graviton?: Omit<TGravitonOptions, 'n_max'>; pulse?:
 export const DEFAULT_CONFIG: TSmartConfig = { pulse_period: 25, graviton_max: 34 };
 export const PULSE_PERIODS = [14, 21, 25, 34];
 export const GRAVITON_MAXES = [21, 34, 55];
-export const HORIZON = 5; // candles after a cross used to judge it
-export const MIN_CROSSES = 4; // fewer scored crosses than this: keep the default lines
-export const MIN_CONFIDENCE = 0.55;
-export const MIN_DIR_CROSSES = 8; // past crosses in the same direction needed before one can fire
+const HORIZON = 5; // candles after a cross used to judge it
+const MIN_CROSSES = 4; // fewer scored crosses than this: keep the default lines
+const MIN_CONFIDENCE = 0.55;
+const MIN_DIR_CROSSES = 8; // past crosses in the same direction needed before one can fire
 // Confidence starts from 50% worth PRIOR_CROSSES crosses, so a lucky streak (or the optimism of having picked
 // the best-looking settings) can't make a signal look surer than the record supports.
 const PRIOR_CROSSES = 10;

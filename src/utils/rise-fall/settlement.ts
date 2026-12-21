@@ -7,8 +7,8 @@
 // A tie (exit === entry) loses plain Rise/Fall. Digit contracts are settled by the exit tick's last digit and
 // have nothing to do with this module.
 
-export type TRiseFallContract = 'CALL' | 'PUT' | 'CALLE' | 'PUTE';
-export type TRiseFallOutcome = 'won' | 'lost';
+type TRiseFallContract = 'CALL' | 'PUT' | 'CALLE' | 'PUTE';
+type TRiseFallOutcome = 'won' | 'lost';
 
 const DECIDE: Record<TRiseFallContract, (entry: number, exit: number) => boolean> = {
     CALL: (entry, exit) => exit > entry,

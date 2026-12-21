@@ -11,7 +11,7 @@ export const isDollarAccountCurrency = (currency: string) =>
 const RATE_URL = 'https://open.er-api.com/v6/latest/USD';
 const FETCH_TIMEOUT_MS = 8000;
 
-export type TLiveRate = { kes_per_usdt: number; updated_at: string };
+type TLiveRate = { kes_per_usdt: number; updated_at: string };
 
 let cached: Promise<TLiveRate> | null = null;
 

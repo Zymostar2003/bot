@@ -2,7 +2,7 @@ import { TParity } from './even-odd-signal';
 
 export type TDigitContract = 'DIGITEVEN' | 'DIGITODD' | 'DIGITOVER' | 'DIGITUNDER' | 'DIGITMATCH' | 'DIGITDIFF';
 
-export const TRADE_TYPE_OF: Record<TDigitContract, 'evenodd' | 'overunder' | 'matchesdiffers'> = {
+const TRADE_TYPE_OF: Record<TDigitContract, 'evenodd' | 'overunder' | 'matchesdiffers'> = {
     DIGITEVEN: 'evenodd',
     DIGITODD: 'evenodd',
     DIGITOVER: 'overunder',
@@ -12,13 +12,13 @@ export const TRADE_TYPE_OF: Record<TDigitContract, 'evenodd' | 'overunder' | 'ma
 };
 
 // Contracts that need a digit (the "barrier", shown as Prediction in Bot Builder).
-export const needsBarrier = (contract: TDigitContract) => TRADE_TYPE_OF[contract] !== 'evenodd';
+const needsBarrier = (contract: TDigitContract) => TRADE_TYPE_OF[contract] !== 'evenodd';
 
 // The Universal Risk Manager also trades Rise/Fall (it ships set to it); the Scanner can pick those.
 export type TBotContract = TDigitContract | 'CALL' | 'PUT';
 const isRiseFall = (contract: TBotContract): contract is 'CALL' | 'PUT' => contract === 'CALL' || contract === 'PUT';
 
-export type TDigitBotSettings = {
+type TDigitBotSettings = {
     contract: TBotContract;
     /** The digit for Over/Under and Matches/Differs; ignored for Even/Odd. */
     barrier?: number | null;
@@ -69,7 +69,7 @@ export const configureDigitBot = (
     return out;
 };
 
-export type TEvenOddBotSettings = Omit<TDigitBotSettings, 'contract' | 'barrier'> & { side: TParity };
+type TEvenOddBotSettings = Omit<TDigitBotSettings, 'contract' | 'barrier'> & { side: TParity };
 
 export const configureEvenOddBot = (xml: string, { side, ...rest }: TEvenOddBotSettings): string =>
     configureDigitBot(xml, { ...rest, contract: side === 'EVEN' ? 'DIGITEVEN' : 'DIGITODD' });

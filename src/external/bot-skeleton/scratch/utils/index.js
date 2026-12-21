@@ -44,7 +44,7 @@ export const getSelectedTradeType = (workspace = window.Blockly.derivWorkspace) 
     return mandatory_tradeoptions_block;
 };
 
-export const matchTranslateAttribute = translateString => {
+const matchTranslateAttribute = translateString => {
     const match = translateString.match(/translate\((-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\)/);
     if (match && match.length > 2) {
         const x = parseFloat(match[1]);
@@ -54,7 +54,7 @@ export const matchTranslateAttribute = translateString => {
     return null; // Invalid or no match
 };
 
-export const extractTranslateValues = () => {
+const extractTranslateValues = () => {
     const transform_value = window.Blockly?.derivWorkspace?.trashcan?.svgGroup.getAttribute('transform');
     const translate_xy = matchTranslateAttribute(transform_value);
 
@@ -104,18 +104,7 @@ export const updateWorkspaceName = () => {
     }
 };
 
-export const isMainBlock = block_type => {
-    return config().mainBlocks.indexOf(block_type) >= 0;
-};
-
-export const oppositesToDropdownOptions = opposite_name => {
-    return opposite_name.map(contract_type => {
-        // i.e. [['CALL', localize('Rise')]] becomes [[localize('Rise'), 'CALL']];
-        return Object.entries(contract_type)[0].reverse();
-    });
-};
-
-export const cleanUpOnLoad = (blocks_to_clean, drop_event, workspace) => {
+const cleanUpOnLoad = (blocks_to_clean, drop_event, workspace) => {
     const { clientX = 0, clientY = 0 } = drop_event || {};
     const toolbar_height = 76;
     const blockly_metrics = workspace.getMetrics();
@@ -247,7 +236,7 @@ export const load = async ({
     }
 };
 
-export const loadBlocks = (xml, drop_event, event_group, workspace) => {
+const loadBlocks = (xml, drop_event, event_group, workspace) => {
     window.Blockly.Events.setGroup(event_group);
 
     const block_ids = window.Blockly.Xml.domToWorkspace(xml, workspace);
@@ -260,7 +249,7 @@ export const loadBlocks = (xml, drop_event, event_group, workspace) => {
     }
 };
 
-export const loadWorkspace = async (xml, event_group, workspace) => {
+const loadWorkspace = async (xml, event_group, workspace) => {
     window.Blockly.Events.setGroup(event_group);
     await workspace.asyncClear();
     window.Blockly.Xml.clearWorkspaceAndLoadFromXml(xml, workspace);
@@ -342,7 +331,7 @@ export const loadBlocksFromRemote = block => {
     });
 };
 
-export const addLoaderBlocksFirst = xml => {
+const addLoaderBlocksFirst = xml => {
     return new Promise((resolve, reject) => {
         const promises = [];
 
@@ -364,7 +353,7 @@ export const addLoaderBlocksFirst = xml => {
     });
 };
 
-export const addDomAsBlock = (el_block, parent_block = null) => {
+const addDomAsBlock = (el_block, parent_block = null) => {
     if (el_block.tagName.toLowerCase() === 'variables') {
         return window.Blockly.Xml.domToVariables(el_block, window.Blockly.derivWorkspace);
     }
@@ -585,53 +574,6 @@ export const updateDisabledBlocks = (workspace, event) => {
 
 export const emptyTextValidator = input => {
     return !input || input === "''";
-};
-
-/* eslint-disable no-bitwise */
-export const isDarkRgbColour = string_rgb => {
-    const values = string_rgb.substring(1);
-    const rgb = parseInt(values, 16);
-    const red = (rgb >> 16) & 0xff;
-    const green = (rgb >> 8) & 0xff;
-    const blue = (rgb >> 0) & 0xff;
-    const luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-    return luma < 160;
-};
-/* eslint-enable */
-
-export const removeExtraInput = instance => {
-    const collapsed_input = instance.getInput('_TEMP_COLLAPSED_INPUT');
-    const procedures_array = ['procedures_defreturn', 'procedures_defnoreturn'];
-    if (collapsed_input && instance.collapsed_ && !collapsed_input.icon_added) {
-        collapsed_input.icon_added = true;
-        const dropdown_path = `${instance.workspace.options.pathToMedia}dropdown-arrow.svg`;
-        const field_expand_icon = new window.Blockly.FieldImage(dropdown_path, 16, 16, localize('Collapsed'), () =>
-            instance.setCollapsed(false)
-        );
-        const function_name = instance.getFieldValue('NAME');
-        const args = ` (${instance?.arguments?.join(', ')})`;
-
-        if (procedures_array.includes(instance.type)) {
-            collapsed_input
-                .appendField(new window.Blockly.FieldLabel(localize('function'), ''))
-                .appendField(new window.Blockly.FieldLabel(function_name + args, 'header__title'))
-                .appendField(field_expand_icon);
-        } else {
-            collapsed_input.appendField(field_expand_icon);
-        }
-
-        const remove_last_input = dummy_input => {
-            const tmp_array = dummy_input.fieldRow;
-
-            const value_input = procedures_array.includes(instance.type) ? 0 : 2;
-            if (!procedures_array.includes(instance.type)) {
-                tmp_array[0]?.setClass('blocklyTextRootBlockHeader');
-            }
-            tmp_array[value_input]?.setVisible(false);
-            tmp_array[value_input]?.forceRerender();
-        };
-        remove_last_input(collapsed_input);
-    }
 };
 
 const downloadBlock = () => {

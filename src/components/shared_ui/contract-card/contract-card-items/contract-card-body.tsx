@@ -22,7 +22,7 @@ import MultiplierCardBody from './multiplier-card-body';
 import TurbosCardBody from './turbos-card-body';
 import VanillaOptionsCardBody from './vanilla-options-card-body';
 
-export type TContractCardBodyProps = {
+type TContractCardBodyProps = {
     is_accumulator?: boolean;
     is_lookbacks?: boolean;
     is_multiplier: boolean;

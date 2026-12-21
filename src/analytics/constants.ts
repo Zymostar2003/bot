@@ -10,7 +10,6 @@ export enum ACTION {
     RUN_QUICK_STRATEGY = 'run_quick_strategy',
     EDIT_QUICK_STRATEGY = 'edit_quick_strategy',
     SELECT_QUICK_STRATEGY_GUIDE = 'select_quick_strategy_guide',
-    SWITCH_QUICK_STRATEGY_TAB = 'switch_quick_strategy_tab',
     DASHBOARD_CLICK = 'dashboard_click',
     UPLOAD_STRATEGY_START = 'upload_strategy_start',
     UPLOAD_STRATEGY_COMPLETED = 'upload_strategy_completed',
@@ -20,7 +19,6 @@ export enum ACTION {
     SWITCH_LOAD_STRATEGY_TAB = 'switch_load_strategy_tab',
     ANNOUNCEMENT_CLICK = 'announcement_click',
     ANNOUNCEMENT_ACTION = 'announcement_action',
-    PWA_INSTALL = 'pwa_install',
 }
 
 export type TFormStrategy = {

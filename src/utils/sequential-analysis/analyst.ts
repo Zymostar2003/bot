@@ -35,8 +35,8 @@ export type TAnalystStep = (typeof ANALYST_STEPS)[number];
 
 export const VALIDATION_PASSES = 2; // consecutive passes the same pick needs before it is a signal
 export const READY_TICKS = 5; // ticks the entry window stays open
-export const PULLBACK_TIMEOUT = 60; // ticks to wait for the double pullback before the signal is dropped
-export const STEP_MS = 450; // pace of the visible steps
+const PULLBACK_TIMEOUT = 60; // ticks to wait for the double pullback before the signal is dropped
+const STEP_MS = 450; // pace of the visible steps
 
 export type TAnalystSignal = TSeqCandidate & {
     confidence: number;
@@ -104,7 +104,7 @@ type TScoring = {
     seen: number;
 };
 
-export type TAnalystOptions = {
+type TAnalystOptions = {
     /** The Rise/Fall tick duration (N) to analyse and score with; read when a pass starts and an entry opens. */
     riseFallTicks?: () => number | null | undefined;
 };

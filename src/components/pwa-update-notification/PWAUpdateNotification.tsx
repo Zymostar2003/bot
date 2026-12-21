@@ -2,14 +2,14 @@ import React from 'react';
 import { usePWAUpdate } from '@/hooks/usePWA';
 import './PWAUpdateNotification.scss';
 
-export interface PWAUpdateNotificationProps {
+interface PWAUpdateNotificationProps {
     position?: 'top' | 'bottom';
     autoHide?: boolean;
     autoHideDelay?: number;
     className?: string;
 }
 
-export const PWAUpdateNotification: React.FC<PWAUpdateNotificationProps> = ({
+const PWAUpdateNotification: React.FC<PWAUpdateNotificationProps> = ({
     position = 'bottom',
     autoHide = false,
     autoHideDelay = 10000,

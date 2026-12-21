@@ -68,7 +68,7 @@ export type TCopilotSignal = {
     done: boolean;
 };
 
-export type TChatState = {
+type TChatState = {
     /** The current signal, or the last one (done) until the next arrives. */
     signal: TCopilotSignal | null;
     /** The pick closest to becoming a signal, while no signal runs. */
@@ -82,13 +82,13 @@ export type TChatState = {
     unread: number;
 };
 
-export const MAX_MESSAGES = 200;
+const MAX_MESSAGES = 200;
 export const COMMENT_EVERY_MS = 60_000;
 export const SIGNAL_MS = 15_000;
 /** How long the AI node must keep the same pick before it becomes a signal. */
 export const CHECK_MS = 10_000;
 
-export const signalWord = (p: Pick<TBrainPick, 'contract' | 'barrier'>) => signalText(p).toUpperCase();
+const signalWord = (p: Pick<TBrainPick, 'contract' | 'barrier'>) => signalText(p).toUpperCase();
 const WATCH_KEY = 'agent_copilot_watch';
 
 const readWatch = () => {

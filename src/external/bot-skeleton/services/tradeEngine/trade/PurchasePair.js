@@ -17,7 +17,7 @@ import { isFinalOnExpiry, withFinalValue } from './OpenContract';
 import { combinePair, pairBuyRequests, pairFlags } from './pair';
 import { canSettleFromTicks, settleFromTicks } from './tick-settle';
 
-export const PAIR_SIZE = 2;
+const PAIR_SIZE = 2;
 
 // Buying two contracts on the same tick (the "Purchase … and … at the same time" block), e.g. Over 5 and Under 4.
 // Both buy requests go to Deriv together. The bot then follows both contracts: each one is shown, counted in the

@@ -19,7 +19,7 @@ const useNetworkState = () => {
 
 // The banner sits just below the tab bar. Over it (as it was), it hid every tab on a phone, so nothing could be
 // opened until the page came back. Taps also go through the banner, except on its buttons (see the stylesheet).
-export const TAB_BAR_SELECTOR = '.dc-tabs__list--main__tabs';
+const TAB_BAR_SELECTOR = '.dc-tabs__list--main__tabs';
 const GAP_PX = 8;
 
 const useTopBelowTabBar = (is_shown: boolean) => {

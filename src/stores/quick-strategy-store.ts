@@ -6,13 +6,7 @@ import { STRATEGIES } from '../pages/bot-builder/quick-strategy/config';
 import { TFormData } from '../pages/bot-builder/quick-strategy/types';
 import RootStore from './root-store';
 
-export type TActiveSymbol = {
-    group: string;
-    text: string;
-    value: string;
-};
-
-export type TLossThresholdWarningData = {
+type TLossThresholdWarningData = {
     show: boolean;
     loss_amount?: string | number;
     currency?: string;

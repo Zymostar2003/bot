@@ -2,7 +2,7 @@ import { load, save_types } from '@/external/bot-skeleton';
 
 // Bot Builder's workspace is created once the app starts; wait briefly for it if the user
 // opens a bot straight after opening the page.
-export const waitForWorkspace = async (timeout_ms = 10000) => {
+const waitForWorkspace = async (timeout_ms = 10000) => {
     const started = Date.now();
     while (Date.now() - started < timeout_ms) {
         // derivWorkspace is set on the global Blockly by DBot at runtime; Blockly's own types don't know it.

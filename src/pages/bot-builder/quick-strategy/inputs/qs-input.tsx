@@ -18,34 +18,6 @@ type TQSInput = {
     has_currency_unit?: boolean;
 };
 
-// Create a context to share error state between components
-const MaxStakeErrorContext = React.createContext<{
-    hasError: boolean;
-    errorMessage: string | null;
-    setError: (hasError: boolean, message: string | null) => void;
-}>({
-    hasError: false,
-    errorMessage: null,
-    setError: () => {},
-});
-
-// Create a provider component to wrap the QSInput components
-export const MaxStakeErrorProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [hasError, setHasError] = React.useState(false);
-    const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
-
-    const setError = React.useCallback((hasError: boolean, message: string | null) => {
-        setHasError(hasError);
-        setErrorMessage(message);
-    }, []);
-
-    return (
-        <MaxStakeErrorContext.Provider value={{ hasError, errorMessage, setError }}>
-            {children}
-        </MaxStakeErrorContext.Provider>
-    );
-};
-
 const QSInput: React.FC<TQSInput> = observer(
     ({
         name,

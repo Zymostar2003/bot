@@ -23,7 +23,7 @@ const List = _List as unknown as React.FC<ListProps>;
 const AutoSizer = _AutoSizer as unknown as React.FC<AutoSizerProps>;
 const CellMeasurer = _CellMeasurer as unknown as React.FC<CellMeasurerProps>;
 
-export type TDataList = {
+type TDataList = {
     className?: string;
     data_source: TRow[];
     footer?: TRow;

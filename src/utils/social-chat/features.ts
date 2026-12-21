@@ -264,7 +264,7 @@ export const tradesText = (trades: TTradeLike[], max = MAX_TEXT): string | null 
     return build(n);
 };
 
-export type TToken = { type: 'text' | 'mention' | 'tag'; value: string; me?: boolean };
+type TToken = { type: 'text' | 'mention' | 'tag'; value: string; me?: boolean };
 
 const WORD = /[\p{L}\p{N}_]/u;
 const TAG = /^#[\p{L}\p{N}_]{2,20}/u;
@@ -336,7 +336,7 @@ export const mentionQuery = (text: string): string | null => {
     return match ? match[1] : null;
 };
 
-export const MOOD_WINDOW_MS = 3 * 60 * 60 * 1000;
+const MOOD_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 /** The room's mood: 📈 and 📉 votes on messages of the last few hours. */
 export const roomMood = (messages: TChatMessage[], reactions: TChatReactions, now = Date.now()) => {
@@ -352,7 +352,7 @@ export const roomMood = (messages: TChatMessage[], reactions: TChatReactions, no
     return { up, down, bullish: Math.round((up / total) * 100) };
 };
 
-export const TOP_MIN_MESSAGES = 3;
+const TOP_MIN_MESSAGES = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Who posted most in the last day (at least TOP_MIN_MESSAGES messages), for the 🔥 badge. */

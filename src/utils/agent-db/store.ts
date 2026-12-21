@@ -69,7 +69,7 @@ const openDb = () =>
         req.onblocked = () => reject(new Error('IndexedDB blocked'));
     });
 
-export const createIndexedDbStore = async (max_rows = MAX_ROWS): Promise<TAgentStore> => {
+const createIndexedDbStore = async (max_rows = MAX_ROWS): Promise<TAgentStore> => {
     const db = await openDb();
     let writes = 0;
     const tx = (mode: IDBTransactionMode) => db.transaction(STORE, mode).objectStore(STORE);

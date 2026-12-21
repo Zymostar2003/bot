@@ -48,7 +48,7 @@ import RunStrategy from '../dashboard/run-strategy';
 import './main.scss';
 
 /** How long a running bot waits for a lost connection to come back before it is stopped. */
-export const BOT_OUTAGE_GRACE_MS = 60000;
+const BOT_OUTAGE_GRACE_MS = 60000;
 
 const isBotRunningOnPage = () => document.getElementById('db-animation__stop-button') !== null;
 

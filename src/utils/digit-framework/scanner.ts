@@ -26,8 +26,8 @@ export const SCAN_ROUNDS = 3;
 export const ROUNDS_TO_CONFIRM = 2;
 
 export const SIGNAL_SCORE = 0.5;
-export const WATCH_SCORE = 0.35;
-export const WATCH_Z_MARGIN = 0.5;
+const WATCH_SCORE = 0.35;
+const WATCH_Z_MARGIN = 0.5;
 
 export const SCAN_STAGES = [
     'Digit distribution',
@@ -85,7 +85,7 @@ export const meetsSignal = (p: TPickScore, c: TComposite) =>
 /** Watch: close to the Signal bar (score and z each a step below it). */
 export const meetsWatch = (p: TPickScore) => p.score >= WATCH_SCORE && p.z >= SIGNAL_Z[p.family] - WATCH_Z_MARGIN;
 
-export type TStageDetails = Record<'distribution' | 'balance' | 'shift' | 'hotcold' | 'confluence', string>;
+type TStageDetails = Record<'distribution' | 'balance' | 'shift' | 'hotcold' | 'confluence', string>;
 
 /** What each analysis stage found for one pick (shared by the Scanner's card and the Agent's analyst). */
 export const stageDetails = (p: TPickScore, f: TDigitFeatures, c: TComposite): TStageDetails => {
@@ -116,11 +116,11 @@ export const stageDetails = (p: TPickScore, f: TDigitFeatures, c: TComposite): T
     };
 };
 
-export const entropyTrend = (f: TDigitFeatures) =>
+const entropyTrend = (f: TDigitFeatures) =>
     f.entropy.trend > 0.02 ? 'tightening' : f.entropy.trend < -0.02 ? 'loosening' : 'steady';
 
 /** What each stage found, in order, for the result card. */
-export const stageFindings = (p: TPickScore, f: TDigitFeatures, c: TComposite, validated: boolean): string[] => {
+const stageFindings = (p: TPickScore, f: TDigitFeatures, c: TComposite, validated: boolean): string[] => {
     const d = stageDetails(p, f, c);
     return [
         `Distribution: ${d.distribution}`,

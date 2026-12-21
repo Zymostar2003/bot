@@ -10,7 +10,7 @@ import { TGetCardLables } from '../../types';
 import { ResultStatusIcon } from '../result-overlay/result-overlay';
 import ContractCardItem from './contract-card-item';
 
-export type TVanillaOptionsCardBodyProps = {
+type TVanillaOptionsCardBodyProps = {
     contract_info: TContractInfo;
     currency: string;
     getCardLabels: TGetCardLables;

@@ -4,7 +4,7 @@ import { CSSTransition } from 'react-transition-group';
 import { useOnClickOutside } from '@/hooks/useOnClickOutside';
 import './sass/contract-card-dialog.scss';
 
-export type TContractCardDialogProps = {
+type TContractCardDialogProps = {
     children: React.ReactNode;
     is_visible: boolean;
     left: number;

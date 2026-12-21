@@ -1,4 +1,3 @@
-import Errors from './errors';
-import Validator, { template } from './validator';
+import Validator from './validator';
 
-export { Errors, template, Validator };
+export { Validator };

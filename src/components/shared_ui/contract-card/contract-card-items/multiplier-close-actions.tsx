@@ -6,7 +6,7 @@ import { Button } from '@deriv-com/ui';
 import RemainingTime from '../../remaining-time';
 import { TGetCardLables } from '../../types';
 
-export type TMultiplierCloseActionsProps = {
+type TMultiplierCloseActionsProps = {
     className?: string;
     contract_info: TContractInfo;
     getCardLabels: TGetCardLables;

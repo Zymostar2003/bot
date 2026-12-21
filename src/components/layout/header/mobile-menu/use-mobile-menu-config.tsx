@@ -5,7 +5,7 @@ import { LegacyTheme1pxIcon } from '@deriv/quill-icons/Legacy';
 import { useTranslations } from '@deriv-com/translations';
 import { ToggleSwitch } from '@deriv-com/ui';
 
-export type TSubmenuSection = 'accountSettings' | 'cashier' | 'reports';
+type TSubmenuSection = 'accountSettings' | 'cashier' | 'reports';
 
 //IconTypes
 type TMenuConfig = {

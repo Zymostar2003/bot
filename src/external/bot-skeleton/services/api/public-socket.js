@@ -83,7 +83,7 @@ const renameSymbol = params => {
     }
 };
 
-export const toNewRequest = request => {
+const toNewRequest = request => {
     if ('proposal' in request) renameSymbol(request);
     if (request.buy && request.parameters) renameSymbol(request.parameters);
     if ('contracts_for' in request) UNSUPPORTED_CONTRACTS_FOR_FIELDS.forEach(field => delete request[field]);

@@ -13,7 +13,7 @@ import { PAGE_WAKE_EVENT, WAKE_PONG_TIMEOUT_MS } from './page-lifecycle';
 export const STALE_TICKS_MS = 15000;
 export const FRESHNESS_CHECK_MS = 5000;
 // Back online or shown again with ticks older than this: reconnect at once instead of waiting.
-export const RESUME_STALE_MS = 8000;
+const RESUME_STALE_MS = 8000;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DERIV WEBSOCKET CLIENT — High-Reliability Data Stream Engine
@@ -27,12 +27,12 @@ export const RESUME_STALE_MS = 8000;
 // 4. Automatic recovery on page visibility change (handles mobile sleep/wake).
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const PUBLIC_APP_ID = 1089;
+const PUBLIC_APP_ID = 1089;
 
 const getConfiguredServer = () =>
     typeof window !== 'undefined' ? window.localStorage.getItem('config.server_url') : null;
 
-export function getDerivWSUrl(app_id?: number): string {
+function getDerivWSUrl(app_id?: number): string {
     const configured_server = getConfiguredServer();
     if (!configured_server) return PUBLIC_WS_URL;
 
@@ -175,7 +175,7 @@ export async function fetchHistoryBatch(
 // - ticks that stop for STALE_TICKS_MS while the page is shown replace the socket too;
 // - each new socket asks for every market's last `count` ticks again, which fills in what was missed meanwhile.
 // `onStatus` says when the feed is down ('reconnecting') and live again ('live'). Returns a function that stops it.
-export type TFeedStatus = 'live' | 'reconnecting';
+type TFeedStatus = 'live' | 'reconnecting';
 
 export function streamTickHistories(
     symbols: string[],
@@ -381,7 +381,7 @@ export function streamTickHistories(
 // Deriv returns a limited number of ticks per request (HISTORY_PAGE at most), so this pages backwards from the latest tick over one
 // dedicated socket until `total` ticks are in, the market has no older ticks, or `timeoutMs` runs out. Resolves
 // with whatever arrived (oldest first) and the market's decimal places.
-export const HISTORY_PAGE = 5000;
+const HISTORY_PAGE = 5000;
 
 export function fetchLongHistory(
     symbol: string,
@@ -456,7 +456,7 @@ export function fetchLongHistory(
 }
 
 // ── Persistent Stream Client (used by Signal Engine, Smart Analysis, Scanner, Agent) ────
-export type TStreamCallbacks = {
+type TStreamCallbacks = {
     onTick?: (tick: TTick, pip_size: number, allTicks: TTick[]) => void;
     onTickHistory?: (ticks: TTick[], pip_size: number) => void;
     onCandle?: (candle: TCandle) => void;
@@ -466,7 +466,7 @@ export type TStreamCallbacks = {
     onStatusChange?: (isConnected: boolean) => void;
 };
 
-export type TDerivStreamOptions = {
+type TDerivStreamOptions = {
     tag?: string;
     symbol?: string;
     count?: number;

@@ -1,5 +1,4 @@
-import Input, { TInputProps } from './input';
+import Input from './input';
 import './input.scss';
 
-export type { TInputProps };
 export default Input;

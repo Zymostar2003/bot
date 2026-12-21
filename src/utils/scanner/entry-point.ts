@@ -1,6 +1,5 @@
 import { CONFIRM_SAMPLES, pullbackLength, SECOND_PULLBACK } from '@/utils/sequential-analysis/engine';
-import { dPcts } from '@/utils/signal-engine/pro-signal';
-import { TContractType, TEntryDigit, TFullHistoryTick } from './types';
+import { TContractType, TFullHistoryTick } from './types';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // FIND ENTRY POINT — pullback + confirmation entry-timing engine.
@@ -74,90 +73,6 @@ export function isConfirmTick(tick: TFullHistoryTick, ct: TContractType, dir: st
     }
 }
 
-// Faithful port of _scEntryDigit (reference lines 21131-21244) — the single most
-// statistically powerful digit to wait for as the actual entry trigger, computed from the
-// asset's recent digit-percentage distribution (`hist`, the same rolling ~1000-tick window
-// Scanner already tracks — no separate fresh-history fetch needed, unlike the reference's own
-// _scFindEntry pre-check, which re-fetched 1000 ticks over a dedicated socket before starting;
-// dbot's TicksService.monitor() keeps this window live already).
-export function computeEntryDigit(
-    hist: TFullHistoryTick[],
-    recentTicks: TFullHistoryTick[],
-    ct: TContractType,
-    dir: string,
-    barrier: number | null
-): TEntryDigit {
-    const pcts = dPcts(hist, hist.length).map(p => p.pct);
-    const b = barrier ?? barrierFromDir(dir);
-
-    switch (ct) {
-        case 'DIGITEVEN': {
-            const evens = [0, 2, 4, 6, 8];
-            const best = evens.reduce((a, d) => (pcts[d] > pcts[a] ? d : a), evens[0]);
-            return { digit: best, label: `Even digit ${best} (${pcts[best].toFixed(1)}%)` };
-        }
-        case 'DIGITODD': {
-            const odds = [1, 3, 5, 7, 9];
-            const best = odds.reduce((a, d) => (pcts[d] > pcts[a] ? d : a), odds[0]);
-            return { digit: best, label: `Odd digit ${best} (${pcts[best].toFixed(1)}%)` };
-        }
-        case 'DIGITOVER': {
-            const winning: number[] = [];
-            for (let d = b + 1; d <= 9; d++) winning.push(d);
-            if (!winning.length) return { digit: b + 1, label: `Digit ${b + 1}` };
-            const best = winning.reduce((a, d) => (pcts[d] > pcts[a] ? d : a), winning[0]);
-            return { digit: best, label: `Digit ${best} (${pcts[best].toFixed(1)}% — top OVER digit)` };
-        }
-        case 'DIGITUNDER': {
-            const winning: number[] = [];
-            for (let d = 0; d < b; d++) winning.push(d);
-            if (!winning.length) return { digit: 0, label: 'Digit 0' };
-            const best = winning.reduce((a, d) => (pcts[d] > pcts[a] ? d : a), winning[0]);
-            return { digit: best, label: `Digit ${best} (${pcts[best].toFixed(1)}% — top UNDER digit)` };
-        }
-        case 'DIGITMATCH':
-            return { digit: b, label: `Digit ${b} itself (${pcts[b].toFixed(1)}%)` };
-        case 'DIGITDIFF': {
-            const rivals = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter(d => d !== b);
-            const healthiest = rivals.reduce((a, d) => (pcts[d] > pcts[a] ? d : a), rivals[0]);
-            return {
-                digit: healthiest,
-                label: `Digit ${healthiest} (${pcts[healthiest].toFixed(1)}% — confirms cold digit absent)`,
-            };
-        }
-        case 'CALL': {
-            const last3 = recentTicks.slice(-3).filter(t => t.digit <= 3);
-            if (last3.length) {
-                const best = last3.reduce((a, t) => (t.digit < a ? t.digit : a), 3);
-                return { digit: best, label: `Low digit ${best} (digit-direction lock → RISE)` };
-            }
-            return { digit: null, label: 'Low digit 0-3 (any low digit confirms RISE)' };
-        }
-        case 'PUT': {
-            const last3 = recentTicks.slice(-3).filter(t => t.digit >= 6);
-            if (last3.length) {
-                const best = last3.reduce((a, t) => (t.digit > a ? t.digit : a), 6);
-                return { digit: best, label: `High digit ${best} (digit-direction lock → FALL)` };
-            }
-            return { digit: null, label: 'High digit 6-9 (any high digit confirms FALL)' };
-        }
-        default:
-            return { digit: null, label: 'Any confirm tick' };
-    }
-}
-
-// Faithful port of the digit_hunt phase's per-tick check (reference lines 21586-21598) — is
-// `tick` the specific entry digit computed above (CALL/PUT use a range check instead of an
-// exact digit, matching the reference's own special-case there). Only called when
-// entryDigit.digit isn't null — the caller falls back to isConfirmTick itself when it is,
-// matching the reference's own `if (ed.digit === null) { isEntryDigit = _scIsConfirm(...) }`
-// branch rather than folding that fallback in here.
-export function isEntryDigitMatch(tick: TFullHistoryTick, entryDigit: TEntryDigit, ct: TContractType): boolean {
-    if (ct === 'CALL') return tick.digit <= 3;
-    if (ct === 'PUT') return tick.digit >= 6;
-    return tick.digit === entryDigit.digit;
-}
-
 // What the entry watch waits for: the double pullback (sequential-analysis/engine, pullbackStep). The first
 // pullback is 2 in a row for Over 0/1/2 and Under 9/8/7, 3 for the rest; then 2 on the signal's side and 2 against
 // again. Matches/Differs skip the watch.
@@ -176,9 +91,4 @@ export function entryWatchDescription(ct: TContractType, barrier: number | null 
     if (!against || !length) return 'No pullback needed: entering at once';
     return `Double pullback: ${length} ${against(barrier ?? 0)} in a row, ${CONFIRM_SAMPLES} on the target side, then ${SECOND_PULLBACK} against again, then entering`;
 }
-
-// Faithful port of the reference's tuning constants (lines 21111-21113).
-export const PULLBACK_MIN = 2;
-export const PULLBACK_MAX = 5;
-export const MAX_WAIT_TICKS = 150; // the double pullback takes longer than a single one
-export const DIGIT_HUNT_REFRESH_TICKS = 20;
+export const MAX_WAIT_TICKS = 150;

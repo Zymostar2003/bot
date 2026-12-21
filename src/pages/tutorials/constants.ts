@@ -4,7 +4,7 @@ import { TFaqContent, TGuideContent, TQuickStrategyContent, TUserGuideContent } 
 
 export const USER_GUIDE = 'user guide';
 export const VIDEOS = 'videos on deriv bot';
-export const QUICK_STRATEGY_GUIDES = 'quick strategy guides';
+const QUICK_STRATEGY_GUIDES = 'quick strategy guides';
 
 export const user_guide_content = (): TUserGuideContent[] => [
     {

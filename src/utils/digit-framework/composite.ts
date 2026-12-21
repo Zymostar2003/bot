@@ -22,7 +22,7 @@
 import type { TDigitContract } from '@/utils/agent/even-odd-bot';
 import { MOMENTUM_SPAN, OVER_THRESHOLD, TDigitFeatures, TWindowStats, zScore } from './analysis';
 
-export type TPickFamily = 'evenodd' | 'overunder' | 'matchesdiffers';
+type TPickFamily = 'evenodd' | 'overunder' | 'matchesdiffers';
 
 export type TDigitPick = {
     contract: TDigitContract;
@@ -76,9 +76,9 @@ const WEIGHTS = {
     binary: { edge: 0.25, z: 0.4, shift: 0.2, momentum: 0.15, gap: 0 },
     match: { edge: 0.25, z: 0.4, shift: 0.15, momentum: 0.1, gap: 0.1 },
 };
-export const STRONG_Z = 2;
+const STRONG_Z = 2;
 /** Expected ticks since a digit last appeared on a fair RNG (geometric, p = 0.1: (1 − p) / p). */
-export const EXPECTED_GAP = 9;
+const EXPECTED_GAP = 9;
 /**
  * The z a pick needs for a Signal, by family. Each family compares a different number of picks (2, 10, 20), and
  * the more picks are compared the more often one of them reaches z 2 by chance alone, so the bar rises to keep

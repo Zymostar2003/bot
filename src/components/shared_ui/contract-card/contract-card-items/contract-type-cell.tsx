@@ -4,7 +4,7 @@ import { isLookBacksContract, isSmartTraderContract, isVanillaContract } from '@
 import { TradeTypeIcon } from '../../../trade-type/trade-type-icon';
 import { TGetContractTypeDisplay } from '../../types';
 
-export type TContractTypeCellProps = {
+type TContractTypeCellProps = {
     getContractTypeDisplay: TGetContractTypeDisplay;
     is_high_low: boolean;
     is_multipliers?: boolean;

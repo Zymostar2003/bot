@@ -9,7 +9,7 @@ import { TGetCardLables } from '../../types';
 import ContractCardSell from './contract-card-sell';
 import MultiplierCloseActions from './multiplier-close-actions';
 
-export type TCardFooterPropTypes = {
+type TCardFooterPropTypes = {
     contract_info: TContractInfo;
     getCardLabels: TGetCardLables;
     is_multiplier?: boolean;

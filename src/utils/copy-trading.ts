@@ -60,12 +60,12 @@ export const maskToken = (token: string): string =>
 // Deriv login IDs: a letter prefix (CR, VRTC, MF, ...) followed by digits.
 export const isLoginId = (value: string): boolean => /^[A-Z]{2,4}\d{3,}$/.test(value.trim().toUpperCase());
 
-export type TCopyOptions = {
+type TCopyOptions = {
     min_stake: string;
     max_stake: string;
 };
 
-export type TCopyStartRequest = {
+type TCopyStartRequest = {
     copy_start: string;
     min_trade_stake?: number;
     max_trade_stake?: number;

@@ -1,4 +1,4 @@
-export const REQUESTS = [
+const REQUESTS = [
     'active_symbols',
     'authorize',
     'balance',

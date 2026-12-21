@@ -17,7 +17,6 @@ import type { TBrainLevel, TBrainReport, TMode, TPhase } from '@/utils/signal-br
 import { isWin } from '@/utils/signal-brain/brain';
 
 export const DB_WINDOWS = [1000, 500, 300, 100, 50] as const;
-export type TDbWindow = (typeof DB_WINDOWS)[number];
 
 export type TGroupRow = {
     /** The side that leads on the Av averages, e.g. "Odd", "Over 3". */
@@ -57,7 +56,7 @@ export type TTickRecord = {
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export const shiftsBetween = (now: number[][], before: number[][] | null): number[][] =>
+const shiftsBetween = (now: number[][], before: number[][] | null): number[][] =>
     now.map((row, w) => row.map((v, d) => r2(before ? v - (before[w]?.[d] ?? v) : 0)));
 
 export type TRecordInput = {

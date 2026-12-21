@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BeforeInstallPromptEvent, getMobileSourceInfo, PWAInstallState, pwaManager } from '@/utils/pwa-utils';
 
-export interface UsePWAReturn {
+interface UsePWAReturn {
     // Install state
     canInstall: boolean;
     isInstalled: boolean;
@@ -99,73 +99,6 @@ export const usePWA = (): UsePWAReturn => {
         isMobileSource: mobileSourceInfo.isMobileSource,
         isPWALaunch: mobileSourceInfo.isPWALaunch,
         mobileSourceInfo,
-    };
-};
-
-/**
- * Hook for PWA install prompt with automatic timing
- */
-export const usePWAInstallPrompt = (options?: {
-    delay?: number; // Delay before showing prompt (ms)
-    minEngagement?: number; // Minimum engagement time before showing (ms)
-    maxPrompts?: number; // Maximum number of prompts to show
-}) => {
-    const { canInstall, install, isInstalled } = usePWA();
-    const [showPrompt, setShowPrompt] = useState(false);
-    const [promptCount, setPromptCount] = useState(0);
-
-    const {
-        delay = 30000, // 30 seconds
-        minEngagement = 60000, // 1 minute
-        maxPrompts = 3,
-    } = options || {};
-
-    // Track engagement time
-    const startTime = Date.now();
-    let engagementTimer: NodeJS.Timeout;
-    let promptTimer: NodeJS.Timeout;
-
-    useEffect(() => {
-        if (isInstalled || !canInstall || promptCount >= maxPrompts) {
-            return;
-        }
-
-        const checkEngagement = () => {
-            const engagementTime = Date.now() - startTime;
-
-            if (engagementTime >= minEngagement) {
-                promptTimer = setTimeout(() => {
-                    setShowPrompt(true);
-                }, delay);
-            }
-        };
-
-        // Start engagement tracking
-        engagementTimer = setTimeout(checkEngagement, minEngagement);
-
-        return () => {
-            clearTimeout(engagementTimer);
-            clearTimeout(promptTimer);
-        };
-    }, [canInstall, isInstalled, promptCount, delay, minEngagement, maxPrompts]);
-
-    const handleInstall = useCallback(async () => {
-        const result = await install();
-        setShowPrompt(false);
-        setPromptCount(prev => prev + 1);
-        return result;
-    }, [install]);
-
-    const dismissPrompt = useCallback(() => {
-        setShowPrompt(false);
-        setPromptCount(prev => prev + 1);
-    }, [promptCount]);
-
-    return {
-        showPrompt: showPrompt && canInstall && !isInstalled,
-        handleInstall,
-        dismissPrompt,
-        promptCount,
     };
 };
 

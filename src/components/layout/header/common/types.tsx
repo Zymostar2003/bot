@@ -69,10 +69,3 @@ export type TNonEUAccounts = TNoNonEuAccounts & {
     switchAccount: (loginId: number) => void;
     residence?: string;
 };
-
-export type TAccountSwitcherFooter = {
-    oAuthLogout: () => void;
-    loginid?: string;
-    is_logging_out: boolean;
-    residence?: string;
-};

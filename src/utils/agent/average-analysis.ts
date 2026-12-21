@@ -93,7 +93,7 @@ const finish = (s: Pick<TAverageSignal, 'group' | 'contract' | 'barrier' | 'chan
 });
 
 // Checks a pick against every window: aligned when it beats its fair chance in each one.
-export const withAlignment = (signal: TAverageSignal, window_pcts: number[][]): TAverageSignal => {
+const withAlignment = (signal: TAverageSignal, window_pcts: number[][]): TAverageSignal => {
     const window_edges = window_pcts.map(pcts => {
         const { chance, fair } = pickChance(pcts, signal.contract, signal.barrier);
         return round1(chance - fair);

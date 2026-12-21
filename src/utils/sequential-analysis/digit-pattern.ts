@@ -6,11 +6,11 @@
 import type { TSeqCandidate } from './engine';
 import { winsDigit } from './engine';
 
-export const PATTERN_TICKS = 1000;
-export const HIGH_BAND = [11.2, 11.6] as const;
-export const LOW_BAND = [9.2, 9.6] as const;
+const PATTERN_TICKS = 1000;
+const HIGH_BAND = [11.2, 11.6] as const;
+const LOW_BAND = [9.2, 9.6] as const;
 /** How many winning digits must sit in each band. */
-export const BAND_COUNT = 2;
+const BAND_COUNT = 2;
 
 // Percentages are counts over 1000 ticks, so they land on 0.1 steps; the margin keeps 11.6 inside 11.6.
 const EPSILON = 1e-6;
@@ -24,7 +24,7 @@ export const hasDigitPattern = ({ contract, barrier }: Pick<TSeqCandidate, 'cont
     return false;
 };
 
-export type TDigitPatternCheck = {
+type TDigitPatternCheck = {
     met: boolean;
     /** Winning digits in the 11.2%-11.6% band. */
     high: number[];
@@ -34,7 +34,7 @@ export type TDigitPatternCheck = {
 };
 
 /** Digit percentages (index = digit) over the last PATTERN_TICKS digits. */
-export const digitPercentages = (digits: number[]): number[] => {
+const digitPercentages = (digits: number[]): number[] => {
     const sample = digits.slice(-PATTERN_TICKS);
     const counts = Array(10).fill(0);
     sample.forEach(d => counts[d]++);

@@ -1,7 +1,7 @@
 import React from 'react';
 import classNames from 'classnames';
 
-export type TContractCardItemProps = {
+type TContractCardItemProps = {
     className: string;
     header: string;
     is_crypto: boolean;

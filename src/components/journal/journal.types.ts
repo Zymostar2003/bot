@@ -55,19 +55,6 @@ export type TFiltersProps = {
     classNameLabel?: string;
 };
 
-export type TJournalProps = {
-    contract_stage: number;
-    filtered_messages: TFilterMessageProps | [];
-    is_drawer_open: boolean;
-    is_stop_button_visible: boolean;
-    unfiltered_messages: TFilterMessageProps;
-    checked_filters: TCheckedFilters;
-    filterMessage: () => TFilterMessageProps;
-    filters: TFilters;
-    is_filter_dialog_visible: boolean;
-    toggleFilterDialog: () => void;
-};
-
 export type TJournalItemProps = {
     row: TFilterMessageValues;
     is_new_row: boolean;
