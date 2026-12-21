@@ -15,9 +15,7 @@ import {
 import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
-import { PATTERN_LABEL, TCandleReport, TCandleSignal } from '@/utils/signal-engine/candle-reader';
 import { frameLabel, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
-import { TRegime, TSmartSignal, TSmartTuning } from '@/utils/signal-engine/smart-lines';
 import { TCandle, TChartMarker } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
 import LineSettingsPanel from './line-settings-panel';
@@ -172,194 +170,12 @@ const toMarkers = (markers: TChartMarker[]): SeriesMarker<Time>[] =>
             position: m.position,
             color: m.color,
             shape: m.shape,
-            text: m.text,
         }));
 
 const DigitCircles = observer(() => {
     const { signal_engine } = useStore();
     return <DigitPercentCircles history={signal_engine.full_history} />;
 });
-
-const SKIP_REASON: Record<string, string> = {
-    'Choppy market': localize('choppy'),
-    'Not enough history': localize('learning'),
-    'Low confidence': localize('low confidence'),
-};
-
-const CANDLE_SKIP: Record<string, string> = {
-    'Choppy market': localize('choppy'),
-    'Against higher frames': localize('against the higher frames'),
-    'Not enough history': localize('learning'),
-    'Low confidence': localize('low confidence'),
-    'Higher-frame dojis': localize('waiting on higher-frame dojis'),
-    'Against the doji breakout': localize('against the doji breakout'),
-};
-
-const signed = (n: number, digits = 2) => `${n > 0 ? '+' : ''}${n.toFixed(digits)}`;
-
-const REGIME_LABEL: Record<TRegime, string> = {
-    trending: localize('Trending'),
-    mixed: localize('Mixed'),
-    choppy: localize('Choppy'),
-};
-
-// What the Smart PULSE × GRAVITON engine is doing: the settings it tuned for this market, how often its
-// crosses were right here, the market regime, and the last cross it judged (fired or skipped, and why).
-const SmartStatus = ({
-    tuning,
-    regime,
-    last,
-    auto,
-}: {
-    tuning: TSmartTuning | null;
-    regime: TRegime | null;
-    last: TSmartSignal | null;
-    auto: boolean;
-}) => {
-    if (!tuning) {
-        return (
-            <span className='signal-engine-chart__smart-row'>
-                <Localize i18n_default_text='Smart lines: learning this market…' />
-            </span>
-        );
-    }
-    const { config, crosses, hits } = tuning;
-    const hit_rate = crosses ? Math.round((hits / crosses) * 100) : 0;
-    return (
-        <React.Fragment>
-            <span className='signal-engine-chart__smart-row'>
-                <strong>
-                    {auto ? <Localize i18n_default_text='Smart' /> : <Localize i18n_default_text='Manual' />}
-                </strong>
-                {` P${config.pulse_period} · G${config.graviton_max}`}
-                {crosses > 0 && ` · ${localize('{{rate}}% right ({{n}})', { rate: hit_rate, n: crosses })}`}
-                {regime && (
-                    <span className={`signal-engine-chart__regime signal-engine-chart__regime--${regime}`}>
-                        {REGIME_LABEL[regime]}
-                    </span>
-                )}
-            </span>
-            {last && (
-                <span
-                    className={`signal-engine-chart__smart-row signal-engine-chart__smart-last${
-                        last.fired ? ` signal-engine-chart__smart-last--${last.dir.toLowerCase()}` : ''
-                    }`}
-                >
-                    {last.fired
-                        ? localize('Last: {{dir}} {{conf}}%', {
-                              dir: last.dir,
-                              conf: Math.round(last.confidence * 100),
-                          })
-                        : localize('Skipped {{dir}} {{conf}}% · {{reason}}', {
-                              dir: last.dir,
-                              conf: Math.round(last.confidence * 100),
-                              reason: SKIP_REASON[last.reason] ?? last.reason,
-                          })}
-                </span>
-            )}
-        </React.Fragment>
-    );
-};
-
-const framesText = (frames: number[]) => frames.map(frameLabel).join(' · ');
-
-const signalText = (signal: TCandleSignal) => {
-    const arrow = signal.dir === 'RISE' ? '▲' : '▼';
-    const conf = Math.round(signal.confidence * 100);
-    const what =
-        signal.kind === 'breakout'
-            ? localize('Doji breakout ({{frames}})', { frames: framesText(signal.doji_frames) })
-            : localize('Cross');
-    if (signal.fired) {
-        return localize('Last: {{what}} {{arrow}} {{dir}} {{conf}}% ({{n}} before)', {
-            what,
-            arrow,
-            dir: signal.dir,
-            conf,
-            n: signal.similar,
-        });
-    }
-    return localize('Skipped {{what}} {{arrow}} {{dir}} {{conf}}% · {{reason}}', {
-        what,
-        arrow,
-        dir: signal.dir,
-        conf,
-        reason: CANDLE_SKIP[signal.reason] ?? signal.reason,
-    });
-};
-
-// The higher-frame dojis: which 10 m+ frames show one, the zone they make, and whether the market is waiting on it.
-const DojiRow = ({ report, price }: { report: TCandleReport; price: (value: number) => string }) => {
-    const doji = report.doji;
-    if (!doji) return null;
-    return (
-        <span
-            className={`signal-engine-chart__smart-row signal-engine-chart__doji-zone${
-                doji.indecision ? ' signal-engine-chart__doji-zone--waiting' : ''
-            }`}
-        >
-            <strong>
-                <Localize i18n_default_text='Dojis' />
-            </strong>
-            {doji.frames.length ? framesText(doji.frames) : localize('none on 10m and up')}
-            {doji.zone &&
-                ` · ${localize('zone {{low}}–{{high}}', { low: price(doji.zone.low), high: price(doji.zone.high) })}`}
-            {doji.indecision && ` · ${localize('waiting for a breakout')}`}
-        </span>
-    );
-};
-
-// Candle Reader: which side the fast line is on, its last signal (a cross or a doji breakout; fired or skipped, and
-// why), how its signals did here, the higher-frame dojis, and the newest candle's patterns and features.
-const CandleStatus = ({ report, price }: { report: TCandleReport | null; price: (value: number) => string }) => {
-    const read = report?.last;
-    if (!report || !read) {
-        return (
-            <span className='signal-engine-chart__smart-row'>
-                <Localize i18n_default_text='Candles: reading this market…' />
-            </span>
-        );
-    }
-    const { record, side, signal } = report;
-    const f = read.features;
-    const frames = read.frames;
-    return (
-        <React.Fragment>
-            <span
-                className={`signal-engine-chart__smart-row signal-engine-chart__candle-read${
-                    signal?.fired ? ` signal-engine-chart__candle-read--${signal.dir.toLowerCase()}` : ''
-                }`}
-            >
-                <strong>
-                    <Localize i18n_default_text='Candles' />
-                </strong>
-                {side === 'RISE' && localize('▲ fast above slow')}
-                {side === 'FALL' && localize('▼ fast below slow')}
-                {signal && ` · ${signalText(signal)}`}
-                <span className={`signal-engine-chart__regime signal-engine-chart__regime--${read.regime}`}>
-                    {REGIME_LABEL[read.regime]}
-                </span>
-                {record.n > 0 &&
-                    localize('{{rate}}% right ({{n}})', {
-                        rate: Math.round((record.hits / record.n) * 100),
-                        n: record.n,
-                    })}
-            </span>
-            <DojiRow report={report} price={price} />
-            <span className='signal-engine-chart__smart-row signal-engine-chart__candle-features'>
-                {read.patterns.length > 0 && (
-                    <strong>{read.patterns.map(p => localize(PATTERN_LABEL[p])).join(', ')}</strong>
-                )}
-                {localize('Body {{body}}%', { body: Math.round(f.body_share * 100) })}
-                {` · ${localize('Wicks {{bias}}', { bias: signed(f.wick_bias) })}`}
-                {` · ${localize('Move {{move}} ATR', { move: signed(f.move_atr, 1) })}`}
-                {` · ${localize('Overlap {{overlap}}%', { overlap: Math.round(f.overlap * 100) })}`}
-                {frames.total > 0 &&
-                    ` · ${localize('Frames ▲{{rise}} ▼{{fall}}', { rise: frames.rise, fall: frames.fall })}`}
-            </span>
-        </React.Fragment>
-    );
-};
 
 const SignalEngineChart = observer(() => {
     const { signal_engine, ui } = useStore();
@@ -372,9 +188,6 @@ const SignalEngineChart = observer(() => {
         pulse_data,
         chart_markers,
         indicator_visibility,
-        smart_tuning,
-        smart_regime,
-        last_smart_signal,
         doji_frame_candles,
         candle_report,
         candle_lines,
@@ -477,7 +290,6 @@ const SignalEngineChart = observer(() => {
             lastValueVisible: true,
             priceLineVisible: false,
             priceScaleId: 'right',
-            title: 'GRAVITON',
         });
         const pulse_series = chart.addLineSeries({
             color: '#00e5ff',
@@ -489,13 +301,12 @@ const SignalEngineChart = observer(() => {
             lastValueVisible: true,
             priceLineVisible: false,
             priceScaleId: 'right',
-            title: 'PULSE',
         });
 
         chart_ref.current = chart;
         candle_series_ref.current = candle_series;
         // Candle Reader: solid lines, so they never look like the dotted Graviton and Pulse.
-        const candle_line = (color: string, title: string) =>
+        const candle_line = (color: string) =>
             chart.addLineSeries({
                 color,
                 lineWidth: 2,
@@ -504,10 +315,9 @@ const SignalEngineChart = observer(() => {
                 lastValueVisible: true,
                 priceLineVisible: false,
                 priceScaleId: 'right',
-                title,
             });
-        candle_slow_ref.current = candle_line('#db2777', 'C-SLOW');
-        candle_fast_ref.current = candle_line('#2563eb', 'C-FAST');
+        candle_slow_ref.current = candle_line('#db2777');
+        candle_fast_ref.current = candle_line('#2563eb');
         graviton_series_ref.current = graviton_series;
         pulse_series_ref.current = pulse_series;
 
@@ -582,17 +392,15 @@ const SignalEngineChart = observer(() => {
     React.useEffect(() => {
         const candle_series = candle_series_ref.current;
         if (!candle_series || !doji_zone) return undefined;
-        const frames = framesText(doji_zone.frames);
-        const line = (value: number, title: string) =>
+        const line = (value: number) =>
             candle_series.createPriceLine({
                 price: value,
                 color: '#a21caf',
                 lineWidth: 1,
                 lineStyle: LineStyle.Dashed,
                 axisLabelVisible: true,
-                title,
             });
-        const lines = [line(doji_zone.high, `DOJI H ${frames}`), line(doji_zone.low, `DOJI L ${frames}`)];
+        const lines = [line(doji_zone.high), line(doji_zone.low)];
         return () => lines.forEach(price_line => candle_series.removePriceLine(price_line));
     }, [zone_key]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -691,17 +499,6 @@ const SignalEngineChart = observer(() => {
                         ))}
                     </tbody>
                 </table>
-            )}
-            {!show_digits && candle_history.length > 0 && (
-                <div className='signal-engine-chart__smart' role='status'>
-                    <SmartStatus
-                        tuning={smart_tuning}
-                        regime={smart_regime}
-                        last={last_smart_signal}
-                        auto={signal_engine.line_settings.auto}
-                    />
-                    {show_candles && <CandleStatus report={candle_report} price={price} />}
-                </div>
             )}
             {show_digits && (
                 <div ref={digits_ref} className='signal-engine-chart__digits-wrap'>
