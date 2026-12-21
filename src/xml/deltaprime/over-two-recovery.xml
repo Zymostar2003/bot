@@ -11,6 +11,7 @@
     <variable id="o1r_max_steps">Max Recovery Steps</variable>
     <variable id="o1r_take_profit">Take Profit</variable>
     <variable id="o1r_stop_loss">Stop Loss</variable>
+    <variable id="o1r_digits">Digits</variable>
   </variables>
   <block type="trade_definition" id="o1r_trade_80" deletable="false" x="0" y="0">
     <statement name="TRADE_OPTIONS">
@@ -67,7 +68,7 @@
                 <field name="VAR" id="o1r_entry_digit">Entry Prediction</field>
                 <value name="VALUE">
                   <block type="math_number" id="o1r_num_5">
-                    <field name="NUM">1</field>
+                    <field name="NUM">2</field>
                   </block>
                 </value>
                 <next>
@@ -170,46 +171,100 @@
   </block>
   <block type="before_purchase" id="o1r_before_89" deletable="false" x="0" y="760">
     <statement name="BEFOREPURCHASE_STACK">
-      <block type="controls_if" id="o1r_if_29">
-        <mutation elseif="1"/>
-        <value name="IF0">
-          <block type="logic_compare" id="o1r_cmp_23">
-            <field name="OP">GT</field>
-            <value name="A">
-              <block type="variables_get" id="o1r_get_21">
-                <field name="VAR" id="o1r_steps">Recovery Steps</field>
-              </block>
-            </value>
-            <value name="B">
-              <block type="math_number" id="o1r_num_22">
-                <field name="NUM">0</field>
-              </block>
-            </value>
-          </block>
+      <block type="variables_set" id="o1r_set_digits">
+        <field name="VAR" id="o1r_digits">Digits</field>
+        <value name="VALUE">
+          <block type="lastDigitList" id="o1r_lastDigitList"/>
         </value>
-        <statement name="DO0">
-          <block type="purchase" id="o1r_buy_24">
-            <field name="PURCHASE_LIST">DIGITOVER</field>
-          </block>
-        </statement>
-        <value name="IF1">
-          <block type="logic_compare" id="o1r_cmp_27">
-            <field name="OP">LTE</field>
-            <value name="A">
-              <block type="last_digit" id="o1r_last_digit_25"/>
-            </value>
-            <value name="B">
-              <block type="variables_get" id="o1r_get_26">
-                <field name="VAR" id="o1r_entry_digit">Entry Prediction</field>
+        <next>
+          <block type="controls_if" id="o1r_if_29">
+            <mutation elseif="1"/>
+            <value name="IF0">
+              <block type="logic_compare" id="o1r_cmp_23">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="variables_get" id="o1r_get_21">
+                    <field name="VAR" id="o1r_steps">Recovery Steps</field>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="math_number" id="o1r_num_22">
+                    <field name="NUM">0</field>
+                  </block>
+                </value>
               </block>
             </value>
+            <statement name="DO0">
+              <block type="purchase" id="o1r_buy_24">
+                <field name="PURCHASE_LIST">DIGITOVER</field>
+              </block>
+            </statement>
+            <value name="IF1">
+              <block type="logic_operation" id="o1r_logic_entry">
+                <field name="OP">AND</field>
+                <value name="A">
+                  <block type="logic_compare" id="o1r_cmp_last1">
+                    <field name="OP">LTE</field>
+                    <value name="A">
+                      <block type="lists_getIndex" id="o1r_item_1">
+                        <mutation statement="false" at="true"/>
+                        <field name="MODE">GET</field>
+                        <field name="WHERE">FROM_END</field>
+                        <value name="VALUE">
+                          <block type="variables_get" id="o1r_get_digits_1">
+                            <field name="VAR" id="o1r_digits">Digits</field>
+                          </block>
+                        </value>
+                        <value name="AT">
+                          <block type="math_number" id="o1r_num_at_1">
+                            <field name="NUM">1</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="o1r_get_26">
+                        <field name="VAR" id="o1r_entry_digit">Entry Prediction</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="logic_compare" id="o1r_cmp_last2">
+                    <field name="OP">LTE</field>
+                    <value name="A">
+                      <block type="lists_getIndex" id="o1r_item_2">
+                        <mutation statement="false" at="true"/>
+                        <field name="MODE">GET</field>
+                        <field name="WHERE">FROM_END</field>
+                        <value name="VALUE">
+                          <block type="variables_get" id="o1r_get_digits_2">
+                            <field name="VAR" id="o1r_digits">Digits</field>
+                          </block>
+                        </value>
+                        <value name="AT">
+                          <block type="math_number" id="o1r_num_at_2">
+                            <field name="NUM">2</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="o1r_get_entry_2">
+                        <field name="VAR" id="o1r_entry_digit">Entry Prediction</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO1">
+              <block type="purchase" id="o1r_buy_28">
+                <field name="PURCHASE_LIST">DIGITOVER</field>
+              </block>
+            </statement>
           </block>
-        </value>
-        <statement name="DO1">
-          <block type="purchase" id="o1r_buy_28">
-            <field name="PURCHASE_LIST">DIGITOVER</field>
-          </block>
-        </statement>
+        </next>
       </block>
     </statement>
   </block>
