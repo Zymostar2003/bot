@@ -1,0 +1,853 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<xml xmlns="https://developers.google.com/blockly/xml" is_dbot="true" collection="false">
+  <variables>
+    <variable id="o2t_stake">Stake</variable>
+    <variable id="o2t_initial_stake">Initial Stake</variable>
+    <variable id="o2t_prediction">Prediction</variable>
+    <variable id="o2t_entry_digit">Entry Prediction</variable>
+    <variable id="o2t_recovery_digit">Recovery Prediction</variable>
+    <variable id="o2t_multiplier">Recovery Multiplier</variable>
+    <variable id="o2t_steps">Recovery Steps</variable>
+    <variable id="o2t_max_steps">Max Recovery Steps</variable>
+    <variable id="o2t_take_profit">Take Profit</variable>
+    <variable id="o2t_stop_loss">Stop Loss</variable>
+    <variable id="o2t_digits">Digits</variable>
+    <variable id="o2t_ticks">Ticks</variable>
+    <variable id="o2t_wins1">Wins 1 Tick</variable>
+    <variable id="o2t_wins2">Wins 2 Ticks</variable>
+    <variable id="o2t_index">Index</variable>
+    <variable id="o2t_message">Ticks Message</variable>
+  </variables>
+  <block type="trade_definition" id="o2t_trade_80" deletable="false" x="0" y="0">
+    <statement name="TRADE_OPTIONS">
+      <block type="trade_definition_market" id="o2t_market_81" deletable="false" movable="false">
+        <field name="MARKET_LIST">synthetic_index</field>
+        <field name="SUBMARKET_LIST">random_index</field>
+        <field name="SYMBOL_LIST">R_25</field>
+        <next>
+          <block type="trade_definition_tradetype" id="o2t_tradetype_82" deletable="false" movable="false">
+            <field name="TRADETYPECAT_LIST">digits</field>
+            <field name="TRADETYPE_LIST">overunder</field>
+            <next>
+              <block type="trade_definition_contracttype" id="o2t_contracttype_83" deletable="false" movable="false">
+                <field name="TYPE_LIST">DIGITOVER</field>
+                <next>
+                  <block type="trade_definition_candleinterval" id="o2t_candle_84" deletable="false" movable="false">
+                    <field name="CANDLEINTERVAL_LIST">60</field>
+                    <next>
+                      <block type="trade_definition_restartbuysell" id="o2t_restartbuysell_85" deletable="false" movable="false">
+                        <field name="TIME_MACHINE_ENABLED">FALSE</field>
+                        <next>
+                          <block type="trade_definition_restartonerror" id="o2t_restarterror_86" deletable="false" movable="false">
+                            <field name="RESTARTONERROR">TRUE</field>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="INITIALIZATION">
+      <block type="variables_set" id="o2t_set_2">
+        <field name="VAR" id="o2t_initial_stake">Initial Stake</field>
+        <value name="VALUE">
+          <block type="math_number" id="o2t_num_1">
+            <field name="NUM">1</field>
+          </block>
+        </value>
+        <next>
+          <block type="variables_set" id="o2t_set_4">
+            <field name="VAR" id="o2t_stake">Stake</field>
+            <value name="VALUE">
+              <block type="variables_get" id="o2t_get_3">
+                <field name="VAR" id="o2t_initial_stake">Initial Stake</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="o2t_set_6">
+                <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                <value name="VALUE">
+                  <block type="math_number" id="o2t_num_5">
+                    <field name="NUM">2</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="variables_set" id="o2t_set_8">
+                    <field name="VAR" id="o2t_recovery_digit">Recovery Prediction</field>
+                    <value name="VALUE">
+                      <block type="math_number" id="o2t_num_7">
+                        <field name="NUM">4</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="o2t_set_10">
+                        <field name="VAR" id="o2t_prediction">Prediction</field>
+                        <value name="VALUE">
+                          <block type="variables_get" id="o2t_get_9">
+                            <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="o2t_set_12">
+                            <field name="VAR" id="o2t_multiplier">Recovery Multiplier</field>
+                            <value name="VALUE">
+                              <block type="math_number" id="o2t_num_11">
+                                <field name="NUM">2</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="o2t_set_14">
+                                <field name="VAR" id="o2t_steps">Recovery Steps</field>
+                                <value name="VALUE">
+                                  <block type="math_number" id="o2t_num_13">
+                                    <field name="NUM">0</field>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="variables_set" id="o2t_set_16">
+                                    <field name="VAR" id="o2t_max_steps">Max Recovery Steps</field>
+                                    <value name="VALUE">
+                                      <block type="math_number" id="o2t_num_15">
+                                        <field name="NUM">3</field>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="variables_set" id="o2t_set_18">
+                                        <field name="VAR" id="o2t_take_profit">Take Profit</field>
+                                        <value name="VALUE">
+                                          <block type="math_number" id="o2t_num_17">
+                                            <field name="NUM">3</field>
+                                          </block>
+                                        </value>
+                                        <next>
+                                          <block type="variables_set" id="o2t_set_20">
+                                            <field name="VAR" id="o2t_stop_loss">Stop Loss</field>
+                                            <value name="VALUE">
+                                              <block type="math_number" id="o2t_num_19">
+                                                <field name="NUM">10</field>
+                                              </block>
+                                            </value>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="SUBMARKET">
+      <block type="trade_definition_tradeoptions" id="o2t_options_87">
+        <mutation has_first_barrier="false" has_second_barrier="false" has_prediction="true"/>
+        <field name="DURATIONTYPE_LIST">t</field>
+        <value name="DURATION">
+          <shadow type="math_number_positive" id="o2t_duration_88">
+            <field name="NUM">1</field>
+          </shadow>
+          <block type="procedures_callreturn" id="o2t_call_choose_ticks">
+            <mutation name="Choose Ticks"></mutation>
+            <data>o2t_choose_ticks</data>
+          </block>
+        </value>
+        <value name="PREDICTION">
+          <block type="variables_get" id="o2t_get_79">
+            <field name="VAR" id="o2t_prediction">Prediction</field>
+          </block>
+        </value>
+        <value name="AMOUNT">
+          <block type="variables_get" id="o2t_get_78">
+            <field name="VAR" id="o2t_stake">Stake</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+  <block type="before_purchase" id="o2t_before_89" deletable="false" x="0" y="760">
+    <statement name="BEFOREPURCHASE_STACK">
+      <block type="variables_set" id="o2t_set_digits">
+        <field name="VAR" id="o2t_digits">Digits</field>
+        <value name="VALUE">
+          <block type="lastDigitList" id="o2t_lastDigitList"/>
+        </value>
+        <next>
+          <block type="controls_if" id="o2t_if_29">
+            <mutation elseif="1"/>
+            <value name="IF0">
+              <block type="logic_compare" id="o2t_cmp_23">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="variables_get" id="o2t_get_21">
+                    <field name="VAR" id="o2t_steps">Recovery Steps</field>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="math_number" id="o2t_num_22">
+                    <field name="NUM">0</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="purchase" id="o2t_buy_24">
+                <field name="PURCHASE_LIST">DIGITOVER</field>
+              </block>
+            </statement>
+            <value name="IF1">
+              <block type="logic_operation" id="o2t_logic_entry">
+                <field name="OP">AND</field>
+                <value name="A">
+                  <block type="logic_compare" id="o2t_cmp_last1">
+                    <field name="OP">LTE</field>
+                    <value name="A">
+                      <block type="lists_getIndex" id="o2t_item_1">
+                        <mutation statement="false" at="true"/>
+                        <field name="MODE">GET</field>
+                        <field name="WHERE">FROM_END</field>
+                        <value name="VALUE">
+                          <block type="variables_get" id="o2t_get_digits_1">
+                            <field name="VAR" id="o2t_digits">Digits</field>
+                          </block>
+                        </value>
+                        <value name="AT">
+                          <block type="math_number" id="o2t_num_at_1">
+                            <field name="NUM">1</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="o2t_get_26">
+                        <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="logic_compare" id="o2t_cmp_last2">
+                    <field name="OP">LTE</field>
+                    <value name="A">
+                      <block type="lists_getIndex" id="o2t_item_2">
+                        <mutation statement="false" at="true"/>
+                        <field name="MODE">GET</field>
+                        <field name="WHERE">FROM_END</field>
+                        <value name="VALUE">
+                          <block type="variables_get" id="o2t_get_digits_2">
+                            <field name="VAR" id="o2t_digits">Digits</field>
+                          </block>
+                        </value>
+                        <value name="AT">
+                          <block type="math_number" id="o2t_num_at_2">
+                            <field name="NUM">2</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="o2t_get_entry_2">
+                        <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO1">
+              <block type="purchase" id="o2t_buy_28">
+                <field name="PURCHASE_LIST">DIGITOVER</field>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+  <block type="after_purchase" id="o2t_after_90" x="0" y="1100">
+    <statement name="AFTERPURCHASE_STACK">
+      <block type="controls_if" id="o2t_if_77">
+        <mutation else="1"/>
+        <value name="IF0">
+          <block type="logic_operation" id="o2t_logic_68">
+            <field name="OP">AND</field>
+            <value name="A">
+              <block type="logic_compare" id="o2t_cmp_63">
+                <field name="OP">LT</field>
+                <value name="A">
+                  <block type="total_profit" id="o2t_total_profit_61"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="o2t_get_62">
+                    <field name="VAR" id="o2t_take_profit">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <value name="B">
+              <block type="logic_compare" id="o2t_cmp_67">
+                <field name="OP">GT</field>
+                <value name="A">
+                  <block type="total_profit" id="o2t_total_profit_64"/>
+                </value>
+                <value name="B">
+                  <block type="math_single" id="o2t_neg_66">
+                    <field name="OP">NEG</field>
+                    <value name="NUM">
+                      <block type="variables_get" id="o2t_get_65">
+                        <field name="VAR" id="o2t_stop_loss">Stop Loss</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="controls_if" id="o2t_if_49">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="contract_check_result" id="o2t_won_44">
+                <field name="CHECK_RESULT">win</field>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="notify" id="o2t_notify_45">
+                <field name="NOTIFICATION_TYPE">success</field>
+                <field name="NOTIFICATION_SOUND">earned-money</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="o2t_text_46">
+                    <field name="TEXT">Winning trade!</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="variables_set" id="o2t_set_31">
+                    <field name="VAR" id="o2t_stake">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="o2t_get_30">
+                        <field name="VAR" id="o2t_initial_stake">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="o2t_set_33">
+                        <field name="VAR" id="o2t_steps">Recovery Steps</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="o2t_num_32">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="o2t_set_35">
+                            <field name="VAR" id="o2t_prediction">Prediction</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="o2t_get_34">
+                                <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                              </block>
+                            </value>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="notify" id="o2t_notify_47">
+                <field name="NOTIFICATION_TYPE">warn</field>
+                <field name="NOTIFICATION_SOUND">severe-error</field>
+                <value name="MESSAGE">
+                  <shadow type="text" id="o2t_text_48">
+                    <field name="TEXT">Losing trade!</field>
+                  </shadow>
+                </value>
+                <next>
+                  <block type="variables_set" id="o2t_set_39">
+                    <field name="VAR" id="o2t_stake">Stake</field>
+                    <value name="VALUE">
+                      <block type="math_arithmetic" id="o2t_math_38">
+                        <field name="OP">MULTIPLY</field>
+                        <value name="A">
+                          <block type="variables_get" id="o2t_get_36">
+                            <field name="VAR" id="o2t_stake">Stake</field>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="variables_get" id="o2t_get_37">
+                            <field name="VAR" id="o2t_multiplier">Recovery Multiplier</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="math_change" id="o2t_change_40">
+                        <field name="VAR" id="o2t_steps">Recovery Steps</field>
+                        <value name="DELTA">
+                          <shadow type="math_number" id="o2t_delta_41">
+                            <field name="NUM">1</field>
+                          </shadow>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="o2t_set_43">
+                            <field name="VAR" id="o2t_prediction">Prediction</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="o2t_get_42">
+                                <field name="VAR" id="o2t_recovery_digit">Recovery Prediction</field>
+                              </block>
+                            </value>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+            <next>
+              <block type="controls_if" id="o2t_if_59">
+                <value name="IF0">
+                  <block type="logic_compare" id="o2t_cmp_52">
+                    <field name="OP">GT</field>
+                    <value name="A">
+                      <block type="variables_get" id="o2t_get_50">
+                        <field name="VAR" id="o2t_steps">Recovery Steps</field>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="o2t_get_51">
+                        <field name="VAR" id="o2t_max_steps">Max Recovery Steps</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <statement name="DO0">
+                  <block type="variables_set" id="o2t_set_54">
+                    <field name="VAR" id="o2t_stake">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="o2t_get_53">
+                        <field name="VAR" id="o2t_initial_stake">Initial Stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="o2t_set_56">
+                        <field name="VAR" id="o2t_steps">Recovery Steps</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="o2t_num_55">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="o2t_set_58">
+                            <field name="VAR" id="o2t_prediction">Prediction</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="o2t_get_57">
+                                <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                              </block>
+                            </value>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </statement>
+                <next>
+                  <block type="trade_again" id="o2t_again_60"/>
+                </next>
+              </block>
+            </next>
+          </block>
+        </statement>
+        <statement name="ELSE">
+          <block type="controls_if" id="o2t_if_76">
+            <mutation else="1"/>
+            <value name="IF0">
+              <block type="logic_compare" id="o2t_cmp_71">
+                <field name="OP">GTE</field>
+                <value name="A">
+                  <block type="total_profit" id="o2t_total_profit_69"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="o2t_get_70">
+                    <field name="VAR" id="o2t_take_profit">Take Profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="text_print" id="o2t_print_72">
+                <value name="TEXT">
+                  <shadow type="text" id="o2t_text_73">
+                    <field name="TEXT">Kichele</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="text_print" id="o2t_print_74">
+                <value name="TEXT">
+                  <shadow type="text" id="o2t_text_75">
+                    <field name="TEXT">Manyoya</field>
+                  </shadow>
+                </value>
+              </block>
+            </statement>
+          </block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+  <block type="procedures_defreturn" id="o2t_choose_ticks" x="0" y="1900">
+    <field name="NAME">Choose Ticks</field>
+    <statement name="STACK">
+      <block type="variables_set" id="o2t_fn_set_67">
+        <field name="VAR" id="o2t_digits">Digits</field>
+        <value name="VALUE">
+          <block type="lastDigitList" id="o2t_fn_lastDigitList"/>
+        </value>
+        <next>
+          <block type="variables_set" id="o2t_fn_set_66">
+            <field name="VAR" id="o2t_wins1">Wins 1 Tick</field>
+            <value name="VALUE">
+              <block type="math_number" id="o2t_fn_num_63">
+                <field name="NUM">0</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="o2t_fn_set_65">
+                <field name="VAR" id="o2t_wins2">Wins 2 Ticks</field>
+                <value name="VALUE">
+                  <block type="math_number" id="o2t_fn_num_64">
+                    <field name="NUM">0</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="controls_for" id="o2t_fn_for_27">
+                    <field name="VAR" id="o2t_index">Index</field>
+                    <value name="FROM">
+                      <block type="math_arithmetic" id="o2t_fn_math_31">
+                        <field name="OP">MINUS</field>
+                        <value name="A">
+                          <block type="lists_length" id="o2t_fn_len_28">
+                            <value name="VALUE">
+                              <block type="variables_get" id="o2t_fn_get_29">
+                                <field name="VAR" id="o2t_digits">Digits</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="math_number" id="o2t_fn_num_30">
+                            <field name="NUM">19</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="TO">
+                      <block type="math_arithmetic" id="o2t_fn_math_35">
+                        <field name="OP">MINUS</field>
+                        <value name="A">
+                          <block type="lists_length" id="o2t_fn_len_32">
+                            <value name="VALUE">
+                              <block type="variables_get" id="o2t_fn_get_33">
+                                <field name="VAR" id="o2t_digits">Digits</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="math_number" id="o2t_fn_num_34">
+                            <field name="NUM">2</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="BY">
+                      <block type="math_number" id="o2t_fn_num_36">
+                        <field name="NUM">1</field>
+                      </block>
+                    </value>
+                    <statement name="DO">
+                      <block type="controls_if" id="o2t_fn_if_26">
+                        <value name="IF0">
+                          <block type="logic_compare" id="o2t_fn_cmp_5">
+                            <field name="OP">LTE</field>
+                            <value name="A">
+                              <block type="lists_getIndex" id="o2t_fn_item_2">
+                                <mutation statement="false" at="true"/>
+                                <field name="MODE">GET</field>
+                                <field name="WHERE">FROM_START</field>
+                                <value name="VALUE">
+                                  <block type="variables_get" id="o2t_fn_get_3">
+                                    <field name="VAR" id="o2t_digits">Digits</field>
+                                  </block>
+                                </value>
+                                <value name="AT">
+                                  <block type="variables_get" id="o2t_fn_get_1">
+                                    <field name="VAR" id="o2t_index">Index</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <value name="B">
+                              <block type="variables_get" id="o2t_fn_get_4">
+                                <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                        <statement name="DO0">
+                          <block type="controls_if" id="o2t_fn_if_25">
+                            <value name="IF0">
+                              <block type="logic_compare" id="o2t_fn_cmp_12">
+                                <field name="OP">GT</field>
+                                <value name="A">
+                                  <block type="lists_getIndex" id="o2t_fn_item_9">
+                                    <mutation statement="false" at="true"/>
+                                    <field name="MODE">GET</field>
+                                    <field name="WHERE">FROM_START</field>
+                                    <value name="VALUE">
+                                      <block type="variables_get" id="o2t_fn_get_10">
+                                        <field name="VAR" id="o2t_digits">Digits</field>
+                                      </block>
+                                    </value>
+                                    <value name="AT">
+                                      <block type="math_arithmetic" id="o2t_fn_math_8">
+                                        <field name="OP">ADD</field>
+                                        <value name="A">
+                                          <block type="variables_get" id="o2t_fn_get_6">
+                                            <field name="VAR" id="o2t_index">Index</field>
+                                          </block>
+                                        </value>
+                                        <value name="B">
+                                          <block type="math_number" id="o2t_fn_num_7">
+                                            <field name="NUM">1</field>
+                                          </block>
+                                        </value>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </value>
+                                <value name="B">
+                                  <block type="variables_get" id="o2t_fn_get_11">
+                                    <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <statement name="DO0">
+                              <block type="math_change" id="o2t_fn_change_13">
+                                <field name="VAR" id="o2t_wins1">Wins 1 Tick</field>
+                                <value name="DELTA">
+                                  <shadow type="math_number" id="o2t_fn_delta_14">
+                                    <field name="NUM">1</field>
+                                  </shadow>
+                                </value>
+                              </block>
+                            </statement>
+                            <next>
+                              <block type="controls_if" id="o2t_fn_if_24">
+                                <value name="IF0">
+                                  <block type="logic_compare" id="o2t_fn_cmp_21">
+                                    <field name="OP">GT</field>
+                                    <value name="A">
+                                      <block type="lists_getIndex" id="o2t_fn_item_18">
+                                        <mutation statement="false" at="true"/>
+                                        <field name="MODE">GET</field>
+                                        <field name="WHERE">FROM_START</field>
+                                        <value name="VALUE">
+                                          <block type="variables_get" id="o2t_fn_get_19">
+                                            <field name="VAR" id="o2t_digits">Digits</field>
+                                          </block>
+                                        </value>
+                                        <value name="AT">
+                                          <block type="math_arithmetic" id="o2t_fn_math_17">
+                                            <field name="OP">ADD</field>
+                                            <value name="A">
+                                              <block type="variables_get" id="o2t_fn_get_15">
+                                                <field name="VAR" id="o2t_index">Index</field>
+                                              </block>
+                                            </value>
+                                            <value name="B">
+                                              <block type="math_number" id="o2t_fn_num_16">
+                                                <field name="NUM">2</field>
+                                              </block>
+                                            </value>
+                                          </block>
+                                        </value>
+                                      </block>
+                                    </value>
+                                    <value name="B">
+                                      <block type="variables_get" id="o2t_fn_get_20">
+                                        <field name="VAR" id="o2t_entry_digit">Entry Prediction</field>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </value>
+                                <statement name="DO0">
+                                  <block type="math_change" id="o2t_fn_change_22">
+                                    <field name="VAR" id="o2t_wins2">Wins 2 Ticks</field>
+                                    <value name="DELTA">
+                                      <shadow type="math_number" id="o2t_fn_delta_23">
+                                        <field name="NUM">1</field>
+                                      </shadow>
+                                    </value>
+                                  </block>
+                                </statement>
+                              </block>
+                            </next>
+                          </block>
+                        </statement>
+                      </block>
+                    </statement>
+                    <next>
+                      <block type="controls_if" id="o2t_fn_if_62">
+                        <mutation else="1"/>
+                        <value name="IF0">
+                          <block type="logic_compare" id="o2t_fn_cmp_57">
+                            <field name="OP">GT</field>
+                            <value name="A">
+                              <block type="variables_get" id="o2t_fn_get_55">
+                                <field name="VAR" id="o2t_wins2">Wins 2 Ticks</field>
+                              </block>
+                            </value>
+                            <value name="B">
+                              <block type="variables_get" id="o2t_fn_get_56">
+                                <field name="VAR" id="o2t_wins1">Wins 1 Tick</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                        <statement name="DO0">
+                          <block type="variables_set" id="o2t_fn_set_59">
+                            <field name="VAR" id="o2t_ticks">Ticks</field>
+                            <value name="VALUE">
+                              <block type="math_number" id="o2t_fn_num_58">
+                                <field name="NUM">2</field>
+                              </block>
+                            </value>
+                          </block>
+                        </statement>
+                        <statement name="ELSE">
+                          <block type="variables_set" id="o2t_fn_set_61">
+                            <field name="VAR" id="o2t_ticks">Ticks</field>
+                            <value name="VALUE">
+                              <block type="math_number" id="o2t_fn_num_60">
+                                <field name="NUM">1</field>
+                              </block>
+                            </value>
+                          </block>
+                        </statement>
+                        <next>
+                          <block type="text_join" id="o2t_fn_join_37">
+                            <field name="VARIABLE" id="o2t_message">Ticks Message</field>
+                            <statement name="STACK">
+                              <block type="text_statement" id="o2t_fn_tstmt_51">
+                                <value name="TEXT">
+                                  <shadow type="text" id="o2t_fn_text_38">
+                                    <field name="TEXT">Last 20 ticks: 1 tick won</field>
+                                  </shadow>
+                                </value>
+                                <next>
+                                  <block type="text_statement" id="o2t_fn_tstmt_50">
+                                    <value name="TEXT">
+                                      <block type="variables_get" id="o2t_fn_get_39">
+                                        <field name="VAR" id="o2t_wins1">Wins 1 Tick</field>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="text_statement" id="o2t_fn_tstmt_49">
+                                        <value name="TEXT">
+                                          <shadow type="text" id="o2t_fn_text_40">
+                                            <field name="TEXT">times, 2 ticks won</field>
+                                          </shadow>
+                                        </value>
+                                        <next>
+                                          <block type="text_statement" id="o2t_fn_tstmt_48">
+                                            <value name="TEXT">
+                                              <block type="variables_get" id="o2t_fn_get_41">
+                                                <field name="VAR" id="o2t_wins2">Wins 2 Ticks</field>
+                                              </block>
+                                            </value>
+                                            <next>
+                                              <block type="text_statement" id="o2t_fn_tstmt_47">
+                                                <value name="TEXT">
+                                                  <shadow type="text" id="o2t_fn_text_42">
+                                                    <field name="TEXT">times. Next trade:</field>
+                                                  </shadow>
+                                                </value>
+                                                <next>
+                                                  <block type="text_statement" id="o2t_fn_tstmt_46">
+                                                    <value name="TEXT">
+                                                      <block type="variables_get" id="o2t_fn_get_43">
+                                                        <field name="VAR" id="o2t_ticks">Ticks</field>
+                                                      </block>
+                                                    </value>
+                                                    <next>
+                                                      <block type="text_statement" id="o2t_fn_tstmt_45">
+                                                        <value name="TEXT">
+                                                          <shadow type="text" id="o2t_fn_text_44">
+                                                            <field name="TEXT">tick(s).</field>
+                                                          </shadow>
+                                                        </value>
+                                                      </block>
+                                                    </next>
+                                                  </block>
+                                                </next>
+                                              </block>
+                                            </next>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </statement>
+                            <next>
+                              <block type="notify" id="o2t_fn_notify_52">
+                                <field name="NOTIFICATION_TYPE">info</field>
+                                <field name="NOTIFICATION_SOUND">silent</field>
+                                <value name="MESSAGE">
+                                  <shadow type="text" id="o2t_fn_text_53">
+                                    <field name="TEXT"></field>
+                                  </shadow>
+                                  <block type="variables_get" id="o2t_fn_get_54">
+                                    <field name="VAR" id="o2t_message">Ticks Message</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <value name="RETURN">
+      <block type="variables_get" id="o2t_fn_get_68">
+        <field name="VAR" id="o2t_ticks">Ticks</field>
+      </block>
+    </value>
+  </block>
+</xml>
+

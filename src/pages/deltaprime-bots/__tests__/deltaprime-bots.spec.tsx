@@ -55,6 +55,9 @@ jest.mock(
 jest.mock('@/xml/deltaprime/over-two-recovery.xml', () => ({ __esModule: true, default: 'over-two-recovery' }), {
     virtual: true,
 });
+jest.mock('@/xml/deltaprime/over-two-tick-switch.xml', () => ({ __esModule: true, default: 'over-two-tick-switch' }), {
+    virtual: true,
+});
 jest.mock('@/xml/deltaprime/over-under-pair.xml', () => ({ __esModule: true, default: 'over-under-pair' }), {
     virtual: true,
 });
@@ -90,6 +93,7 @@ const STANDALONE_BOTS = [
     { id: 'parity-streak-reversal', contract: 'evenodd' },
     { id: 'over-two-recovery', contract: 'overunder' },
     { id: 'over-under-pair', contract: 'overunder' },
+    { id: 'over-two-tick-switch', contract: 'overunder' },
 ];
 // The Normal bots tab, which skips ticks between trades.
 const NORMAL_BOT_FILES = [
@@ -392,56 +396,120 @@ describe('DeltaprimeBots sections', () => {
     });
 });
 
-describe('Over 2 Recovery bot', () => {
-    const doc = () => parseXml('over-two-recovery.xml');
-    const initialValue = (d: Document, name: string) =>
-        Array.from(d.querySelectorAll('statement[name="INITIALIZATION"] block[type="variables_set"]'))
-            .find(block => block.querySelector(':scope > field[name="VAR"]')?.textContent === name)
-            ?.querySelector(':scope > value[name="VALUE"] field[name="NUM"]')?.textContent;
+// A small runner for the blocks Bot 2 and Bot 4 use, so their rules can be checked on made-up digit histories.
+// `vars` holds the bot's variables by name; the Last Digit List block gives `digits` (oldest first).
+type TVars = Record<string, unknown>;
+const field = (block: Element, name: string) =>
+    block.querySelector(`:scope > field[name="${name}"]`)?.textContent ?? '';
+const child = (block: Element, kind: 'value' | 'statement', name: string) =>
+    block.querySelector(`:scope > ${kind}[name="${name}"] > block`);
 
-    // Works out a condition block for the given variables and last digits (oldest first).
-    const evaluate = (block: Element | null | undefined, vars: Record<string, number>, digits: number[]): unknown => {
-        if (!block) throw new Error('missing block');
-        const field = (name: string) => block.querySelector(`:scope > field[name="${name}"]`)?.textContent ?? '';
-        const input = (name: string) =>
-            evaluate(block.querySelector(`:scope > value[name="${name}"] > block`), vars, digits);
-        switch (block.getAttribute('type')) {
-            case 'math_number':
-                return Number(field('NUM'));
-            case 'variables_get':
-                return field('VAR') === 'Digits' ? digits : vars[field('VAR')];
-            case 'last_digit':
-                return digits[digits.length - 1];
-            case 'lists_getIndex': {
-                expect(field('WHERE')).toBe('FROM_END');
-                const list = input('VALUE') as number[];
-                return list[list.length - (input('AT') as number)];
-            }
-            case 'logic_operation':
-                return field('OP') === 'AND' ? input('A') && input('B') : input('A') || input('B');
-            case 'logic_compare': {
-                const [a, b] = [input('A') as number, input('B') as number];
-                return { LTE: a <= b, LT: a < b, GT: a > b, GTE: a >= b, EQ: a === b }[field('OP')];
-            }
-            default:
-                throw new Error(`unexpected block ${block.getAttribute('type')}`);
+const evaluate = (block: Element | null | undefined, vars: TVars, digits: number[]): unknown => {
+    if (!block) throw new Error('missing block');
+    const input = (name: string) => evaluate(child(block, 'value', name), vars, digits);
+    switch (block.getAttribute('type')) {
+        case 'math_number':
+            return Number(field(block, 'NUM'));
+        case 'variables_get':
+            return vars[field(block, 'VAR')];
+        case 'lastDigitList':
+            return digits;
+        case 'last_digit':
+            return digits[digits.length - 1];
+        case 'lists_length':
+            return (input('VALUE') as number[]).length;
+        case 'lists_getIndex': {
+            const list = input('VALUE') as number[];
+            const at = input('AT') as number;
+            return field(block, 'WHERE') === 'FROM_END' ? list[list.length - at] : list[at - 1];
         }
-    };
+        case 'math_arithmetic': {
+            const [a, b] = [input('A') as number, input('B') as number];
+            return { ADD: a + b, MINUS: a - b, MULTIPLY: a * b }[field(block, 'OP')];
+        }
+        case 'logic_operation':
+            return field(block, 'OP') === 'AND' ? input('A') && input('B') : input('A') || input('B');
+        case 'logic_compare': {
+            const [a, b] = [input('A') as number, input('B') as number];
+            return { LTE: a <= b, LT: a < b, GT: a > b, GTE: a >= b, EQ: a === b }[field(block, 'OP')];
+        }
+        default:
+            throw new Error(`unexpected block ${block.getAttribute('type')}`);
+    }
+};
 
+// Runs a stack of statement blocks, starting at `block` and following each block's next.
+const run = (start: Element | null | undefined, vars: TVars, digits: number[], notes: string[] = []) => {
+    for (let block = start; block; block = block.querySelector(':scope > next > block')) {
+        const value = (name: string) => evaluate(child(block!, 'value', name), vars, digits);
+        switch (block.getAttribute('type')) {
+            case 'variables_set':
+                vars[field(block, 'VAR')] = value('VALUE');
+                break;
+            case 'math_change':
+                vars[field(block, 'VAR')] =
+                    (vars[field(block, 'VAR')] as number) +
+                    Number(block.querySelector(':scope > value[name="DELTA"] field[name="NUM"]')?.textContent);
+                break;
+            case 'controls_for': {
+                const [from, to, by] = [value('FROM'), value('TO'), value('BY')] as number[];
+                for (let i = from; i <= to; i += by) {
+                    vars[field(block, 'VAR')] = i;
+                    run(child(block, 'statement', 'DO'), vars, digits, notes);
+                }
+                break;
+            }
+            case 'controls_if':
+                if (value('IF0')) run(child(block, 'statement', 'DO0'), vars, digits, notes);
+                else run(child(block, 'statement', 'ELSE'), vars, digits, notes);
+                break;
+            case 'text_join': {
+                const parts: string[] = [];
+                for (
+                    let part = child(block, 'statement', 'STACK');
+                    part;
+                    part = part.querySelector(':scope > next > block')
+                ) {
+                    const text_block = child(part, 'value', 'TEXT');
+                    parts.push(
+                        text_block
+                            ? String(evaluate(text_block, vars, digits))
+                            : (part.querySelector(':scope > value[name="TEXT"] field[name="TEXT"]')?.textContent ?? '')
+                    );
+                }
+                vars[field(block, 'VARIABLE')] = parts.join(' '); // as Bot Builder joins them
+                break;
+            }
+            case 'notify':
+                notes.push(String(value('MESSAGE')));
+                break;
+            default:
+                throw new Error(`unexpected statement ${block.getAttribute('type')}`);
+        }
+    }
+};
+
+const initialValue = (d: Document, name: string) =>
+    Array.from(d.querySelectorAll('statement[name="INITIALIZATION"] block[type="variables_set"]'))
+        .find(block => field(block, 'VAR') === name)
+        ?.querySelector(':scope > value[name="VALUE"] field[name="NUM"]')?.textContent;
+
+describe.each([
+    ['Bot 2', 'over-two-recovery.xml'],
+    ['Bot 4', 'over-two-tick-switch.xml'],
+])('%s (Over 2 with Over 4 recovery)', (_name, file) => {
     // Whether Before Purchase buys, and on which branch.
     const buys = (digits: number[], steps = 0) => {
-        const d = doc();
-        const vars = { 'Entry Prediction': 2, 'Recovery Steps': steps };
-        const if_block = d.querySelector('statement[name="BEFOREPURCHASE_STACK"] block[type="controls_if"]');
-        const branch = (n: number) =>
-            evaluate(if_block?.querySelector(`:scope > value[name="IF${n}"] > block`), vars, digits);
-        if (branch(0)) return 'recovery';
-        if (branch(1)) return 'entry';
+        const d = parseXml(file);
+        const vars = { 'Entry Prediction': 2, 'Recovery Steps': steps, Digits: digits };
+        const if_block = d.querySelector('statement[name="BEFOREPURCHASE_STACK"] block[type="controls_if"]')!;
+        if (evaluate(child(if_block, 'value', 'IF0'), vars, digits)) return 'recovery';
+        if (evaluate(child(if_block, 'value', 'IF1'), vars, digits)) return 'entry';
         return false;
     };
 
     it('trades Over 2, with Over 4 to recover a loss', () => {
-        const d = doc();
+        const d = parseXml(file);
         expect(initialValue(d, 'Entry Prediction')).toBe('2');
         expect(initialValue(d, 'Recovery Prediction')).toBe('4');
         expect(d.querySelector('field[name="TYPE_LIST"]')?.textContent).toBe('DIGITOVER');
@@ -459,5 +527,74 @@ describe('Over 2 Recovery bot', () => {
 
     it('buys the recovery at once, without waiting', () => {
         expect(buys([8, 9], 1)).toBe('recovery');
+    });
+});
+
+describe('Bot 4 tick choice', () => {
+    const doc = parseXml('over-two-tick-switch.xml');
+    const fn = doc.querySelector('block[type="procedures_defreturn"]')!;
+
+    // Runs Choose Ticks on a digit history (oldest first); returns the tick count and the journal note.
+    const chooseTicks = (digits: number[]) => {
+        const vars: TVars = { 'Entry Prediction': 2 };
+        const notes: string[] = [];
+        run(child(fn, 'statement', 'STACK'), vars, digits, notes);
+        return { ticks: evaluate(child(fn, 'value', 'RETURN'), vars, digits), vars, notes };
+    };
+    // 1000 older digits that must be ignored, then the 20 that count.
+    const history = (last20: number[]) => [...Array(1000).fill(0), ...last20];
+
+    it('sets the contract length from Choose Ticks, worked out again before every trade', () => {
+        expect(field(fn, 'NAME')).toBe('Choose Ticks');
+        const duration = doc.querySelector(
+            'block[type="trade_definition_tradeoptions"] > value[name="DURATION"] > block'
+        );
+        expect(duration?.getAttribute('type')).toBe('procedures_callreturn');
+        expect(duration?.querySelector(':scope > mutation')?.getAttribute('name')).toBe('Choose Ticks');
+        expect(duration?.querySelector(':scope > data')?.textContent).toBe(fn.getAttribute('id'));
+        expect(
+            doc.querySelector('block[type="trade_definition_tradeoptions"] field[name="DURATIONTYPE_LIST"]')
+                ?.textContent
+        ).toBe('t');
+    });
+
+    it('uses 1 tick when Over 2 won more often on the very next tick', () => {
+        // Each low digit (0) is followed by a high one, then a low one again: 1 tick wins, 2 ticks loses.
+        const last20 = Array.from({ length: 20 }, (_, i) => (i % 2 ? 7 : 0));
+        const { ticks, vars, notes } = chooseTicks(history(last20));
+        expect(ticks).toBe(1);
+        expect(vars['Wins 1 Tick']).toBeGreaterThan(vars['Wins 2 Ticks'] as number);
+        expect(notes).toEqual([
+            `Last 20 ticks: 1 tick won ${vars['Wins 1 Tick']} times, 2 ticks won ${vars['Wins 2 Ticks']} times. Next trade: 1 tick(s).`,
+        ]);
+    });
+
+    it('uses 2 ticks when Over 2 won more often two ticks later', () => {
+        // low, low, high, high, …: after a low digit, two ticks later is high more often than the next tick.
+        const last20 = Array.from({ length: 20 }, (_, i) => [0, 0, 8, 8][i % 4]);
+        const { ticks, vars } = chooseTicks(history(last20));
+        expect(vars['Wins 2 Ticks']).toBeGreaterThan(vars['Wins 1 Tick'] as number);
+        expect(ticks).toBe(2);
+    });
+
+    it('uses 1 tick on a tie', () => {
+        expect(chooseTicks(history(Array(20).fill(5))).ticks).toBe(1); // no low digits at all
+        expect(chooseTicks(history(Array(20).fill(0))).ticks).toBe(1); // never a win either way
+    });
+
+    it('looks only at the last 20 ticks', () => {
+        const last20 = Array.from({ length: 20 }, (_, i) => [0, 0, 8, 8][i % 4]);
+        const older = Array.from({ length: 500 }, (_, i) => (i % 2 ? 7 : 0)); // would favour 1 tick
+        expect(chooseTicks([...older, ...last20]).ticks).toBe(2);
+        // Counts every low digit in the window whose next two ticks are known: 18 of them.
+        const { vars } = chooseTicks(
+            history(
+                Array(20)
+                    .fill(1)
+                    .map((d, i) => (i >= 18 ? 9 : d))
+            )
+        );
+        expect(vars['Wins 1 Tick']).toBe(1); // only the low digit at position 18 is followed by a 9
+        expect(vars['Wins 2 Ticks']).toBe(2); // positions 17 and 18 are followed, two ticks later, by a 9
     });
 });
