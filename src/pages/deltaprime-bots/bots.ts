@@ -47,7 +47,9 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
     },
     {
         // Bot 2 with a changing contract length: before every trade its Choose Ticks function replays the last
-        // 20 ticks and uses 1 or 2 ticks, whichever Over 2 would have won more often (1 on a tie).
+        // 20 ticks and uses 1 or 2 ticks, whichever the next trade would have won more often (1 on a tie): Over 2
+        // after a low digit, or, after a loss, the Over 4 recovery after a digit above 2, which it waits for.
+        // It doesn't trade while the last 20 ticks hold a run of 4 or more digits at 2 or below.
         id: 'over-two-tick-switch',
         name: 'Bot 4',
         description: 'Over 2, picks 1 or 2 ticks',
