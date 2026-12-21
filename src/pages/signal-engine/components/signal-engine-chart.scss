@@ -93,11 +93,12 @@
             background: rgb(213 0 249 / 12%);
         }
 
-        button.signal-engine-chart__body-toggle {
-            font-size: 1.6rem;
+        button.signal-engine-chart__open-toggle {
+            font-size: 1.4rem;
+            font-weight: 700;
         }
 
-        button.signal-engine-chart__body-toggle--active {
+        button.signal-engine-chart__open-toggle--active {
             color: #2962ff;
             background: rgb(41 98 255 / 12%);
         }

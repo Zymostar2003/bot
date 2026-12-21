@@ -1,4 +1,4 @@
-import { bodyOf, calcBodyLine, calcRejectionLine, confirmsCross, rejectionOf } from '../candle-lines';
+import { calcOpenLine, calcRejectionLine, confirmsCross, rejectionOf } from '../candle-lines';
 
 const candle = (open: number, high: number, low: number, close: number, epoch = 0) => ({
     epoch,
@@ -53,25 +53,25 @@ describe('candle-lines', () => {
         expect(confirmsCross('BUY', 9, undefined)).toBe(true);
     });
 
-    it('counts strong-body candles at their close, and barely counts pin bars and dojis', () => {
-        expect(bodyOf(candle(0, 10, 0, 10))).toEqual({ price: 10, weight: 1 });
-        expect(bodyOf(candle(10, 10.5, -0.5, 0))).toEqual({ price: 0, weight: 10 / 11 });
-        expect(bodyOf(candle(5, 10, 0, 5)).weight).toBe(0.05);
-        expect(bodyOf(candle(9.5, 10, 0, 10)).weight).toBe(0.05);
-        expect(bodyOf(candle(5, 5, 5, 5))).toEqual({ price: 5, weight: 0.05 });
+    it('averages the opens of the 30-minute frame ending at each candle', () => {
+        // 1-minute candles opening at 0, 1, 2, ...: the frame ending at candle i opens at candle i - 29.
+        const candles = Array.from({ length: 45 }, (_, i) => candle(i, i + 1, i - 1, i + 0.5, 60 * i));
+        const line = calcOpenLine(candles, 60, 1800, 8);
+        // First full frame ends at candle 29; the EMA starts at the 8th one (candle 36) from the plain average.
+        expect(line[0]).toEqual({ time: 60 * 36, value: (0 + 1 + 2 + 3 + 4 + 5 + 6 + 7) / 8 });
+        const k = 2 / 9;
+        expect(line[1].value).toBeCloseTo(3.5 + k * (8 - 3.5));
+        expect(line).toHaveLength(45 - 36);
+        // It runs behind the price: well below the latest close on a rising market.
+        expect(line[line.length - 1].value).toBeLessThan(candles[44].close - 25);
     });
 
-    it('averages closes by body strength', () => {
-        const candles = [
-            candle(0, 10, 0, 10, 1), // marubozu up, close 10, weight 1
-            candle(5, 10, 0, 5, 2), // doji, close 5, weight 0.05
-            candle(10, 10, 4, 4, 3), // strong down, close 4, weight 1
-        ];
-        const line = calcBodyLine(candles, 2);
-        expect(line.map(p => p.time)).toEqual([2, 3]);
-        expect(line[0].value).toBeCloseTo((10 + 0.05 * 5) / 1.05);
-        expect(line[1].value).toBeCloseTo((0.05 * 5 + 4) / 1.05);
-        // The opposite of the pin bar / doji line on the same candles.
-        expect(calcRejectionLine(candles, 2)[0].value).toBeLessThan(line[0].value);
+    it('uses the chart candles themselves on a chart of 30 minutes or more', () => {
+        const candles = [10, 20, 30].map((open, i) => candle(open, open + 1, open - 1, open, 3600 * i));
+        expect(calcOpenLine(candles, 3600, 1800, 2)).toEqual([
+            { time: 3600, value: 15 },
+            { time: 7200, value: 15 + (2 / 3) * (30 - 15) },
+        ]);
+        expect(calcOpenLine(candles, 0)).toEqual([]);
     });
 });

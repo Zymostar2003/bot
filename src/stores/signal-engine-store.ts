@@ -13,7 +13,7 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
-import { calcBodyLine, calcRejectionLine, confirmsCross, TCandleLinePoint } from '@/utils/signal-engine/candle-lines';
+import { calcOpenLine, calcRejectionLine, confirmsCross, TCandleLinePoint } from '@/utils/signal-engine/candle-lines';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import {
     cleanLineSettings,
@@ -49,7 +49,7 @@ import {
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-type TIndicatorKey = 'graviton' | 'pulse' | 'rejection' | 'body';
+type TIndicatorKey = 'graviton' | 'pulse' | 'rejection' | 'open';
 
 type TIndicatorVisibility = Record<TIndicatorKey, boolean>;
 
@@ -70,9 +70,9 @@ export default class SignalEngineStore {
     granularity = 60;
     tick_history: TTick[] = [];
     candle_history: TCandle[] = [];
-    // rejection: the pin bar / doji line; body: its opposite, the strong-body line. While either is shown, a cross
-    // fires only with price on its side.
-    indicator_visibility: TIndicatorVisibility = { graviton: true, pulse: true, rejection: true, body: true };
+    // rejection: the pin bar / doji line; open: its opposite, the 30-minute open average. While either is shown, a
+    // cross fires only with price on its side.
+    indicator_visibility: TIndicatorVisibility = { graviton: true, pulse: true, rejection: true, open: true };
     // Graviton and Pulse settings (⚙ on the chart), kept on this device.
     line_settings: TLineSettings = loadLineSettings();
 
@@ -112,7 +112,7 @@ export default class SignalEngineStore {
             graviton_data: computed,
             pulse_data: computed,
             rejection_data: computed,
-            body_data: computed,
+            open_data: computed,
             market_options: computed,
             symbol_options: computed,
             setSymbol: action.bound,
@@ -196,13 +196,13 @@ export default class SignalEngineStore {
         return calcPulse(this.candle_history, pulseOptions(pulse, period));
     }
 
-    // Pin bar / doji rejection line and the strong-body line (utils/signal-engine/candle-lines.ts).
+    // Pin bar / doji rejection line and the 30-minute open average (utils/signal-engine/candle-lines.ts).
     get rejection_data(): TCandleLinePoint[] {
         return calcRejectionLine(this.candle_history);
     }
 
-    get body_data(): TCandleLinePoint[] {
-        return calcBodyLine(this.candle_history);
+    get open_data(): TCandleLinePoint[] {
+        return calcOpenLine(this.candle_history, this.granularity);
     }
 
     // The trader's settings for the Smart engine, besides the two periods it tunes.
@@ -255,7 +255,11 @@ export default class SignalEngineStore {
         const close = +closed[closed.length - 1].close;
         const lines = [
             { shown: this.indicator_visibility.rejection, calc: calcRejectionLine, name: 'pin bar / doji line' },
-            { shown: this.indicator_visibility.body, calc: calcBodyLine, name: 'strong-body line' },
+            {
+                shown: this.indicator_visibility.open,
+                calc: (candles: TCandle[]) => calcOpenLine(candles, this.granularity),
+                name: '30-minute open average',
+            },
         ];
         for (const { shown, calc, name } of lines) {
             if (!shown) continue;
