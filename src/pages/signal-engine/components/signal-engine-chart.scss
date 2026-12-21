@@ -94,81 +94,15 @@
             background: rgb(37 99 235 / 12%);
         }
 
+        // Matches the Doji line's colour (DOJI_LINE_COLOR).
         button.signal-engine-chart__doji-toggle--active {
-            color: #a21caf;
-            background: rgb(217 70 239 / 12%);
+            color: #7c3aed;
+            background: rgb(124 58 237 / 12%);
         }
 
         button.signal-engine-chart__candles-toggle--active {
             color: #0369a1;
             background: rgb(14 165 233 / 12%);
-        }
-    }
-
-    // Doji table, bottom left above the time axis: high, open, low and close of the candle forming on each frame.
-    &__doji {
-        position: absolute;
-        bottom: 3.6rem;
-        left: 0.4rem;
-        z-index: 2;
-        max-width: calc(100% - 8.8rem);
-        border-collapse: collapse;
-        border-radius: 0.8rem;
-        background: var(--general-main-1);
-        box-shadow: 0 0.1rem 0.4rem rgb(0 0 0 / 12%);
-        font-size: 1rem;
-        line-height: 1.5;
-        font-variant-numeric: tabular-nums;
-        color: var(--text-general);
-        pointer-events: none;
-
-        th,
-        td {
-            padding: 0.1rem 0.4rem;
-            text-align: end;
-            white-space: nowrap;
-        }
-
-        thead th {
-            font-weight: 400;
-            color: var(--text-less-prominent);
-        }
-
-        tbody th {
-            text-align: start;
-        }
-
-        // Small phones: tighter, so the table stays clear of the price axis.
-        @media (width <= 400px) {
-            font-size: 0.88rem;
-
-            th,
-            td {
-                padding-inline: 0.25rem;
-            }
-        }
-    }
-
-    &__doji-state {
-        font-weight: 700;
-        text-align: start !important;
-    }
-
-    &__doji-row {
-        &--doji {
-            background: rgb(217 70 239 / 15%);
-
-            .signal-engine-chart__doji-state {
-                color: #a21caf;
-            }
-        }
-
-        &--rise .signal-engine-chart__doji-state {
-            color: #16a34a;
-        }
-
-        &--fall .signal-engine-chart__doji-state {
-            color: #dc2626;
         }
     }
 
