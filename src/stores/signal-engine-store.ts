@@ -13,8 +13,6 @@ import {
     getSymbolOptions,
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
-import { candleLines, readCandles, TCandleLinePoint, TCandleReport, WARMUP } from '@/utils/signal-engine/candle-reader';
-import { dojiContext } from '@/utils/signal-engine/doji-zones';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import {
     cleanLineSettings,
@@ -58,7 +56,7 @@ import { calcVFPI, getIndicatorBias } from '@/utils/signal-engine/vfpi';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse' | 'candles';
+type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse';
 
 type TIndicatorVisibility = Record<TIndicatorKey, boolean>;
 
@@ -101,7 +99,7 @@ export default class SignalEngineStore {
     tick_history: TTick[] = [];
     candle_history: TCandle[] = [];
     indicator_settings: TIndicatorSettings = { ...DEFAULT_INDICATOR_SETTINGS };
-    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, candles: true };
+    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true };
     // Graviton and Pulse settings (⚙ on the chart), kept on this device.
     line_settings: TLineSettings = loadLineSettings();
     sound_enabled = false;
@@ -125,9 +123,6 @@ export default class SignalEngineStore {
     smart_regime: TRegime | null = null;
     last_smart_signal: TSmartSignal | null = null;
     pro_signal: TProSignalResult | null = null;
-    // Candle Reader (utils/signal-engine/candle-reader.ts): its two lines' crosses on the closed candles, each
-    // judged in its context, and the newest candle's read.
-    candle_report: TCandleReport | null = null;
 
     constructor(root_store: RootStore) {
         makeObservable(this, {
@@ -158,10 +153,6 @@ export default class SignalEngineStore {
             runSmartLines: action,
             resetSmartLines: action,
             pro_signal: observable,
-            candle_report: observable.ref,
-            candle_lines: computed,
-            runCandleReader: action,
-            resetCandleReader: action,
             available_symbols: observable,
             full_history: computed,
             graviton_data: computed,
@@ -230,10 +221,6 @@ export default class SignalEngineStore {
         reaction(
             () => this.closed_candles_key,
             () => this.runSmartLines()
-        );
-        reaction(
-            () => this.closed_candles_key,
-            () => this.runCandleReader()
         );
 
         // New Graviton or Pulse settings: save them and re-tune (once the sliders settle).
@@ -342,25 +329,6 @@ export default class SignalEngineStore {
         if (!signal) return;
         this.last_smart_signal = signal;
         if (signal.fired) this.fireCrossSignal(signal.dir, +last.close, signal.confidence, last.epoch);
-    };
-
-    // Judges the Candle Reader's signals (crosses and doji breakouts) once per closed candle.
-    runCandleReader = () => {
-        const closed = this.candle_history.slice(0, -1);
-        this.candle_report = closed.length ? readCandles(closed, { granularity: this.granularity }) : null;
-    };
-
-    // The Candle Reader's fast and slow lines, the forming candle included so they move with it.
-    get candle_lines(): { fast: TCandleLinePoint[]; slow: TCandleLinePoint[] } {
-        const candles = this.candle_history;
-        const { fast, slow } = candleLines(candles, undefined, dojiContext(candles, this.granularity));
-        const points = (values: number[]) =>
-            values.slice(WARMUP).map((value, k) => ({ time: candles[k + WARMUP].epoch, value }));
-        return { fast: points(fast), slow: points(slow) };
-    }
-
-    resetCandleReader = () => {
-        this.candle_report = null;
     };
 
     resetSmartLines = () => {
@@ -584,7 +552,6 @@ export default class SignalEngineStore {
         this.tick_history = [];
         this.candle_history = [];
         this.resetSmartLines();
-        this.resetCandleReader();
         this.startMonitoring();
     };
 
@@ -593,7 +560,6 @@ export default class SignalEngineStore {
         this.granularity = granularity;
         this.candle_history = [];
         this.resetSmartLines();
-        this.resetCandleReader();
         if (this.stream && this.symbol) {
             const symbol = this.symbol;
             this.stream.subscribeCandles(

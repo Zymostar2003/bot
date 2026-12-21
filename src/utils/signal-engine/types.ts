@@ -131,6 +131,6 @@ export type TChartMarker = {
     time: number;
     position: 'belowBar' | 'aboveBar';
     color: string;
-    shape: 'arrowUp' | 'arrowDown' | 'circle' | 'square';
+    shape: 'arrowUp' | 'arrowDown';
     text: string;
 };

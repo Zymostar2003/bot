@@ -55,7 +55,7 @@
         display: flex;
         gap: 0.6rem;
 
-        // All four buttons share the settings gear's look: no frame, a faint backdrop so they stay
+        // All three buttons share the settings gear's look: no frame, a faint backdrop so they stay
         // readable over the candles, and colour (not a border) for "on".
         button {
             display: flex;
@@ -78,8 +78,7 @@
             }
         }
 
-        button.signal-engine-chart__digits-toggle,
-        button.signal-engine-chart__candles-toggle {
+        button.signal-engine-chart__digits-toggle {
             font-size: 1.4rem;
             font-weight: 700;
         }
@@ -91,11 +90,6 @@
         button.signal-engine-chart__digits-toggle--active {
             color: #2563eb;
             background: rgb(37 99 235 / 12%);
-        }
-
-        button.signal-engine-chart__candles-toggle--active {
-            color: #0369a1;
-            background: rgb(14 165 233 / 12%);
         }
     }
 
