@@ -55,83 +55,53 @@
         display: flex;
         gap: 0.6rem;
 
+        // All five buttons share the settings gear's look: no frame, a faint backdrop so they stay
+        // readable over the candles, and colour (not a border) for "on".
         button {
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 3.6rem;
+            min-width: 3.6rem;
             height: 3.6rem;
-            border: 1px solid var(--border-normal);
+            padding: 0 0.8rem;
+            border: none;
             border-radius: 0.8rem;
-            background: var(--general-main-1);
-            color: var(--text-prominent);
-            font-size: 2rem;
+            background: rgb(127 127 127 / 8%);
+            color: var(--text-less-prominent);
+            font-size: 1.9rem;
             line-height: 1;
             cursor: pointer;
-            opacity: 0.85;
             touch-action: manipulation;
 
             &:active {
-                opacity: 1;
-                background: var(--general-section-1);
+                background: rgb(127 127 127 / 18%);
             }
         }
 
-        // Its own blue colour so it never looks like the grey zoom buttons.
-        button.signal-engine-chart__digits-toggle {
-            width: auto;
-            padding: 0 1rem;
-            border-color: #2563eb;
-            background: #eff6ff;
-            color: #1d4ed8;
-            font-size: 1.4rem;
-            font-weight: 700;
-            opacity: 1;
-
-            &--active,
-            &:active {
-                background: #2563eb;
-                color: #fff;
-            }
-        }
-
-        button.signal-engine-chart__settings-toggle {
-            font-size: 1.9rem;
-            color: var(--text-less-prominent);
-
-            &--active {
-                border-color: var(--text-prominent);
-                color: var(--text-prominent);
-                opacity: 1;
-            }
-        }
-
+        button.signal-engine-chart__digits-toggle,
+        button.signal-engine-chart__doji-toggle,
         button.signal-engine-chart__candles-toggle {
-            width: auto;
-            padding: 0 1rem;
             font-size: 1.4rem;
             font-weight: 700;
-            color: var(--text-less-prominent);
-
-            &--active {
-                border-color: #0ea5e9;
-                color: #0369a1;
-                opacity: 1;
-            }
         }
 
-        button.signal-engine-chart__doji-toggle {
-            width: auto;
-            padding: 0 1rem;
-            font-size: 1.4rem;
-            font-weight: 700;
-            color: var(--text-less-prominent);
+        button.signal-engine-chart__settings-toggle--active {
+            color: var(--text-prominent);
+        }
 
-            &--active {
-                border-color: #d946ef;
-                color: #a21caf;
-                opacity: 1;
-            }
+        button.signal-engine-chart__digits-toggle--active {
+            color: #2563eb;
+            background: rgb(37 99 235 / 12%);
+        }
+
+        button.signal-engine-chart__doji-toggle--active {
+            color: #a21caf;
+            background: rgb(217 70 239 / 12%);
+        }
+
+        button.signal-engine-chart__candles-toggle--active {
+            color: #0369a1;
+            background: rgb(14 165 233 / 12%);
         }
     }
 
@@ -209,95 +179,5 @@
         left: 0.8rem;
         right: 8.4rem;
         z-index: 2;
-    }
-
-    &__smart {
-        position: absolute;
-        top: 5.2rem;
-        left: 0.8rem;
-        right: 8.4rem;
-        z-index: 2;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.3rem;
-        pointer-events: none;
-    }
-
-    &__smart-row {
-        display: inline-flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.4rem;
-        max-width: 100%;
-        padding: 0.3rem 0.7rem;
-        border-radius: 0.8rem;
-        background: var(--general-main-1);
-        box-shadow: 0 0.1rem 0.4rem rgb(0 0 0 / 12%);
-        font-size: 1.1rem;
-        line-height: 1.4;
-        color: var(--text-general);
-    }
-
-    &__regime {
-        padding: 0 0.5rem;
-        border-radius: 0.6rem;
-        font-weight: 700;
-        color: #fff;
-
-        &--trending {
-            background: #16a34a;
-        }
-
-        &--mixed {
-            background: #d97706;
-        }
-
-        &--choppy {
-            background: #6b7280;
-        }
-    }
-
-    &__candle-read {
-        &--rise {
-            color: #0369a1;
-            font-weight: 700;
-        }
-
-        &--fall {
-            color: #c2410c;
-            font-weight: 700;
-        }
-    }
-
-    &__doji-zone {
-        font-size: 1rem;
-
-        strong {
-            color: #a21caf;
-        }
-
-        &--waiting {
-            background: rgb(217 70 239 / 15%);
-        }
-    }
-
-    &__candle-features {
-        font-size: 1rem;
-        color: var(--text-less-prominent);
-    }
-
-    &__smart-last {
-        color: var(--text-less-prominent);
-
-        &--buy {
-            color: #16a34a;
-            font-weight: 700;
-        }
-
-        &--sell {
-            color: #dc2626;
-            font-weight: 700;
-        }
     }
 }
