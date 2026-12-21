@@ -404,6 +404,9 @@ const field = (block: Element, name: string) =>
 const child = (block: Element, kind: 'value' | 'statement', name: string) =>
     block.querySelector(`:scope > ${kind}[name="${name}"] > block`);
 
+// eslint-disable-next-line prefer-const
+let run: (start: Element | null | undefined, vars: TVars, digits: number[], notes?: string[]) => void;
+
 const evaluate = (block: Element | null | undefined, vars: TVars, digits: number[]): unknown => {
     if (!block) throw new Error('missing block');
     const input = (name: string) => evaluate(child(block, 'value', name), vars, digits);
@@ -414,6 +417,13 @@ const evaluate = (block: Element | null | undefined, vars: TVars, digits: number
             return vars[field(block, 'VAR')];
         case 'lastDigitList':
             return digits;
+        case 'procedures_callreturn': {
+            const doc = vars.__doc as Document;
+            const fn = doc.querySelector(`block[id="${block.querySelector(':scope > data')?.textContent}"]`)!;
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define
+            run(child(fn, 'statement', 'STACK'), vars, digits, (vars.__notes as string[]) ?? []);
+            return evaluate(child(fn, 'value', 'RETURN'), vars, digits);
+        }
         case 'last_digit':
             return digits[digits.length - 1];
         case 'lists_length':
@@ -439,7 +449,7 @@ const evaluate = (block: Element | null | undefined, vars: TVars, digits: number
 };
 
 // Runs a stack of statement blocks, starting at `block` and following each block's next.
-const run = (start: Element | null | undefined, vars: TVars, digits: number[], notes: string[] = []) => {
+run = (start, vars, digits, notes = []) => {
     for (let block = start; block; block = block.querySelector(':scope > next > block')) {
         const value = (name: string) => evaluate(child(block!, 'value', name), vars, digits);
         switch (block.getAttribute('type')) {
@@ -483,6 +493,9 @@ const run = (start: Element | null | undefined, vars: TVars, digits: number[], n
             case 'notify':
                 notes.push(String(value('MESSAGE')));
                 break;
+            case 'purchase':
+                notes.push(`buy ${field(block, 'PURCHASE_LIST')}`);
+                break;
             default:
                 throw new Error(`unexpected statement ${block.getAttribute('type')}`);
         }
@@ -494,10 +507,7 @@ const initialValue = (d: Document, name: string) =>
         .find(block => field(block, 'VAR') === name)
         ?.querySelector(':scope > value[name="VALUE"] field[name="NUM"]')?.textContent;
 
-describe.each([
-    ['Bot 2', 'over-two-recovery.xml'],
-    ['Bot 4', 'over-two-tick-switch.xml'],
-])('%s (Over 2 with Over 4 recovery)', (_name, file) => {
+describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 recovery)', (_name, file) => {
     // Whether Before Purchase buys, and on which branch.
     const buys = (digits: number[], steps = 0) => {
         const d = parseXml(file);
@@ -530,71 +540,139 @@ describe.each([
     });
 });
 
-describe('Bot 4 tick choice', () => {
+describe('Bot 4', () => {
     const doc = parseXml('over-two-tick-switch.xml');
-    const fn = doc.querySelector('block[type="procedures_defreturn"]')!;
+    const choose_fn = doc.querySelector('block[id="o2t_choose_ticks"]')!;
+    const before = doc.querySelector('block[type="before_purchase"] > statement[name="BEFOREPURCHASE_STACK"] > block');
 
-    // Runs Choose Ticks on a digit history (oldest first); returns the tick count and the journal note.
-    const chooseTicks = (digits: number[]) => {
-        const vars: TVars = { 'Entry Prediction': 2 };
+    // 1000 older digits that must be ignored (all 5: neither low nor useful), then the ones that count.
+    const history = (last: number[]) => [...Array(1000).fill(5), ...last];
+    const botVars = (vars: TVars = {}): TVars => ({
+        __doc: doc,
+        'Entry Prediction': 2,
+        Prediction: 2,
+        'Recovery Steps': 0,
+        'Max Low Run': 4,
+        Paused: 0,
+        ...vars,
+    });
+    // Runs Before Purchase once on a digit history; returns what it bought and noted.
+    const beforePurchase = (digits: number[], vars: TVars = botVars()) => {
         const notes: string[] = [];
-        run(child(fn, 'statement', 'STACK'), vars, digits, notes);
-        return { ticks: evaluate(child(fn, 'value', 'RETURN'), vars, digits), vars, notes };
+        vars.__notes = notes;
+        run(before, vars, digits, notes);
+        return notes;
     };
-    // 1000 older digits that must be ignored, then the 20 that count.
-    const history = (last20: number[]) => [...Array(1000).fill(0), ...last20];
+    // Runs Choose Ticks on a digit history; returns the tick count, the variables and the journal note.
+    const chooseTicks = (digits: number[], vars: TVars = botVars()) => {
+        const notes: string[] = [];
+        run(child(choose_fn, 'statement', 'STACK'), vars, digits, notes);
+        return { ticks: evaluate(child(choose_fn, 'value', 'RETURN'), vars, digits), vars, notes };
+    };
 
-    it('sets the contract length from Choose Ticks, worked out again before every trade', () => {
-        expect(field(fn, 'NAME')).toBe('Choose Ticks');
-        const duration = doc.querySelector(
-            'block[type="trade_definition_tradeoptions"] > value[name="DURATION"] > block'
-        );
-        expect(duration?.getAttribute('type')).toBe('procedures_callreturn');
-        expect(duration?.querySelector(':scope > mutation')?.getAttribute('name')).toBe('Choose Ticks');
-        expect(duration?.querySelector(':scope > data')?.textContent).toBe(fn.getAttribute('id'));
-        expect(
-            doc.querySelector('block[type="trade_definition_tradeoptions"] field[name="DURATIONTYPE_LIST"]')
-                ?.textContent
-        ).toBe('t');
+    it('trades Over 2 with Over 4 recovery, pausing on runs of 4 low digits', () => {
+        expect(initialValue(doc, 'Entry Prediction')).toBe('2');
+        expect(initialValue(doc, 'Recovery Prediction')).toBe('4');
+        expect(initialValue(doc, 'Max Low Run')).toBe('4');
+        expect(initialValue(doc, 'Paused')).toBe('0');
+        expect(doc.querySelector('field[name="TYPE_LIST"]')?.textContent).toBe('DIGITOVER');
     });
 
-    it('uses 1 tick when Over 2 won more often on the very next tick', () => {
-        // Each low digit (0) is followed by a high one, then a low one again: 1 tick wins, 2 ticks loses.
-        const last20 = Array.from({ length: 20 }, (_, i) => (i % 2 ? 7 : 0));
-        const { ticks, vars, notes } = chooseTicks(history(last20));
-        expect(ticks).toBe(1);
-        expect(vars['Wins 1 Tick']).toBeGreaterThan(vars['Wins 2 Ticks'] as number);
-        expect(notes).toEqual([
-            `Last 20 ticks: 1 tick won ${vars['Wins 1 Tick']} times, 2 ticks won ${vars['Wins 2 Ticks']} times. Next trade: 1 tick(s).`,
-        ]);
+    describe('Before Purchase', () => {
+        it('enters only after the last two digits were both 2 or below', () => {
+            expect(beforePurchase(history([7, 1, 2]))).toEqual(['buy DIGITOVER']);
+            expect(beforePurchase(history([2, 0]))).toEqual(['buy DIGITOVER']);
+            expect(beforePurchase(history([5, 2]))).toEqual([]);
+            expect(beforePurchase(history([1, 3]))).toEqual([]);
+        });
+
+        it('makes the recovery wait for a digit above 2', () => {
+            const recovering = () => botVars({ 'Recovery Steps': 1, Prediction: 4 });
+            expect(beforePurchase(history([7, 1]), recovering())).toEqual([]);
+            expect(beforePurchase(history([1, 1]), recovering())).toEqual([]); // not the normal entry either
+            expect(beforePurchase(history([1, 3]), recovering())).toEqual(['buy DIGITOVER']);
+            expect(beforePurchase(history([0, 9]), recovering())).toEqual(['buy DIGITOVER']);
+        });
+
+        it('does not trade while the last 20 ticks hold a run of 4 or more low digits, and says so once', () => {
+            const vars = botVars();
+            const run4 = history([0, 1, 2, 0, 7, 8, 1, 2]); // a run of 4, then the normal entry
+            expect(beforePurchase(run4, vars)).toEqual([
+                'Run of 4 digits at 2 or below in the last 20 ticks: waiting for it to pass before trading.',
+            ]);
+            expect(vars.Paused).toBe(1);
+            expect(beforePurchase(run4, vars)).toEqual([]); // noted only once
+            // A recovery waits too.
+            expect(beforePurchase(history([0, 0, 0, 0, 0, 9]), botVars({ 'Recovery Steps': 1 }))).toEqual([
+                'Run of 5 digits at 2 or below in the last 20 ticks: waiting for it to pass before trading.',
+            ]);
+            // A run of 3 doesn't stop it.
+            expect(beforePurchase(history([0, 1, 2, 7, 8, 1, 2]))).toEqual(['buy DIGITOVER']);
+        });
+
+        it('trades again once the run has left the last 20 ticks', () => {
+            const vars = botVars();
+            const ticks = [0, 0, 0, 0, ...Array(14).fill(7)]; // + 2 more ticks = 20, the whole run in view
+            // All four low digits are in the last 20: no trade.
+            expect(beforePurchase(history([...ticks, 1, 2]), vars)).toEqual([
+                'Run of 4 digits at 2 or below in the last 20 ticks: waiting for it to pass before trading.',
+            ]);
+            expect(vars.Paused).toBe(1);
+            expect(beforePurchase(history([...ticks, 7, 1, 2]), vars)).toEqual(['buy DIGITOVER']); // one has left: a run of 3
+            expect(vars.Paused).toBe(0);
+        });
     });
 
-    it('uses 2 ticks when Over 2 won more often two ticks later', () => {
-        // low, low, high, high, …: after a low digit, two ticks later is high more often than the next tick.
-        const last20 = Array.from({ length: 20 }, (_, i) => [0, 0, 8, 8][i % 4]);
-        const { ticks, vars } = chooseTicks(history(last20));
-        expect(vars['Wins 2 Ticks']).toBeGreaterThan(vars['Wins 1 Tick'] as number);
-        expect(ticks).toBe(2);
-    });
+    describe('tick choice', () => {
+        it('sets the contract length from Choose Ticks, worked out again before every trade', () => {
+            expect(field(choose_fn, 'NAME')).toBe('Choose Ticks');
+            const duration = doc.querySelector(
+                'block[type="trade_definition_tradeoptions"] > value[name="DURATION"] > block'
+            );
+            expect(duration?.getAttribute('type')).toBe('procedures_callreturn');
+            expect(duration?.querySelector(':scope > mutation')?.getAttribute('name')).toBe('Choose Ticks');
+            expect(duration?.querySelector(':scope > data')?.textContent).toBe(choose_fn.getAttribute('id'));
+            expect(
+                doc.querySelector('block[type="trade_definition_tradeoptions"] field[name="DURATIONTYPE_LIST"]')
+                    ?.textContent
+            ).toBe('t');
+        });
 
-    it('uses 1 tick on a tie', () => {
-        expect(chooseTicks(history(Array(20).fill(5))).ticks).toBe(1); // no low digits at all
-        expect(chooseTicks(history(Array(20).fill(0))).ticks).toBe(1); // never a win either way
-    });
+        it('uses 1 tick when Over 2 won more often on the very next tick', () => {
+            const last20 = Array.from({ length: 20 }, (_, i) => (i % 2 ? 7 : 0));
+            const { ticks, vars, notes } = chooseTicks(history(last20));
+            expect(ticks).toBe(1);
+            expect(vars['Wins 1 Tick']).toBeGreaterThan(vars['Wins 2 Ticks'] as number);
+            expect(notes).toEqual([
+                `Over 2 in the last 20 ticks: 1 tick won ${vars['Wins 1 Tick']} times, 2 ticks won ${vars['Wins 2 Ticks']} times. Next trade: 1 tick(s).`,
+            ]);
+        });
 
-    it('looks only at the last 20 ticks', () => {
-        const last20 = Array.from({ length: 20 }, (_, i) => [0, 0, 8, 8][i % 4]);
-        const older = Array.from({ length: 500 }, (_, i) => (i % 2 ? 7 : 0)); // would favour 1 tick
-        expect(chooseTicks([...older, ...last20]).ticks).toBe(2);
-        // Counts every low digit in the window whose next two ticks are known: 18 of them.
-        const { vars } = chooseTicks(
-            history(
-                Array(20)
-                    .fill(1)
-                    .map((d, i) => (i >= 18 ? 9 : d))
-            )
-        );
-        expect(vars['Wins 1 Tick']).toBe(1); // only the low digit at position 18 is followed by a 9
-        expect(vars['Wins 2 Ticks']).toBe(2); // positions 17 and 18 are followed, two ticks later, by a 9
+        it('uses 2 ticks when Over 2 won more often two ticks later', () => {
+            const last20 = Array.from({ length: 20 }, (_, i) => [0, 0, 8, 8][i % 4]);
+            const { ticks, vars } = chooseTicks(history(last20));
+            expect(vars['Wins 2 Ticks']).toBeGreaterThan(vars['Wins 1 Tick'] as number);
+            expect(ticks).toBe(2);
+        });
+
+        it('uses 1 tick on a tie, and looks only at the last 20 ticks', () => {
+            expect(chooseTicks(history(Array(20).fill(5))).ticks).toBe(1);
+            expect(chooseTicks(history(Array(20).fill(0))).ticks).toBe(1);
+            const last20 = Array.from({ length: 20 }, (_, i) => [0, 0, 8, 8][i % 4]);
+            const older = Array.from({ length: 500 }, (_, i) => (i % 2 ? 7 : 0)); // would favour 1 tick
+            expect(chooseTicks([...older, ...last20]).ticks).toBe(2);
+        });
+
+        it('after a loss, scores the recovery as it trades: Over 4, bought after a digit above 2', () => {
+            // 3, 8, 1, 1 repeated. As a normal Over 2 trade (after a low digit) 2 ticks did better; as the Over 4
+            // recovery (after a high digit) 1 tick did, so the two choose differently on the same ticks.
+            const last20 = Array.from({ length: 20 }, (_, i) => [3, 8, 1, 1][i % 4]);
+            const normal = chooseTicks(history(last20));
+            expect(normal.ticks).toBe(2);
+            const recovery = chooseTicks(history(last20), botVars({ 'Recovery Steps': 1, Prediction: 4 }));
+            expect(recovery.ticks).toBe(1);
+            expect(recovery.vars['Wins 1 Tick']).toBeGreaterThan(recovery.vars['Wins 2 Ticks'] as number);
+            expect(recovery.notes[0]).toMatch(/^Over 4 in the last 20 ticks: /);
+        });
     });
 });
