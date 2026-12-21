@@ -55,7 +55,7 @@
         display: flex;
         gap: 0.6rem;
 
-        // All five buttons share the settings gear's look: no frame, a faint backdrop so they stay
+        // All four buttons share the settings gear's look: no frame, a faint backdrop so they stay
         // readable over the candles, and colour (not a border) for "on".
         button {
             display: flex;
@@ -79,7 +79,6 @@
         }
 
         button.signal-engine-chart__digits-toggle,
-        button.signal-engine-chart__doji-toggle,
         button.signal-engine-chart__candles-toggle {
             font-size: 1.4rem;
             font-weight: 700;
@@ -92,12 +91,6 @@
         button.signal-engine-chart__digits-toggle--active {
             color: #2563eb;
             background: rgb(37 99 235 / 12%);
-        }
-
-        // Matches the Doji line's colour (DOJI_LINE_COLOR).
-        button.signal-engine-chart__doji-toggle--active {
-            color: #7c3aed;
-            background: rgb(124 58 237 / 12%);
         }
 
         button.signal-engine-chart__candles-toggle--active {

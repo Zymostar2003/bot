@@ -55,11 +55,10 @@ import {
     TVfpiResult,
 } from '@/utils/signal-engine/types';
 import { calcVFPI, getIndicatorBias } from '@/utils/signal-engine/vfpi';
-import { dojiLine, TDojiLinePoint } from '@/utils/signal-engine/wick-rejection';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse' | 'doji' | 'candles';
+type TIndicatorKey = 'vfpi' | 'graviton' | 'pulse' | 'candles';
 
 type TIndicatorVisibility = Record<TIndicatorKey, boolean>;
 
@@ -102,7 +101,7 @@ export default class SignalEngineStore {
     tick_history: TTick[] = [];
     candle_history: TCandle[] = [];
     indicator_settings: TIndicatorSettings = { ...DEFAULT_INDICATOR_SETTINGS };
-    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, doji: true, candles: true };
+    indicator_visibility: TIndicatorVisibility = { vfpi: true, graviton: true, pulse: true, candles: true };
     // Graviton and Pulse settings (⚙ on the chart), kept on this device.
     line_settings: TLineSettings = loadLineSettings();
     sound_enabled = false;
@@ -168,7 +167,6 @@ export default class SignalEngineStore {
             full_history: computed,
             graviton_data: computed,
             pulse_data: computed,
-            doji_line: computed,
             vfpi_results: computed,
             vfpi_bias: computed,
             rf_gating: computed,
@@ -311,11 +309,6 @@ export default class SignalEngineStore {
             graviton: { n_min: graviton.fast, smoothing: graviton.smoothing, fractal_window: graviton.fractal_window },
             pulse: { smoothing: pulse.smoothing, momentum: pulse.momentum, lead: pulse.lead },
         };
-    }
-
-    // The Doji line: a slow line that bends toward pin bars, hammers and dragonfly dojis (forming candle included).
-    get doji_line(): TDojiLinePoint[] {
-        return dojiLine(this.candle_history);
     }
 
     // Changes only when a candle closes (the last candle in candle_history is still forming).
