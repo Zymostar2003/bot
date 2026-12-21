@@ -182,7 +182,6 @@ const SignalEngineChart = observer(() => {
         indicator_visibility,
         candle_report,
         candle_lines,
-        candle_markers,
         toggleIndicator,
     } = signal_engine;
     const show_candles = indicator_visibility.candles;
@@ -396,8 +395,10 @@ const SignalEngineChart = observer(() => {
     React.useEffect(() => {
         const pulse_series = pulse_series_ref.current;
         if (!pulse_series) return;
-        pulse_series.setMarkers(toMarkers(show_candles ? [...chart_markers, ...candle_markers] : chart_markers));
-    }, [chart_markers, candle_markers, show_candles]);
+        // The Candles lines' crosses and doji breakouts are not marked: on Deriv's synthetic indices they were right
+        // about half the time in backtests (ticks, 1m and 5m), so a mark would suggest an entry that isn't there.
+        pulse_series.setMarkers(toMarkers(chart_markers));
+    }, [chart_markers]);
 
     return (
         <div className='signal-engine-chart'>

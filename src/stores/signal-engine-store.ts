@@ -160,7 +160,6 @@ export default class SignalEngineStore {
             pro_signal: observable,
             candle_report: observable.ref,
             candle_lines: computed,
-            candle_markers: computed,
             runCandleReader: action,
             resetCandleReader: action,
             available_symbols: observable,
@@ -358,25 +357,6 @@ export default class SignalEngineStore {
         const points = (values: number[]) =>
             values.slice(WARMUP).map((value, k) => ({ time: candles[k + WARMUP].epoch, value }));
         return { fast: points(fast), slow: points(slow) };
-    }
-
-    // A marker for each signal that fired (each judged only on the signals before it): a circle for a cross of
-    // the two lines, a square for a doji breakout.
-    get candle_markers(): TChartMarker[] {
-        return (this.candle_report?.signals ?? [])
-            .filter(signal => signal.fired)
-            .slice(-MAX_CHART_MARKERS)
-            .map((signal): TChartMarker => {
-                const rise = signal.dir === 'RISE';
-                const breakout = signal.kind === 'breakout';
-                return {
-                    time: signal.time,
-                    position: rise ? 'belowBar' : 'aboveBar',
-                    color: breakout ? '#a21caf' : rise ? '#2563eb' : '#db2777',
-                    shape: breakout ? 'square' : 'circle',
-                    text: `${breakout ? 'DOJI ' : ''}${rise ? '▲' : '▼'} ${Math.round(signal.confidence * 100)}%`,
-                };
-            });
     }
 
     resetCandleReader = () => {
