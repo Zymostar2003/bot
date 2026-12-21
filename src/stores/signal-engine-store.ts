@@ -14,7 +14,6 @@ import {
 } from '@/utils/market-options';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { candleLines, readCandles, TCandleLinePoint, TCandleReport, WARMUP } from '@/utils/signal-engine/candle-reader';
-import { dojiFrameCandles, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
 import { dojiContext } from '@/utils/signal-engine/doji-zones';
 import { calcGraviton } from '@/utils/signal-engine/graviton';
 import {
@@ -56,6 +55,7 @@ import {
     TVfpiResult,
 } from '@/utils/signal-engine/types';
 import { calcVFPI, getIndicatorBias } from '@/utils/signal-engine/vfpi';
+import { dojiLine, TDojiLinePoint } from '@/utils/signal-engine/wick-rejection';
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
@@ -168,7 +168,7 @@ export default class SignalEngineStore {
             full_history: computed,
             graviton_data: computed,
             pulse_data: computed,
-            doji_frame_candles: computed,
+            doji_line: computed,
             vfpi_results: computed,
             vfpi_bias: computed,
             rf_gating: computed,
@@ -313,9 +313,9 @@ export default class SignalEngineStore {
         };
     }
 
-    // The doji table: the candle forming now on every frame (5m to 1h) the chart's time frame can build.
-    get doji_frame_candles(): TDojiFrameCandle[] {
-        return dojiFrameCandles(this.candle_history, this.granularity);
+    // The Doji line: a slow line that bends toward pin bars, hammers and dragonfly dojis (forming candle included).
+    get doji_line(): TDojiLinePoint[] {
+        return dojiLine(this.candle_history);
     }
 
     // Changes only when a candle closes (the last candle in candle_history is still forming).

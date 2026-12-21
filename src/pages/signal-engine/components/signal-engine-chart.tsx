@@ -15,7 +15,6 @@ import {
 import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
-import { frameLabel, TDojiFrameCandle } from '@/utils/signal-engine/doji-frames';
 import { TCandle, TChartMarker } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
 import LineSettingsPanel from './line-settings-panel';
@@ -155,12 +154,8 @@ const toLineData = (points: { time: number; value: number }[]): LineData<Time>[]
         .map(p => ({ time: p.time as UTCTimestamp, value: p.value }))
         .sort((a, b) => (a.time as number) - (b.time as number));
 
-// The doji table's last column: doji, or which way the frame candle is going.
-const DOJI_STATE_TEXT: Record<TDojiFrameCandle['state'], string> = {
-    doji: localize('Doji'),
-    rise: `▲ ${localize('Rise')}`,
-    fall: `▼ ${localize('Fall')}`,
-};
+// The Doji line's colour, shared with the Doji button's "on" state.
+const DOJI_LINE_COLOR = '#7c3aed';
 
 const toMarkers = (markers: TChartMarker[]): SeriesMarker<Time>[] =>
     [...markers]
@@ -188,7 +183,7 @@ const SignalEngineChart = observer(() => {
         pulse_data,
         chart_markers,
         indicator_visibility,
-        doji_frame_candles,
+        doji_line,
         candle_report,
         candle_lines,
         candle_markers,
@@ -196,8 +191,6 @@ const SignalEngineChart = observer(() => {
     } = signal_engine;
     const show_doji = indicator_visibility.doji;
     const show_candles = indicator_visibility.candles;
-    const price_precision = getPricePrecision(candle_history, pip_size);
-    const price = (value: number) => value.toFixed(price_precision);
 
     const container_ref = React.useRef<HTMLDivElement | null>(null);
     const chart_ref = React.useRef<IChartApi | null>(null);
@@ -205,6 +198,7 @@ const SignalEngineChart = observer(() => {
     const graviton_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const candle_fast_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
+    const doji_line_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const candle_slow_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
@@ -318,6 +312,7 @@ const SignalEngineChart = observer(() => {
             });
         candle_slow_ref.current = candle_line('#db2777');
         candle_fast_ref.current = candle_line('#2563eb');
+        doji_line_ref.current = candle_line(DOJI_LINE_COLOR);
         graviton_series_ref.current = graviton_series;
         pulse_series_ref.current = pulse_series;
 
@@ -329,6 +324,7 @@ const SignalEngineChart = observer(() => {
             pulse_series_ref.current = null;
             candle_fast_ref.current = null;
             candle_slow_ref.current = null;
+            doji_line_ref.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -353,6 +349,7 @@ const SignalEngineChart = observer(() => {
         pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
         candle_fast_ref.current?.applyOptions({ priceFormat: price_format });
         candle_slow_ref.current?.applyOptions({ priceFormat: price_format });
+        doji_line_ref.current?.applyOptions({ priceFormat: price_format });
         // No forced auto-fit here: it would undo the user's own vertical zoom on every tick.
         candle_series.setData(data);
 
@@ -385,6 +382,11 @@ const SignalEngineChart = observer(() => {
         fast.setData(show_candles ? toLineData(candle_lines.fast) : []);
         slow.setData(show_candles ? toLineData(candle_lines.slow) : []);
     }, [candle_lines, show_candles]);
+
+    // ── Doji line: bends toward pin bars, hammers and dragonfly dojis ──
+    React.useEffect(() => {
+        doji_line_ref.current?.setData(show_doji ? toLineData(doji_line) : []);
+    }, [doji_line, show_doji]);
 
     // ── Candle Reader: the higher-frame doji zone, as two dashed price lines ──
     const doji_zone = show_candles ? candle_report?.doji?.zone : null;
@@ -436,7 +438,9 @@ const SignalEngineChart = observer(() => {
                 </button>
                 <button
                     type='button'
-                    aria-label='Show the doji table: high, open, low and close on every frame'
+                    aria-label={localize(
+                        'Show the Doji line: it bends toward pin bars, hammers and dragonfly dojis'
+                    )}
                     aria-pressed={show_doji}
                     className={`signal-engine-chart__doji-toggle${
                         show_doji ? ' signal-engine-chart__doji-toggle--active' : ''
@@ -471,35 +475,6 @@ const SignalEngineChart = observer(() => {
                 </button>
             </div>
             {show_settings && <LineSettingsPanel onClose={closeSettings} />}
-            {show_doji && doji_frame_candles.length > 0 && (
-                <table
-                    className='signal-engine-chart__doji'
-                    aria-label={localize('Doji: the candle forming now on each frame')}
-                >
-                    <thead>
-                        <tr>
-                            <th scope='col'>{localize('Frame')}</th>
-                            <th scope='col'>{localize('High')}</th>
-                            <th scope='col'>{localize('Open')}</th>
-                            <th scope='col'>{localize('Low')}</th>
-                            <th scope='col'>{localize('Close')}</th>
-                            <th scope='col'>{localize('Doji')}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {doji_frame_candles.map(candle => (
-                            <tr key={candle.frame} className={`signal-engine-chart__doji-row--${candle.state}`}>
-                                <th scope='row'>{frameLabel(candle.frame)}</th>
-                                <td>{price(candle.high)}</td>
-                                <td>{price(candle.open)}</td>
-                                <td>{price(candle.low)}</td>
-                                <td>{price(candle.close)}</td>
-                                <td className='signal-engine-chart__doji-state'>{DOJI_STATE_TEXT[candle.state]}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            )}
             {show_digits && (
                 <div ref={digits_ref} className='signal-engine-chart__digits-wrap'>
                     <DigitCircles />
