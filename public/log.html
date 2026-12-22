@@ -97,13 +97,23 @@
             <b>Test without outside scripts</b> opens the site without the services of other companies it loads (Google
             Tag Manager, Hotjar, Survicate, LiveChat, Google's sign-in scripts), to see whether one of them causes the
             freeze. <b>Test without the chat</b> opens it without the community chat's live connection (Firebase).
-            <b>Open the site with the log on</b> brings both back.
+            <b>Test without the freeze fix</b> opens it without the fix for the freeze after a Wi-Fi drop, to see
+            whether it comes back. <b>Open the site with the log on</b> brings everything back.
         </p>
         <div class="actions">
             <button type="button" id="copy">Copy log</button>
-            <a class="button secondary" href="/?debug=1&amp;outside=on&amp;chat=on">Open the site with the log on</a>
-            <a class="button secondary" href="/?debug=1&amp;outside=off&amp;chat=on">Test without outside scripts</a>
-            <a class="button secondary" href="/?debug=1&amp;chat=off&amp;outside=on">Test without the chat</a>
+            <a class="button secondary" href="/?debug=1&amp;outside=on&amp;chat=on&amp;fix=on"
+                >Open the site with the log on</a
+            >
+            <a class="button secondary" href="/?debug=1&amp;outside=off&amp;chat=on&amp;fix=on"
+                >Test without outside scripts</a
+            >
+            <a class="button secondary" href="/?debug=1&amp;chat=off&amp;outside=on&amp;fix=on"
+                >Test without the chat</a
+            >
+            <a class="button secondary" href="/?debug=1&amp;fix=off&amp;outside=on&amp;chat=on"
+                >Test without the freeze fix</a
+            >
             <button type="button" class="secondary" id="clear">Clear log</button>
             <span id="status" role="status"></span>
         </div>
