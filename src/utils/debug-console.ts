@@ -52,6 +52,18 @@ export const areOutsideScriptsOff = (): boolean => {
 // a returning chat user opens in the background on every page load; ?chat=on brings it back. Together with
 // outside=off it tells whether the page freezing after a Wi-Fi drop comes from Firebase, an outside script, or
 // the site's own code.
+// A third: ?debug=1&fix=off opens the site without the freeze fix (network-event-priority.ts), to see whether the
+// freeze after a Wi-Fi drop comes back without it; ?fix=on brings it back.
+const FIX_KEY = 'debug_fix_off';
+let is_fix_off: boolean | null = null;
+
+/** True while testing without the freeze fix (only in debug mode). */
+export const isFixTestOff = (): boolean => {
+    if (!isDebugMode()) return false;
+    if (is_fix_off === null) is_fix_off = readTestFlag('fix', FIX_KEY);
+    return is_fix_off;
+};
+
 const CHAT_KEY = 'debug_chat_off';
 let is_chat_off: boolean | null = null;
 
@@ -329,6 +341,7 @@ export const blackBoxText = (saved_alive_at: string) =>
         `Service worker: ${swState()}`,
         `Outside scripts: ${areOutsideScriptsOff() ? 'OFF (test without them)' : 'on'}`,
         `Chat connection: ${isChatTestOff() ? 'OFF (test without it)' : 'on'}`,
+        `Freeze fix: ${isFixTestOff() ? 'OFF (test without it)' : 'on'}`,
         `Page: ${window.location.pathname}${window.location.hash}`,
         `Browser: ${navigator.userAgent}`,
         `Online now: ${navigator.onLine}`,
@@ -413,7 +426,7 @@ export const startDebugConsole = async () => {
         addCopyButton(saved.alive_at);
         debugLog(
             'debug',
-            `console on; app ${APP_VERSION}; service worker ${swState()}; outside scripts ${areOutsideScriptsOff() ? 'OFF (test)' : 'on'}; chat ${isChatTestOff() ? 'OFF (test)' : 'on'}; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`
+            `console on; app ${APP_VERSION}; service worker ${swState()}; outside scripts ${areOutsideScriptsOff() ? 'OFF (test)' : 'on'}; chat ${isChatTestOff() ? 'OFF (test)' : 'on'}; freeze fix ${isFixTestOff() ? 'OFF (test)' : 'on'}; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`
         );
         if (previous) debugLog('debug', `before this load, ${watch_before}`);
         reportStuckTrail();

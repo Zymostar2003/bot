@@ -106,6 +106,31 @@ describe('debug trail', () => {
         expect(describeEntry(entries[1])).toMatch(/animation frame \(×5\): \d+ ms/);
     });
 
+    it("names the app code under React's own steps", () => {
+        const { stackPlaces } = load();
+        const at = (place: string) => `    at ${place}`;
+        const stack = [
+            'Error',
+            at('w.queueMicrotask (https://www.profits.co.ke/static/js/index.1.js:1:1)'),
+            at('uw (https://www.profits.co.ke/static/js/lib-react.2.js:2:162362)'),
+            at('uk (https://www.profits.co.ke/static/js/lib-react.2.js:2:161551)'),
+            at('lH (https://www.profits.co.ke/static/js/lib-react.2.js:2:132601)'),
+            at('onAnswer (https://www.profits.co.ke/static/js/index.1.js:68:4000)'),
+            at('https://www.profits.co.ke/static/js/index.1.js:68:5000'),
+        ].join('\n');
+        expect(stackPlaces(stack)).toBe(
+            'uw (static/js/lib-react.2.js:2:162362) < … < onAnswer (static/js/index.1.js:68:4000) < static/js/index.1.js:68:5000'
+        );
+        // Only React's own steps (e.g. its root listeners): the first three of them.
+        expect(stackPlaces(stack.split('\n').slice(0, 5).join('\n'))).toBe(
+            'uw (static/js/lib-react.2.js:2:162362) < uk (static/js/lib-react.2.js:2:161551) < lH (static/js/lib-react.2.js:2:132601)'
+        );
+        // App code first: as it is.
+        expect(
+            stackPlaces(['Error', at('set (x.js:1:1)'), at('a (index.js:1:2)'), at('b (lib-react.js:3:4)')].join('\n'))
+        ).toBe('a (index.js:1:2) < b (lib-react.js:3:4)');
+    });
+
     it('still removes listeners and keeps timers working', () => {
         jest.useFakeTimers();
         window.history.replaceState(null, '', '/?debug=1');

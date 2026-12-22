@@ -44,22 +44,36 @@ const save = () => {
     }
 };
 
-// Where a handler or timer was set up: the first few script positions of the stack below the call that set it up
-// (other debug tools' addEventListener wrappers skipped), without the page's address.
-const frames = (error?: Error): string => {
-    if (!error?.stack) return '';
-    return error.stack
+// Where a handler or timer was set up, as script positions below the call that set it up, without the page's
+// address. Other debug tools' addEventListener wrappers are skipped, and so are React's own steps when the app
+// code that started them is further down (for queued work that is the setState call, which is what matters).
+const LIB_FRAME = /lib-react|react-dom/;
+export const stackPlaces = (stack?: string): string => {
+    if (!stack) return '';
+    const lines = stack
         .split('\n')
         .slice(2)
-        .filter(line => !/\.addEventListener \(/.test(line))
-        .slice(0, 3)
+        .filter(line => /^\s*at /.test(line) && !/\.addEventListener \(/.test(line))
         .map(line =>
             line
                 .trim()
                 .replace(/^at /, '')
                 .replace(/https?:\/\/[^/]+\//g, '')
-        )
-        .join(' < ');
+        );
+    const app = lines.filter(line => !LIB_FRAME.test(line));
+    if (!app.length || app[0] === lines[0]) return lines.slice(0, 3).join(' < ');
+    return `${lines[0]} < … < ${app.slice(0, 4).join(' < ')}`;
+};
+
+const frames = (error?: Error): string => stackPlaces(error?.stack);
+
+// A deeper stack than the browser's default 10 steps, so the app code under React's own steps is still in it.
+const deepError = (): Error => {
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 40;
+    const error = new Error();
+    Error.stackTraceLimit = limit;
+    return error;
 };
 
 const codeOf = (fn: unknown): string => {
@@ -218,7 +232,7 @@ const traceTimers = () => {
     // Where a timer was set up is only looked up while hot: timers are set up all the time.
     w.setTimeout = function (handler: unknown, ms?: number, ...rest: unknown[]) {
         if (typeof handler !== 'function') return native_timeout.call(window, handler, ms, ...rest);
-        const from = isHot() ? new Error() : undefined;
+        const from = isHot() ? deepError() : undefined;
         return native_timeout.call(
             window,
             function (this: unknown) {
@@ -244,7 +258,7 @@ const traceTimers = () => {
     };
     if (typeof native_frame === 'function')
         w.requestAnimationFrame = function (callback: FrameRequestCallback) {
-            const from = isHot() ? new Error() : undefined;
+            const from = isHot() ? deepError() : undefined;
             return native_frame.call(window, (time: number) =>
                 runTraced(() => 'animation frame', callback, undefined, [time], from)
             );
@@ -252,7 +266,7 @@ const traceTimers = () => {
     if (typeof native_microtask === 'function')
         w.queueMicrotask = function (callback: () => void) {
             if (!isHot()) return native_microtask.call(window, callback);
-            const from = new Error();
+            const from = deepError();
             return native_microtask.call(window, () => runTraced(() => 'queued work', callback, undefined, [], from));
         };
 };
