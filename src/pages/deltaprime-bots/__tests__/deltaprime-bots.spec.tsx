@@ -397,12 +397,14 @@ describe('DeltaprimeBots sections', () => {
 });
 
 // A small runner for the blocks Bot 2 and Bot 4 use, so their rules can be checked on made-up digit histories.
-// `vars` holds the bot's variables by name; the Last Digit List block gives `digits` (oldest first).
+// `vars` holds the bot's variables by name; the Last Digit List block gives `digits` (oldest first). For After
+// Purchase, `vars.__result` is how the trade ended ('win' or 'loss') and `vars.__profit` the total profit (0 if unset).
 type TVars = Record<string, unknown>;
 const field = (block: Element, name: string) =>
     block.querySelector(`:scope > field[name="${name}"]`)?.textContent ?? '';
 const child = (block: Element, kind: 'value' | 'statement', name: string) =>
-    block.querySelector(`:scope > ${kind}[name="${name}"] > block`);
+    block.querySelector(`:scope > ${kind}[name="${name}"] > block`) ??
+    block.querySelector(`:scope > ${kind}[name="${name}"] > shadow`);
 
 // eslint-disable-next-line prefer-const
 let run: (start: Element | null | undefined, vars: TVars, digits: number[], notes?: string[]) => void;
@@ -413,6 +415,8 @@ const evaluate = (block: Element | null | undefined, vars: TVars, digits: number
     switch (block.getAttribute('type')) {
         case 'math_number':
             return Number(field(block, 'NUM'));
+        case 'text':
+            return field(block, 'TEXT');
         case 'variables_get':
             return vars[field(block, 'VAR')];
         case 'lastDigitList':
@@ -437,6 +441,13 @@ const evaluate = (block: Element | null | undefined, vars: TVars, digits: number
             const [a, b] = [input('A') as number, input('B') as number];
             return { ADD: a + b, MINUS: a - b, MULTIPLY: a * b }[field(block, 'OP')];
         }
+        case 'math_single':
+            if (field(block, 'OP') !== 'NEG') throw new Error(`unexpected math_single ${field(block, 'OP')}`);
+            return -(input('NUM') as number);
+        case 'total_profit':
+            return Number(vars.__profit ?? 0);
+        case 'contract_check_result':
+            return vars.__result === field(block, 'CHECK_RESULT');
         case 'logic_operation':
             return field(block, 'OP') === 'AND' ? input('A') && input('B') : input('A') || input('B');
         case 'logic_compare': {
@@ -469,10 +480,14 @@ run = (start, vars, digits, notes = []) => {
                 }
                 break;
             }
-            case 'controls_if':
-                if (value('IF0')) run(child(block, 'statement', 'DO0'), vars, digits, notes);
-                else run(child(block, 'statement', 'ELSE'), vars, digits, notes);
+            case 'controls_if': {
+                // The first true "if" or "else if" runs its blocks; when none is true, "else" runs.
+                let branch = 0;
+                while (child(block, 'value', `IF${branch}`) && !value(`IF${branch}`)) branch += 1;
+                const taken = child(block, 'value', `IF${branch}`) ? `DO${branch}` : 'ELSE';
+                run(child(block, 'statement', taken), vars, digits, notes);
                 break;
+            }
             case 'text_join': {
                 const parts: string[] = [];
                 for (
@@ -496,6 +511,12 @@ run = (start, vars, digits, notes = []) => {
             case 'purchase':
                 notes.push(`buy ${field(block, 'PURCHASE_LIST')}`);
                 break;
+            case 'text_print':
+                notes.push(String(value('TEXT')));
+                break;
+            case 'trade_again':
+                notes.push('trade again');
+                break;
             default:
                 throw new Error(`unexpected statement ${block.getAttribute('type')}`);
         }
@@ -508,14 +529,28 @@ const initialValue = (d: Document, name: string) =>
         ?.querySelector(':scope > value[name="VALUE"] field[name="NUM"]')?.textContent;
 
 describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 recovery)', (_name, file) => {
-    // Whether Before Purchase buys, and on which branch.
-    const buys = (digits: number[], steps = 0) => {
+    // Plays the bot: Initialization once, then Before Purchase on a digit history and After Purchase for each trade.
+    // Total profit stays 0, inside Take Profit and Stop Loss.
+    const play = () => {
         const d = parseXml(file);
-        const vars = { 'Entry Prediction': 2, 'Recovery Steps': steps, Digits: digits };
-        const if_block = d.querySelector('statement[name="BEFOREPURCHASE_STACK"] block[type="controls_if"]')!;
-        if (evaluate(child(if_block, 'value', 'IF0'), vars, digits)) return 'recovery';
-        if (evaluate(child(if_block, 'value', 'IF1'), vars, digits)) return 'entry';
-        return false;
+        const stack = (name: string) => d.querySelector(`statement[name="${name}"] > block`);
+        const vars: TVars = {};
+        run(stack('INITIALIZATION'), vars, []);
+        return {
+            // Before Purchase on these digits (oldest first): what it buys (the Over digit and the stake), or false.
+            buys: (digits: number[]) => {
+                const notes: string[] = [];
+                run(stack('BEFOREPURCHASE_STACK'), vars, digits, notes);
+                return notes.includes('buy DIGITOVER') && { over: vars.Prediction, stake: vars.Stake };
+            },
+            // After Purchase for the trade that just ended.
+            ends: (result: 'win' | 'loss') => {
+                const notes: string[] = [];
+                vars.__result = result;
+                run(stack('AFTERPURCHASE_STACK'), vars, [], notes);
+                expect(notes).toContain('trade again');
+            },
+        };
     };
 
     it('trades Over 2, with Over 4 to recover a loss', () => {
@@ -526,17 +561,62 @@ describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 reco
     });
 
     it('enters only after the last two digits were both 2 or below', () => {
-        expect(buys([7, 1, 2])).toBe('entry');
-        expect(buys([2, 0])).toBe('entry');
-        expect(buys([0, 0, 1])).toBe('entry');
-        expect(buys([5, 2])).toBe(false); // only one
-        expect(buys([1, 3])).toBe(false); // the latest is above
-        expect(buys([2, 9])).toBe(false);
-        expect(buys([3, 4])).toBe(false);
+        const bot = play();
+        expect(bot.buys([5, 2])).toBe(false); // only one
+        expect(bot.buys([1, 3])).toBe(false); // the latest is above
+        expect(bot.buys([2, 9])).toBe(false);
+        expect(bot.buys([3, 4])).toBe(false);
+        expect(bot.buys([7, 1, 2])).toEqual({ over: 2, stake: 1 });
+        expect(bot.buys([2, 0])).toEqual({ over: 2, stake: 1 });
+        expect(bot.buys([0, 0, 1])).toEqual({ over: 2, stake: 1 });
     });
 
-    it('buys the recovery at once, without waiting', () => {
-        expect(buys([8, 9], 1)).toBe('recovery');
+    it('buys the recovery at once after a lost Over 2, at double the stake', () => {
+        const bot = play();
+        bot.buys([1, 2]);
+        bot.ends('loss');
+        expect(bot.buys([8, 9])).toEqual({ over: 4, stake: 2 });
+    });
+
+    it('after a lost Over 4, waits for two digits at 2 or below again and keeps the stake it reached', () => {
+        const bot = play();
+        bot.buys([1, 2]);
+        bot.ends('loss'); // Over 2 at 1
+        bot.buys([8, 9]);
+        bot.ends('loss'); // Over 4 at 2
+        expect(bot.buys([8, 9])).toBe(false);
+        expect(bot.buys([2, 7])).toBe(false);
+        expect(bot.buys([0, 5, 1])).toBe(false);
+        expect(bot.buys([5, 1, 2])).toEqual({ over: 4, stake: 4 });
+        bot.ends('loss'); // Over 4 at 4: it waits again
+        expect(bot.buys([3, 3])).toBe(false);
+        expect(bot.buys([0, 0])).toEqual({ over: 4, stake: 8 });
+    });
+
+    it('goes back to Over 2 at the first stake after a win', () => {
+        const bot = play();
+        bot.buys([1, 2]);
+        bot.ends('loss');
+        bot.buys([8, 9]);
+        bot.ends('loss');
+        bot.buys([1, 2]);
+        bot.ends('win'); // the waited-for Over 4 at 4
+        expect(bot.buys([8, 9])).toBe(false);
+        expect(bot.buys([2, 2])).toEqual({ over: 2, stake: 1 });
+    });
+
+    it('starts over at the first stake once the recovery steps run out', () => {
+        const bot = play();
+        bot.buys([1, 2]);
+        bot.ends('loss'); // Over 2 at 1
+        bot.buys([8, 9]);
+        bot.ends('loss'); // Over 4 at 2
+        bot.buys([1, 2]);
+        bot.ends('loss'); // Over 4 at 4
+        bot.buys([1, 2]);
+        bot.ends('loss'); // Over 4 at 8, the third recovery step: no more
+        expect(bot.buys([8, 9])).toBe(false);
+        expect(bot.buys([1, 1])).toEqual({ over: 2, stake: 1 });
     });
 });
 
