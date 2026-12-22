@@ -27,12 +27,13 @@ export const isDebugMode = (): boolean => {
 const OUTSIDE_KEY = 'debug_outside_off';
 let is_outside_off: boolean | null = null;
 
-const readOutsideFlag = (): boolean => {
+// ?<name>=off turns a test on for the tab (kept across its own reloads), ?<name>=on turns it off.
+const readTestFlag = (name: string, key: string): boolean => {
     try {
-        const param = new URLSearchParams(window.location.search).get('outside');
-        if (param === 'off') window.sessionStorage.setItem(OUTSIDE_KEY, '1');
-        if (param === 'on') window.sessionStorage.removeItem(OUTSIDE_KEY);
-        return window.sessionStorage.getItem(OUTSIDE_KEY) === '1';
+        const param = new URLSearchParams(window.location.search).get(name);
+        if (param === 'off') window.sessionStorage.setItem(key, '1');
+        if (param === 'on') window.sessionStorage.removeItem(key);
+        return window.sessionStorage.getItem(key) === '1';
     } catch {
         return false;
     }
@@ -41,8 +42,22 @@ const readOutsideFlag = (): boolean => {
 /** True while testing without the outside scripts (only in debug mode). */
 export const areOutsideScriptsOff = (): boolean => {
     if (!isDebugMode()) return false;
-    if (is_outside_off === null) is_outside_off = readOutsideFlag();
+    if (is_outside_off === null) is_outside_off = readTestFlag('outside', OUTSIDE_KEY);
     return is_outside_off;
+};
+
+// A second test: ?debug=1&chat=off opens the site without the community chat's live connection (Firebase), which
+// a returning chat user opens in the background on every page load; ?chat=on brings it back. Together with
+// outside=off it tells whether the page freezing after a Wi-Fi drop comes from Firebase, an outside script, or
+// the site's own code.
+const CHAT_KEY = 'debug_chat_off';
+let is_chat_off: boolean | null = null;
+
+/** True while testing without the chat's connection (only in debug mode). */
+export const isChatTestOff = (): boolean => {
+    if (!isDebugMode()) return false;
+    if (is_chat_off === null) is_chat_off = readTestFlag('chat', CHAT_KEY);
+    return is_chat_off;
 };
 
 const time = () => new Date().toTimeString().slice(0, 8);
@@ -280,6 +295,7 @@ export const blackBoxText = (saved_alive_at: string) =>
         `App version: ${APP_VERSION}`,
         `Service worker: ${swState()}`,
         `Outside scripts: ${areOutsideScriptsOff() ? 'OFF (test without them)' : 'on'}`,
+        `Chat connection: ${isChatTestOff() ? 'OFF (test without it)' : 'on'}`,
         `Page: ${window.location.pathname}${window.location.hash}`,
         `Browser: ${navigator.userAgent}`,
         `Online now: ${navigator.onLine}`,
@@ -363,7 +379,7 @@ export const startDebugConsole = async () => {
         addCopyButton(saved.alive_at);
         debugLog(
             'debug',
-            `console on; app ${APP_VERSION}; service worker ${swState()}; outside scripts ${areOutsideScriptsOff() ? 'OFF (test)' : 'on'}; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`
+            `console on; app ${APP_VERSION}; service worker ${swState()}; outside scripts ${areOutsideScriptsOff() ? 'OFF (test)' : 'on'}; chat ${isChatTestOff() ? 'OFF (test)' : 'on'}; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`
         );
         if (previous) debugLog('debug', `before this load, ${watch_before}`);
         // Requests the background script (service worker) gave up on, which its own console would hide.
