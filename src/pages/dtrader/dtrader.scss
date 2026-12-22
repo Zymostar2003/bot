@@ -45,21 +45,47 @@
         }
     }
 
+    &__failed-reason {
+        max-width: 32rem;
+        color: var(--text-general);
+        font-size: 1.3rem;
+    }
+
     &__failed-hint {
         color: var(--text-less-prominent);
         font-size: 1.2rem;
     }
 
-    &__retry {
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.8rem;
         margin-top: 0.8rem;
+    }
+
+    &__retry,
+    &__open {
         padding: 0.8rem 2.4rem;
-        border: 0;
         border-radius: 0.4rem;
-        background: var(--button-primary-default);
-        color: #fff;
         font-size: 1.4rem;
         font-weight: bold;
+        line-height: 2rem;
         cursor: pointer;
+    }
+
+    &__retry {
+        border: 0;
+        background: var(--button-primary-default);
+        color: #fff;
+    }
+
+    // DTrader on its own, for when only the frame won't load.
+    &__open {
+        border: 1px solid var(--border-normal);
+        background: transparent;
+        color: var(--text-general);
+        text-decoration: none;
     }
 
     &--empty {

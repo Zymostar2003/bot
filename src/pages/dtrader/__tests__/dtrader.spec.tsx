@@ -1,10 +1,17 @@
 import { runInAction } from 'mobx';
 import { mockStore, StoreProvider } from '@/hooks/useStore';
 import { mock_ws } from '@/utils/mock';
+import { NETWORK_RESTORED_EVENT } from '@/utils/network-recovery';
 import { options_account_store } from '@/utils/options-trading/account-store';
 import { hasOptionsAccessToken, setOptionsAccessToken } from '@/utils/options-trading/options-auth';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import DTrader, { getDTraderUrl, handleDTraderMessage, READY_TIMEOUT_MS, RETRY_DELAYS_MS } from '../dtrader';
+import DTrader, {
+    getDTraderUrl,
+    handleDTraderMessage,
+    probeDTrader,
+    READY_TIMEOUT_MS,
+    RETRY_DELAYS_MS,
+} from '../dtrader';
 
 const ORIGIN = 'https://dtrader.example.com';
 
@@ -19,7 +26,8 @@ const renderTab = () =>
     );
 
 describe('DTrader tab', () => {
-    afterEach(() => setOptionsAccessToken(null));
+    // Logging out tells the open tab, so it goes through act like any other update.
+    afterEach(() => act(() => setOptionsAccessToken(null)));
 
     it('accepts only https addresses', () => {
         expect(getDTraderUrl('https://dtrader.example.com')).toBe('https://dtrader.example.com/');
@@ -130,16 +138,57 @@ describe('DTrader tab', () => {
         expect(options_account_store.accounts[0].balance).toBe(9490.6);
     });
 
+    describe("asking DTrader's server why the frame didn't load", () => {
+        const saved_fetch = global.fetch;
+        afterEach(() => {
+            global.fetch = saved_fetch;
+        });
+        const answers = (...steps: Array<() => Promise<unknown>>) => {
+            const fetch = jest.fn();
+            steps.forEach(step => fetch.mockImplementationOnce(step));
+            global.fetch = fetch as unknown as typeof global.fetch;
+            return fetch;
+        };
+        const page = (status: number, body: string) => () =>
+            Promise.resolve({ ok: status < 300, status, text: () => Promise.resolve(body) });
+        const fails = () => Promise.reject(new TypeError('Failed to fetch'));
+
+        it('tells DTrader apart from a security check and an error', async () => {
+            answers(page(200, "<script>parent.postMessage({ type: 'dtrader:ready' })</script>"));
+            expect((await probeDTrader(ORIGIN)).result).toBe('reachable');
+            answers(page(403, '<title>Vercel Security Checkpoint</title>'));
+            expect(await probeDTrader(ORIGIN)).toEqual({ result: 'check', detail: 'a security check (HTTP 403)' });
+            answers(page(500, 'Internal error'));
+            expect(await probeDTrader(ORIGIN)).toEqual({ result: 'refused', detail: 'HTTP 500' });
+        });
+
+        it('tells an answer it may not read from no answer at all', async () => {
+            const fetch = answers(fails, () => Promise.resolve({ type: 'opaque' }));
+            expect((await probeDTrader(ORIGIN)).result).toBe('refused');
+            expect(fetch).toHaveBeenLastCalledWith(ORIGIN, expect.objectContaining({ mode: 'no-cors' }));
+
+            answers(fails, fails);
+            expect(await probeDTrader(ORIGIN)).toEqual({
+                result: 'unreachable',
+                detail: 'no answer (Failed to fetch)',
+            });
+        });
+    });
+
     describe('when DTrader does not load', () => {
         let saved: string | undefined;
+        const saved_fetch = global.fetch;
         beforeEach(() => {
             jest.useFakeTimers();
             saved = process.env.DTRADER_URL;
             process.env.DTRADER_URL = ORIGIN;
+            // DTrader's server takes its time when the tab asks why (one test has it answer).
+            global.fetch = jest.fn(() => new Promise(() => undefined));
         });
         afterEach(() => {
             jest.useRealTimers();
             process.env.DTRADER_URL = saved;
+            global.fetch = saved_fetch;
         });
 
         const frameEl = () => document.querySelector('iframe') as HTMLIFrameElement;
@@ -185,10 +234,53 @@ describe('DTrader tab', () => {
         it('stays quiet once DTrader has loaded', () => {
             renderTab();
             sayReady();
+            fireEvent.load(frameEl());
             const loaded = frameEl();
             wait(READY_TIMEOUT_MS * 4);
             expect(screen.queryByRole('alert')).toBeNull();
             expect(frameEl()).toBe(loaded);
+        });
+
+        it('says why, and offers DTrader on its own', async () => {
+            global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+            renderTab();
+            await act(async () => void jest.advanceTimersByTime(READY_TIMEOUT_MS));
+            expect(global.fetch).toHaveBeenCalledWith(`${ORIGIN}/`, expect.objectContaining({ cache: 'no-store' }));
+            expect(screen.getByText("No answer from DTrader's site.")).toBeInTheDocument();
+            const open = screen.getByText('Open in a new tab').closest('a');
+            expect(open).toHaveAttribute('href', `${ORIGIN}/`);
+            expect(open).toHaveAttribute('target', '_blank');
+        });
+
+        it('leaves a working DTrader alone when the connection comes back', () => {
+            renderTab();
+            sayReady();
+            const loaded = frameEl();
+            act(() => void window.dispatchEvent(new Event(NETWORK_RESTORED_EVENT)));
+            expect(frameEl()).toBe(loaded);
+        });
+
+        it('tries again at once when the connection comes back before DTrader showed', () => {
+            renderTab();
+            const first = frameEl();
+            act(() => void window.dispatchEvent(new Event(NETWORK_RESTORED_EVENT)));
+            expect(frameEl()).not.toBe(first);
+        });
+
+        it('notices when the frame turns to an error page later', () => {
+            renderTab();
+            sayReady();
+            fireEvent.load(frameEl());
+            // DTrader started over by itself, and its page didn't come (Chrome's error page took its place).
+            fireEvent.load(frameEl());
+            wait(READY_TIMEOUT_MS - 1);
+            expect(screen.queryByRole('alert')).toBeNull();
+            wait(1);
+            expect(screen.getByRole('alert')).toBeInTheDocument();
+            // Back online, it isn't left alone now.
+            const broken = frameEl();
+            act(() => void window.dispatchEvent(new Event(NETWORK_RESTORED_EVENT)));
+            expect(frameEl()).not.toBe(broken);
         });
     });
 });
