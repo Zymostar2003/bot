@@ -30,7 +30,9 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
         loadXml: () => import('@/xml/deltaprime/parity-streak-reversal.xml').then(module => module.default),
     },
     {
-        // Over 2, entered only after the last two digits were both 2 or below; Over 4 to recover a loss.
+        // Over 2, entered only after the last two digits were both 2 or below; Over 4 to recover a loss. The first
+        // recovery buys straight after the lost Over 2. After a lost Over 4 it waits for two digits at 2 or below
+        // again, like the entry, and then buys the next Over 4 at the stake it had reached.
         id: 'over-two-recovery',
         name: 'Bot 2',
         description: 'Over 2 with Over 4 recovery',

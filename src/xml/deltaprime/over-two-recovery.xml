@@ -181,7 +181,7 @@
             <mutation elseif="1"/>
             <value name="IF0">
               <block type="logic_compare" id="o1r_cmp_23">
-                <field name="OP">GT</field>
+                <field name="OP">EQ</field>
                 <value name="A">
                   <block type="variables_get" id="o1r_get_21">
                     <field name="VAR" id="o1r_steps">Recovery Steps</field>
@@ -189,7 +189,7 @@
                 </value>
                 <value name="B">
                   <block type="math_number" id="o1r_num_22">
-                    <field name="NUM">0</field>
+                    <field name="NUM">1</field>
                   </block>
                 </value>
               </block>
