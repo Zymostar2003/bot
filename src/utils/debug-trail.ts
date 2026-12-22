@@ -62,17 +62,24 @@ export const stackPlaces = (stack?: string): string => {
         );
     const app = lines.filter(line => !LIB_FRAME.test(line));
     if (!app.length || app[0] === lines[0]) return lines.slice(0, 3).join(' < ');
-    return `${lines[0]} < … < ${app.slice(0, 4).join(' < ')}`;
+    return `${lines[0]} < … < ${app.slice(0, 6).join(' < ')}`;
 };
 
 const frames = (error?: Error): string => stackPlaces(error?.stack);
 
 // A deeper stack than the browser's default 10 steps, so the app code under React's own steps is still in it.
-const deepError = (): Error => {
+// Its own step is taken out, so the stack reads as if made where it was called (like `new Error()` there): the
+// stand-in that calls it is then dropped with the first step, and the code that set up the work comes first.
+export const deepError = (): Error => {
     const limit = Error.stackTraceLimit;
-    Error.stackTraceLimit = 40;
+    Error.stackTraceLimit = 41;
     const error = new Error();
     Error.stackTraceLimit = limit;
+    if (typeof error.stack === 'string') {
+        const lines = error.stack.split('\n');
+        if (/^\s*at /.test(lines[1] ?? '')) lines.splice(1, 1);
+        error.stack = lines.join('\n');
+    }
     return error;
 };
 

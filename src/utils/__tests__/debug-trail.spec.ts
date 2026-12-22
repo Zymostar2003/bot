@@ -6,6 +6,7 @@ const nativeRemove = EventTarget.prototype.removeEventListener;
 const windowAdd = window.addEventListener;
 const windowRemove = window.removeEventListener;
 const nativeTimeout = window.setTimeout;
+const nativeMicrotask = window.queueMicrotask;
 
 const load = (): typeof Trail => {
     let mod: typeof Trail | undefined;
@@ -22,6 +23,7 @@ describe('debug trail', () => {
         window.addEventListener = windowAdd;
         window.removeEventListener = windowRemove;
         window.setTimeout = nativeTimeout;
+        window.queueMicrotask = nativeMicrotask;
         window.sessionStorage.clear();
         window.localStorage.clear();
         window.history.replaceState(null, '', '/');
@@ -129,6 +131,27 @@ describe('debug trail', () => {
         expect(
             stackPlaces(['Error', at('set (x.js:1:1)'), at('a (index.js:1:2)'), at('b (lib-react.js:3:4)')].join('\n'))
         ).toBe('a (index.js:1:2) < b (lib-react.js:3:4)');
+    });
+
+    it('names the code that queued the work, not its own stand-in', async () => {
+        window.history.replaceState(null, '', '/?debug=1');
+        const { readTrail } = load();
+        const onOffline = () => undefined;
+        window.addEventListener('offline', onOffline);
+        window.dispatchEvent(new Event('offline'));
+        window.removeEventListener('offline', onOffline);
+
+        const done = jest.fn();
+        function setUpWork() {
+            window.queueMicrotask(done);
+        }
+        setUpWork();
+        await Promise.resolve();
+        expect(done).toHaveBeenCalled();
+        const entry = readTrail()!.entries.at(-1)!;
+        expect(entry.what).toBe('queued work');
+        expect(entry.from).toMatch(/^setUpWork \(/);
+        expect(entry.from).not.toMatch(/queueMicrotask|deepError/);
     });
 
     it('still removes listeners and keeps timers working', () => {
