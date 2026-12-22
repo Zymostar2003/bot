@@ -588,9 +588,6 @@ describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 reco
         expect(bot.buys([2, 7])).toBe(false);
         expect(bot.buys([0, 5, 1])).toBe(false);
         expect(bot.buys([5, 1, 2])).toEqual({ over: 4, stake: 4 });
-        bot.ends('loss'); // Over 4 at 4: it waits again
-        expect(bot.buys([3, 3])).toBe(false);
-        expect(bot.buys([0, 0])).toEqual({ over: 4, stake: 8 });
     });
 
     it('goes back to Over 2 at the first stake after a win', () => {
@@ -605,16 +602,15 @@ describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 reco
         expect(bot.buys([2, 2])).toEqual({ over: 2, stake: 1 });
     });
 
-    it('starts over at the first stake once the recovery steps run out', () => {
+    it('starts over at the first stake when the waited Over 4 loses too, instead of doubling again', () => {
+        expect(initialValue(parseXml(file), 'Max Recovery Steps')).toBe('2');
         const bot = play();
         bot.buys([1, 2]);
         bot.ends('loss'); // Over 2 at 1
         bot.buys([8, 9]);
         bot.ends('loss'); // Over 4 at 2
         bot.buys([1, 2]);
-        bot.ends('loss'); // Over 4 at 4
-        bot.buys([1, 2]);
-        bot.ends('loss'); // Over 4 at 8, the third recovery step: no more
+        bot.ends('loss'); // the waited Over 4 at 4: no Over 4 at 8
         expect(bot.buys([8, 9])).toBe(false);
         expect(bot.buys([1, 1])).toEqual({ over: 2, stake: 1 });
     });

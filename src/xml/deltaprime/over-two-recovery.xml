@@ -108,7 +108,7 @@
                                     <field name="VAR" id="o1r_max_steps">Max Recovery Steps</field>
                                     <value name="VALUE">
                                       <block type="math_number" id="o1r_num_15">
-                                        <field name="NUM">3</field>
+                                        <field name="NUM">2</field>
                                       </block>
                                     </value>
                                     <next>
