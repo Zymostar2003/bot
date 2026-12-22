@@ -1,6 +1,8 @@
 // On-phone console for diagnosing problems (phones have no F12). Opening the site with ?debug=1 turns it on for that
 // tab, including the refreshes the app does by itself after a drop; ?debug=0 turns it off. The console code is
 // only downloaded when it is turned on.
+import { describeEntry, readTrail, TTrail } from './debug-trail';
+
 const DEBUG_KEY = 'debug_console';
 
 const readFlag = (): boolean => {
@@ -233,6 +235,24 @@ export const describeWatch = (watch: TWatch | null): string => {
     return `the page and its watcher both stopped at ${clock(watch.watcher_at)} (the tab was closed, or Chrome stopped the whole tab)`;
 };
 
+const TRAIL_REPORTED_KEY = 'debug_trail_reported';
+
+// Work from the previous load that never finished goes into the log once, so it stays after the trail is replaced.
+const reportStuckTrail = () => {
+    try {
+        const trail = readTrail();
+        if (!trail || window.localStorage.getItem(TRAIL_REPORTED_KEY) === String(trail.saved_at)) return;
+        const stuck = trail.entries.filter(entry => entry.ms === undefined);
+        if (!stuck.length) return;
+        window.localStorage.setItem(TRAIL_REPORTED_KEY, String(trail.saved_at));
+        debugLog('trail', `before this load, this never finished: ${stuck.map(describeEntry).join(' || ')}`);
+        const before = trail.entries.filter(entry => entry.ms !== undefined).slice(-6);
+        if (before.length) debugLog('trail', `ran just before it: ${before.map(describeEntry).join(' || ')}`);
+    } catch {
+        /* storage blocked */
+    }
+};
+
 const startWatcher = () => {
     try {
         const url = URL.createObjectURL(new Blob([WATCHER_CODE], { type: 'text/javascript' }));
@@ -288,6 +308,19 @@ const swState = () => {
     return 'off for this page';
 };
 
+/** What the page was running at its last drop (see debug-trail.ts), for the copied log. */
+export const trailLines = (trail: TTrail | null): string[] => {
+    if (!trail?.entries.length) return [];
+    const stuck = trail.entries.filter(entry => entry.ms === undefined).length;
+    return [
+        `What the page ran at its last drop (saved ${clock(trail.saved_at)}; ${
+            stuck ? `${stuck} NOT FINISHED: that is where it got stuck` : 'everything finished'
+        }):`,
+        ...trail.entries.map(entry => `  ${describeEntry(entry)}`),
+        '',
+    ];
+};
+
 /** The whole black box as text, for pasting into a bug report. */
 export const blackBoxText = (saved_alive_at: string) =>
     [
@@ -302,6 +335,7 @@ export const blackBoxText = (saved_alive_at: string) =>
         `Last sign of life before this load: ${saved_alive_at || 'unknown'}`,
         `Watcher before this load: ${watch_before}`,
         '',
+        ...trailLines(readTrail()),
         ...box,
     ].join('\n');
 
@@ -382,6 +416,7 @@ export const startDebugConsole = async () => {
             `console on; app ${APP_VERSION}; service worker ${swState()}; outside scripts ${areOutsideScriptsOff() ? 'OFF (test)' : 'on'}; chat ${isChatTestOff() ? 'OFF (test)' : 'on'}; ${navigator.onLine ? 'online' : 'offline'}; ${navigator.userAgent}`
         );
         if (previous) debugLog('debug', `before this load, ${watch_before}`);
+        reportStuckTrail();
         // Requests the background script (service worker) gave up on, which its own console would hide.
         navigator.serviceWorker?.addEventListener('message', event => {
             if (event.data?.type === 'SW_LOG') debugLog('sw', String(event.data.message));

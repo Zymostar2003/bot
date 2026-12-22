@@ -114,6 +114,7 @@
                 var ALIVE_KEY = 'debug_alive_at';
                 var WATCH_DB = 'debug_watch';
                 var STUCK_GAP_MS = 5000;
+                var TRAIL_KEY = 'debug_trail';
                 var log = document.getElementById('log');
                 var status = document.getElementById('status');
                 var watcher = 'reading…';
@@ -199,6 +200,48 @@
                     return { lines: lines, alive: alive };
                 }
 
+                function clockMs(ms) {
+                    return clock(ms) + '.' + ('00' + (ms % 1000)).slice(-3);
+                }
+
+                // Same words as trailLines / describeEntry in src/utils/debug-console.ts and debug-trail.ts: what
+                // the page ran at its last drop, with what never finished (where it got stuck).
+                function trailLines() {
+                    var trail = null;
+                    try {
+                        trail = JSON.parse(localStorage.getItem(TRAIL_KEY) || 'null');
+                    } catch (e) {
+                        return ['(could not read the trail: ' + e + ')', ''];
+                    }
+                    if (!trail || !trail.entries || !trail.entries.length) return [];
+                    var stuck = trail.entries.filter(function (entry) {
+                        return entry.ms === undefined;
+                    }).length;
+                    return [
+                        'What the page ran at its last drop (saved ' +
+                            clock(trail.saved_at) +
+                            '; ' +
+                            (stuck ? stuck + ' NOT FINISHED: that is where it got stuck' : 'everything finished') +
+                            '):',
+                    ]
+                        .concat(
+                            trail.entries.map(function (entry) {
+                                return (
+                                    '  ' +
+                                    clockMs(entry.at) +
+                                    ' ' +
+                                    entry.what +
+                                    (entry.n ? ' (×' + entry.n + ')' : '') +
+                                    ': ' +
+                                    (entry.ms === undefined ? 'NOT FINISHED' : entry.ms + ' ms') +
+                                    (entry.from ? ' | set up at ' + entry.from : '') +
+                                    (entry.code ? ' | code: ' + entry.code : '')
+                                );
+                            })
+                        )
+                        .concat(['']);
+                }
+
                 function text() {
                     var saved = read();
                     return [
@@ -210,6 +253,7 @@
                         'Lines saved: ' + saved.lines.length,
                         '',
                     ]
+                        .concat(trailLines())
                         .concat(
                             saved.lines.length
                                 ? saved.lines
@@ -272,6 +316,7 @@
                     try {
                         localStorage.removeItem(BOX_KEY);
                         localStorage.removeItem(ALIVE_KEY);
+                        localStorage.removeItem(TRAIL_KEY);
                     } catch (e) {
                         /* storage blocked */
                     }

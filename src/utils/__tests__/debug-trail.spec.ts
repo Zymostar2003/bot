@@ -1,0 +1,125 @@
+// The trail patches browser globals, so each test loads it fresh in its own module registry.
+import type * as Trail from '../debug-trail';
+
+const nativeAdd = EventTarget.prototype.addEventListener;
+const nativeRemove = EventTarget.prototype.removeEventListener;
+const windowAdd = window.addEventListener;
+const windowRemove = window.removeEventListener;
+const nativeTimeout = window.setTimeout;
+
+const load = (): typeof Trail => {
+    let mod: typeof Trail | undefined;
+    jest.isolateModules(() => {
+        mod = require('../debug-trail'); // eslint-disable-line @typescript-eslint/no-var-requires
+    });
+    return mod as typeof Trail;
+};
+
+describe('debug trail', () => {
+    afterEach(() => {
+        EventTarget.prototype.addEventListener = nativeAdd;
+        EventTarget.prototype.removeEventListener = nativeRemove;
+        window.addEventListener = windowAdd;
+        window.removeEventListener = windowRemove;
+        window.setTimeout = nativeTimeout;
+        window.sessionStorage.clear();
+        window.localStorage.clear();
+        window.history.replaceState(null, '', '/');
+    });
+
+    it('changes nothing outside debug mode', () => {
+        load();
+        expect(EventTarget.prototype.addEventListener).toBe(nativeAdd);
+        expect(window.setTimeout).toBe(nativeTimeout);
+    });
+
+    it('writes down what runs after going offline, and leaves unfinished work marked NOT FINISHED', () => {
+        window.history.replaceState(null, '', '/?debug=1');
+        const { readTrail, describeEntry, runTraced } = load();
+        const seen: string[] = [];
+        function onOffline() {
+            seen.push('offline');
+        }
+        window.addEventListener('offline', onOffline);
+        window.dispatchEvent(new Event('offline'));
+        expect(seen).toEqual(['offline']);
+
+        let trail = readTrail();
+        expect(trail?.entries).toHaveLength(1);
+        expect(trail?.entries[0]).toMatchObject({ what: 'offline on window (onOffline)' });
+        expect(trail?.entries[0].ms).toEqual(expect.any(Number));
+        expect(trail?.entries[0].code).toContain('seen.push');
+
+        // Work that throws (as a stand-in for work that never returns) is saved before it runs.
+        expect(() =>
+            runTraced(
+                () => 'stuck work',
+                () => {
+                    expect(readTrail()?.entries.at(-1)?.ms).toBeUndefined();
+                    throw new Error('stuck');
+                },
+                undefined,
+                [],
+                undefined
+            )
+        ).toThrow('stuck');
+        trail = readTrail();
+        expect(describeEntry(trail!.entries.at(-1)!)).toMatch(/stuck work: \d+ ms/);
+        expect(describeEntry({ at: 0, what: 'timer (0 ms)', from: 'a.js:1:2', code: 'x' })).toMatch(
+            /timer \(0 ms\): NOT FINISHED \| set up at a\.js:1:2 \| code: x$/
+        );
+        window.removeEventListener('offline', onOffline);
+    });
+
+    it('writes down ordinary work only in the seconds after a drop', () => {
+        window.history.replaceState(null, '', '/?debug=1');
+        const { readTrail } = load();
+        const button = document.createElement('button');
+        const onClick = jest.fn();
+        button.addEventListener('click', onClick);
+        button.click();
+        expect(onClick).toHaveBeenCalledTimes(1);
+        expect(readTrail()).toBeNull();
+
+        const onOffline = () => undefined;
+        window.addEventListener('offline', onOffline);
+        window.dispatchEvent(new Event('offline'));
+        button.click();
+        expect(readTrail()?.entries.map(entry => entry.what)).toEqual([
+            'offline on window (onOffline)',
+            'click on button (mockConstructor)',
+        ]);
+        window.removeEventListener('offline', onOffline);
+    });
+
+    it('writes the same work repeated in a row once, with a count', () => {
+        window.history.replaceState(null, '', '/?debug=1');
+        const { readTrail, describeEntry, runTraced } = load();
+        const tick = () => undefined;
+        runTraced(() => 'socket closed', tick, undefined, [], undefined, true);
+        for (let i = 0; i < 5; i++) runTraced(() => 'animation frame', tick, undefined, [], undefined);
+        const entries = readTrail()!.entries;
+        expect(entries.map(entry => [entry.what, entry.n])).toEqual([
+            ['socket closed', undefined],
+            ['animation frame', 5],
+        ]);
+        expect(describeEntry(entries[1])).toMatch(/animation frame \(×5\): \d+ ms/);
+    });
+
+    it('still removes listeners and keeps timers working', () => {
+        jest.useFakeTimers();
+        window.history.replaceState(null, '', '/?debug=1');
+        load();
+        const onOnline = jest.fn();
+        window.addEventListener('online', onOnline);
+        window.removeEventListener('online', onOnline);
+        window.dispatchEvent(new Event('online'));
+        expect(onOnline).not.toHaveBeenCalled();
+
+        const later = jest.fn();
+        window.setTimeout(later, 100, 'a');
+        jest.advanceTimersByTime(100);
+        expect(later).toHaveBeenCalledWith('a');
+        jest.useRealTimers();
+    });
+});
