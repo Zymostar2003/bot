@@ -213,6 +213,11 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
                     width={36}
                     height={36}
                 />
+                {/* The site name after the photo: "Primed" and "profits" each cycle through their own colours. */}
+                <span className='app-header__brand'>
+                    <span className='app-header__brand-primed'>Primed</span>
+                    <span className='app-header__brand-profits'>profits</span>
+                </span>
                 {isDesktop && <MenuItems />}
             </Wrapper>
             <Wrapper variant='right'>
