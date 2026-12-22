@@ -125,7 +125,10 @@ const setLocalStorageToken = async (
 
 export const AuthWrapper = () => {
     const [isAuthComplete, setIsAuthComplete] = React.useState(false);
-    const { loginInfo, paramsToDelete } = URLUtils.getLoginInfoFromURL();
+    // Read once: the helper builds new arrays on every call, and as the effect's inputs they made it run again after
+    // every render. Each run sets isAuthComplete, which renders again, so right after a network drop (when that
+    // render is urgent) it went round for ever and froze the page.
+    const [{ loginInfo, paramsToDelete }] = React.useState(() => URLUtils.getLoginInfoFromURL());
     const { isOnline } = useOfflineDetection();
 
     React.useEffect(() => {
