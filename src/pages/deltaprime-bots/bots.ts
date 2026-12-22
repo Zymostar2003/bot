@@ -31,10 +31,10 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
     },
     {
         // Over 2, entered only after the last two digits were both 2 or below; Over 4 to recover a loss. The first
-        // recovery buys straight after the lost Over 2. After a lost Over 4 it pauses and counts the new digits at
-        // 4 or below, one per tick (not the one it lost on, nor any before it). Once four have come (Recovery Wait
-        // Digits), it buys the next Over 4 at the stake it had reached. If that one loses too, it starts over at the
-        // first stake (Max Recovery Steps is 2).
+        // recovery buys straight after the lost Over 2. After a lost Over 4 it pauses for the next two ticks (Recovery
+        // Pause Ticks), then buys the next Over 4, at the stake it had reached, as soon as the last four digits
+        // (Recovery Wait Digits) are all 4 or below: the two it lost on plus the two new ones, or four in a row after a
+        // digit above 4. If that one loses too, it starts over at the first stake (Max Recovery Steps is 2).
         id: 'over-two-recovery',
         name: 'Bot 2',
         description: 'Over 2 with Over 4 recovery',

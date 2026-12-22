@@ -13,7 +13,9 @@
     <variable id="o1r_stop_loss">Stop Loss</variable>
     <variable id="o1r_digits">Digits</variable>
     <variable id="o1r_recovery_wait">Recovery Wait Digits</variable>
+    <variable id="o1r_recovery_pause">Recovery Pause Ticks</variable>
     <variable id="o1r_low_digits">Low Digits</variable>
+    <variable id="o1r_index">Index</variable>
     <variable id="o1r_ticks_seen">Ticks Seen</variable>
   </variables>
   <block type="trade_definition" id="o1r_trade_80" deletable="false" x="0" y="0">
@@ -123,21 +125,31 @@
                                           </block>
                                         </value>
                                         <next>
-                                          <block type="variables_set" id="o1r_set_18">
-                                            <field name="VAR" id="o1r_take_profit">Take Profit</field>
+                                          <block type="variables_set" id="o1r_set_pause">
+                                            <field name="VAR" id="o1r_recovery_pause">Recovery Pause Ticks</field>
                                             <value name="VALUE">
-                                              <block type="math_number" id="o1r_num_17">
-                                                <field name="NUM">3</field>
+                                              <block type="math_number" id="o1r_num_pause">
+                                                <field name="NUM">2</field>
                                               </block>
                                             </value>
                                             <next>
-                                              <block type="variables_set" id="o1r_set_20">
-                                                <field name="VAR" id="o1r_stop_loss">Stop Loss</field>
+                                              <block type="variables_set" id="o1r_set_18">
+                                                <field name="VAR" id="o1r_take_profit">Take Profit</field>
                                                 <value name="VALUE">
-                                                  <block type="math_number" id="o1r_num_19">
-                                                    <field name="NUM">10</field>
+                                                  <block type="math_number" id="o1r_num_17">
+                                                    <field name="NUM">3</field>
                                                   </block>
                                                 </value>
+                                                <next>
+                                                  <block type="variables_set" id="o1r_set_20">
+                                                    <field name="VAR" id="o1r_stop_loss">Stop Loss</field>
+                                                    <value name="VALUE">
+                                                      <block type="math_number" id="o1r_num_19">
+                                                        <field name="NUM">10</field>
+                                                      </block>
+                                                    </value>
+                                                  </block>
+                                                </next>
                                               </block>
                                             </next>
                                           </block>
@@ -304,88 +316,117 @@
                   </shadow>
                 </value>
                 <next>
-                  <block type="controls_if" id="o1r_if_low">
+                  <block type="controls_if" id="o1r_if_pause">
                     <value name="IF0">
-                      <block type="logic_operation" id="o1r_logic_low">
-                        <field name="OP">AND</field>
+                      <block type="logic_compare" id="o1r_cmp_pause">
+                        <field name="OP">GTE</field>
                         <value name="A">
-                          <block type="logic_compare" id="o1r_cmp_new_tick">
-                            <field name="OP">GT</field>
-                            <value name="A">
-                              <block type="variables_get" id="o1r_get_ticks_seen">
-                                <field name="VAR" id="o1r_ticks_seen">Ticks Seen</field>
-                              </block>
-                            </value>
-                            <value name="B">
-                              <block type="math_number" id="o1r_num_new_tick">
-                                <field name="NUM">0</field>
-                              </block>
-                            </value>
+                          <block type="variables_get" id="o1r_get_ticks_seen">
+                            <field name="VAR" id="o1r_ticks_seen">Ticks Seen</field>
                           </block>
                         </value>
                         <value name="B">
-                          <block type="logic_compare" id="o1r_cmp_low">
-                            <field name="OP">LTE</field>
-                            <value name="A">
-                              <block type="lists_getIndex" id="o1r_item_low">
-                                <mutation statement="false" at="true"/>
-                                <field name="MODE">GET</field>
-                                <field name="WHERE">FROM_END</field>
-                                <value name="VALUE">
-                                  <block type="variables_get" id="o1r_get_digits_low">
-                                    <field name="VAR" id="o1r_digits">Digits</field>
-                                  </block>
-                                </value>
-                                <value name="AT">
-                                  <block type="math_number" id="o1r_num_low_at">
-                                    <field name="NUM">1</field>
-                                  </block>
-                                </value>
-                              </block>
-                            </value>
-                            <value name="B">
-                              <block type="variables_get" id="o1r_get_recovery_low">
-                                <field name="VAR" id="o1r_recovery_digit">Recovery Prediction</field>
-                              </block>
-                            </value>
+                          <block type="variables_get" id="o1r_get_pause">
+                            <field name="VAR" id="o1r_recovery_pause">Recovery Pause Ticks</field>
                           </block>
                         </value>
                       </block>
                     </value>
                     <statement name="DO0">
-                      <block type="math_change" id="o1r_change_low">
+                      <block type="variables_set" id="o1r_set_low">
                         <field name="VAR" id="o1r_low_digits">Low Digits</field>
-                        <value name="DELTA">
-                          <shadow type="math_number" id="o1r_delta_low">
-                            <field name="NUM">1</field>
-                          </shadow>
+                        <value name="VALUE">
+                          <block type="math_number" id="o1r_num_low_start">
+                            <field name="NUM">0</field>
+                          </block>
                         </value>
-                      </block>
-                    </statement>
-                    <next>
-                      <block type="controls_if" id="o1r_if_wait">
-                        <value name="IF0">
-                          <block type="logic_compare" id="o1r_cmp_wait">
-                            <field name="OP">GTE</field>
-                            <value name="A">
-                              <block type="variables_get" id="o1r_get_low_wait">
-                                <field name="VAR" id="o1r_low_digits">Low Digits</field>
+                        <next>
+                          <block type="controls_for" id="o1r_for_low">
+                            <field name="VAR" id="o1r_index">Index</field>
+                            <value name="FROM">
+                              <block type="math_number" id="o1r_num_for_from">
+                                <field name="NUM">1</field>
                               </block>
                             </value>
-                            <value name="B">
-                              <block type="variables_get" id="o1r_get_wait_b">
+                            <value name="TO">
+                              <block type="variables_get" id="o1r_get_wait_to">
                                 <field name="VAR" id="o1r_recovery_wait">Recovery Wait Digits</field>
                               </block>
                             </value>
+                            <value name="BY">
+                              <block type="math_number" id="o1r_num_for_by">
+                                <field name="NUM">1</field>
+                              </block>
+                            </value>
+                            <statement name="DO">
+                              <block type="controls_if" id="o1r_if_low">
+                                <value name="IF0">
+                                  <block type="logic_compare" id="o1r_cmp_low">
+                                    <field name="OP">LTE</field>
+                                    <value name="A">
+                                      <block type="lists_getIndex" id="o1r_item_low">
+                                        <mutation statement="false" at="true"/>
+                                        <field name="MODE">GET</field>
+                                        <field name="WHERE">FROM_END</field>
+                                        <value name="VALUE">
+                                          <block type="variables_get" id="o1r_get_digits_low">
+                                            <field name="VAR" id="o1r_digits">Digits</field>
+                                          </block>
+                                        </value>
+                                        <value name="AT">
+                                          <block type="variables_get" id="o1r_get_index_low">
+                                            <field name="VAR" id="o1r_index">Index</field>
+                                          </block>
+                                        </value>
+                                      </block>
+                                    </value>
+                                    <value name="B">
+                                      <block type="variables_get" id="o1r_get_recovery_low">
+                                        <field name="VAR" id="o1r_recovery_digit">Recovery Prediction</field>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </value>
+                                <statement name="DO0">
+                                  <block type="math_change" id="o1r_change_low">
+                                    <field name="VAR" id="o1r_low_digits">Low Digits</field>
+                                    <value name="DELTA">
+                                      <shadow type="math_number" id="o1r_delta_low">
+                                        <field name="NUM">1</field>
+                                      </shadow>
+                                    </value>
+                                  </block>
+                                </statement>
+                              </block>
+                            </statement>
+                            <next>
+                              <block type="controls_if" id="o1r_if_wait">
+                                <value name="IF0">
+                                  <block type="logic_compare" id="o1r_cmp_wait">
+                                    <field name="OP">EQ</field>
+                                    <value name="A">
+                                      <block type="variables_get" id="o1r_get_low_wait">
+                                        <field name="VAR" id="o1r_low_digits">Low Digits</field>
+                                      </block>
+                                    </value>
+                                    <value name="B">
+                                      <block type="variables_get" id="o1r_get_wait_b">
+                                        <field name="VAR" id="o1r_recovery_wait">Recovery Wait Digits</field>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </value>
+                                <statement name="DO0">
+                                  <block type="purchase" id="o1r_buy_wait">
+                                    <field name="PURCHASE_LIST">DIGITOVER</field>
+                                  </block>
+                                </statement>
+                              </block>
+                            </next>
                           </block>
-                        </value>
-                        <statement name="DO0">
-                          <block type="purchase" id="o1r_buy_wait">
-                            <field name="PURCHASE_LIST">DIGITOVER</field>
-                          </block>
-                        </statement>
+                        </next>
                       </block>
-                    </next>
+                    </statement>
                   </block>
                 </next>
               </block>
@@ -591,17 +632,7 @@
                       </block>
                     </value>
                     <next>
-                      <block type="variables_set" id="o1r_reset_low">
-                        <field name="VAR" id="o1r_low_digits">Low Digits</field>
-                        <value name="VALUE">
-                          <block type="math_number" id="o1r_num_reset_low">
-                            <field name="NUM">0</field>
-                          </block>
-                        </value>
-                        <next>
-                          <block type="trade_again" id="o1r_again_60"/>
-                        </next>
-                      </block>
+                      <block type="trade_again" id="o1r_again_60"/>
                     </next>
                   </block>
                 </next>
