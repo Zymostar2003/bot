@@ -9,10 +9,61 @@
         height: 3.6rem;
         margin-inline: 0.8rem;
         border: 2px solid #fff;
+
+        @media (width < 430px) {
+            margin-inline: 0.6rem;
+        }
+
         border-radius: 50%;
         box-shadow: 0 0 0 1px var(--border-normal);
         object-fit: cover;
         align-self: center;
+    }
+
+    // "Primedprofits" after the photo. Each part is gradient text whose colours slide along it in a loop: warm
+    // colours for "Primed", cool ones for "profits". Each gradient ends on the colour it starts with and is two text
+    // widths long, so moving it by 200% is one seamless loop.
+    &__brand {
+        display: inline-flex;
+        align-items: center;
+        min-width: 0;
+        margin-inline-end: 0.8rem;
+        font-size: clamp(1.4rem, 4.4vw, 2rem);
+        font-weight: 800;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+
+        // Narrow phones: "Primed" over "profits", so Log in / Sign up or the balance still fit on the right.
+        @media (width < 430px) {
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: center;
+            font-size: 1.5rem;
+            line-height: 1.1;
+        }
+    }
+
+    &__brand-primed,
+    &__brand-profits {
+        background-repeat: repeat-x;
+        background-size: 200% 100%;
+        background-clip: text;
+        color: transparent;
+        animation: app-header-brand-colours 4s linear infinite;
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
+        }
+    }
+
+    &__brand-primed {
+        background-image: linear-gradient(90deg, #f97316, #ef4444, #ec4899, #a855f7, #f97316);
+    }
+
+    &__brand-profits {
+        background-image: linear-gradient(90deg, #16a34a, #0d9488, #0ea5e9, #2563eb, #16a34a);
+        animation-duration: 5s;
+        animation-direction: reverse;
     }
 
     &__account-settings {
@@ -309,4 +360,14 @@
 
 .deriv-accordion--underline {
     border-bottom: none;
+}
+
+@keyframes app-header-brand-colours {
+    from {
+        background-position: 0% 50%;
+    }
+
+    to {
+        background-position: 200% 50%;
+    }
 }
