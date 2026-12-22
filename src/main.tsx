@@ -1,3 +1,6 @@
+/* eslint-disable simple-import-sort/imports -- the trail has to load before every other module */
+// First, before any other code sets up handlers or timers (debug mode only; see debug-trail.ts).
+import './utils/debug-trail';
 import ReactDOM from 'react-dom/client';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
