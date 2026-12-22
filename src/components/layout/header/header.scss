@@ -56,14 +56,25 @@
         }
     }
 
+    // Deep colours on the light header: burnt orange, crimson, deep rose and royal purple for "Primed"; emerald,
+    // deep teal, royal blue and indigo for "profits". The dark header keeps brighter ones, as deep colours would sink
+    // into it.
     &__brand-primed {
-        background-image: linear-gradient(90deg, #f97316, #ef4444, #ec4899, #a855f7, #f97316);
+        background-image: linear-gradient(90deg, #c2410c, #b91c1c, #be185d, #7e22ce, #c2410c);
+
+        .theme--dark & {
+            background-image: linear-gradient(90deg, #f97316, #ef4444, #ec4899, #a855f7, #f97316);
+        }
     }
 
     &__brand-profits {
-        background-image: linear-gradient(90deg, #16a34a, #0d9488, #0ea5e9, #2563eb, #16a34a);
+        background-image: linear-gradient(90deg, #047857, #0f766e, #1d4ed8, #4338ca, #047857);
         animation-duration: 5s;
         animation-direction: reverse;
+
+        .theme--dark & {
+            background-image: linear-gradient(90deg, #16a34a, #0d9488, #0ea5e9, #2563eb, #16a34a);
+        }
     }
 
     &__account-settings {
