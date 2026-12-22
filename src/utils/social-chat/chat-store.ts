@@ -2,6 +2,7 @@
 // users get the chat. The database connection (and the Firebase SDK) is loaded the first time someone opens it;
 // after that it reconnects by itself on later visits so the unread badge works.
 
+import { debugLog, isChatTestOff } from '../debug-console';
 import { NETWORK_RESTORED_EVENT } from '../network-recovery';
 import { PAGE_WAKE_EVENT } from '../page-lifecycle';
 import { mentions } from './features';
@@ -349,6 +350,15 @@ export class SocialChat {
     };
 
     connect(): Promise<void> {
+        // The debug test without the chat (?debug=1&chat=off): Firebase is never loaded or connected.
+        if (isChatTestOff()) {
+            debugLog('chat', 'not connected (test without the chat)');
+            this.set({
+                status: 'error',
+                error: 'The chat is off for a test. Open the site without chat=off to use it.',
+            });
+            return Promise.resolve();
+        }
         if (this.connecting) return this.connecting;
         this.set({ status: 'connecting', error: null });
         this.connect_failed = false;

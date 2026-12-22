@@ -63,6 +63,23 @@ describe('SocialChat', () => {
         expect(chat.get()).toMatchObject({ open: true, status: 'ready', uid: 'me', suggested_name: 'Ann' });
     });
 
+    it('never loads or connects the database during the debug test without the chat', async () => {
+        sessionStorage.setItem('debug_console', '1');
+        sessionStorage.setItem('debug_chat_off', '1');
+        jest.resetModules();
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { SocialChat: FreshChat } = require('../chat-store');
+        localStorage.setItem('social_chat_joined', '1');
+        const load = jest.fn(async () => fakeBackend().backend);
+        const chat = new FreshChat(load);
+        chat.setLoggedIn(true);
+        chat.openChat();
+        await flush();
+        expect(load).not.toHaveBeenCalled();
+        expect(chat.get().status).toBe('error');
+        sessionStorage.clear();
+    });
+
     it('reconnects in the background on a later visit, once the user has joined before', async () => {
         localStorage.setItem('social_chat_joined', '1');
         const { backend } = fakeBackend();

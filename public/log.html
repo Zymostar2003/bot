@@ -4,7 +4,7 @@
     last second it was running on this phone (localStorage, see src/utils/debug-console.ts). After the app froze, its
     own Copy log button can't be tapped, and the app may freeze again when reopened, so this page shows and copies the
     saved log using no app code at all. It also shows what the site's watcher (a background thread that keeps
-    running when the page's own code gets stuck) wrote down, and opens the test without outside scripts.
+    running when the page's own code gets stuck) wrote down, and opens the tests without outside scripts or the chat.
 -->
 <html lang="en">
     <head>
@@ -96,12 +96,14 @@
         <p>
             <b>Test without outside scripts</b> opens the site without the services of other companies it loads (Google
             Tag Manager, Hotjar, Survicate, LiveChat, Google's sign-in scripts), to see whether one of them causes the
-            freeze. <b>Open the site with the log on</b> brings them back.
+            freeze. <b>Test without the chat</b> opens it without the community chat's live connection (Firebase).
+            <b>Open the site with the log on</b> brings both back.
         </p>
         <div class="actions">
             <button type="button" id="copy">Copy log</button>
-            <a class="button secondary" href="/?debug=1&amp;outside=on">Open the site with the log on</a>
-            <a class="button secondary" href="/?debug=1&amp;outside=off">Test without outside scripts</a>
+            <a class="button secondary" href="/?debug=1&amp;outside=on&amp;chat=on">Open the site with the log on</a>
+            <a class="button secondary" href="/?debug=1&amp;outside=off&amp;chat=on">Test without outside scripts</a>
+            <a class="button secondary" href="/?debug=1&amp;chat=off&amp;outside=on">Test without the chat</a>
             <button type="button" class="secondary" id="clear">Clear log</button>
             <span id="status" role="status"></span>
         </div>

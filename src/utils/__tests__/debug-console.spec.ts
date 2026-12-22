@@ -75,6 +75,31 @@ describe('test without outside scripts', () => {
     });
 });
 
+describe('test without the chat', () => {
+    beforeEach(() => {
+        window.sessionStorage.clear();
+        window.history.replaceState(null, '', '/');
+    });
+
+    it('is off by default, and never on without the debug console', () => {
+        expect(load().isChatTestOff()).toBe(false);
+        window.history.replaceState(null, '', '/?chat=off');
+        expect(load().isChatTestOff()).toBe(false);
+    });
+
+    it('turns on with ?debug=1&chat=off, stays on for the tab, and off with ?chat=on', () => {
+        window.history.replaceState(null, '', '/?debug=1&chat=off');
+        const mod = load();
+        expect(mod.isChatTestOff()).toBe(true);
+        expect(mod.areOutsideScriptsOff()).toBe(false);
+        expect(mod.blackBoxText('').split('\n')).toContain('Chat connection: OFF (test without it)');
+        window.history.replaceState(null, '', '/#chart');
+        expect(load().isChatTestOff()).toBe(true);
+        window.history.replaceState(null, '', '/?chat=on');
+        expect(load().isChatTestOff()).toBe(false);
+    });
+});
+
 describe('watcher record', () => {
     const at = (time: string) => new Date(`2026-12-19T${time}`).getTime();
 
