@@ -437,6 +437,15 @@ const evaluate = (block: Element | null | undefined, vars: TVars, digits: number
             const at = input('AT') as number;
             return field(block, 'WHERE') === 'FROM_END' ? list[list.length - at] : list[at - 1];
         }
+        case 'lists_getSublist': {
+            if (field(block, 'WHERE1') !== 'FROM_END' || field(block, 'WHERE2') !== 'LAST')
+                throw new Error('unexpected lists_getSublist');
+            const list = input('LIST') as number[];
+            return list.slice(list.length - (input('AT1') as number));
+        }
+        case 'lists_split':
+            if (field(block, 'MODE') !== 'JOIN') throw new Error('unexpected lists_split');
+            return (input('INPUT') as number[]).join(String(input('DELIM')));
         case 'math_arithmetic': {
             const [a, b] = [input('A') as number, input('B') as number];
             return { ADD: a + b, MINUS: a - b, MULTIPLY: a * b }[field(block, 'OP')];
@@ -531,17 +540,31 @@ const initialValue = (d: Document, name: string) =>
 describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 recovery)', (_name, file) => {
     // Plays the bot as the engine runs it: Initialization once, then Before Purchase once per new tick while it
     // waits. After a trade ends, After Purchase runs and Trade again starts the next run, whose first Before
-    // Purchase pass comes at once, on the tick the trade ended on. Total profit stays 0, inside Take Profit and
-    // Stop Loss. `history` is the digits so far, oldest first.
-    const play = (history: number[] = []) => {
+    // Purchase pass comes at once, on the tick the trade ended on: the engine finishes a trade only once that tick
+    // is in the bot's tick list (OpenContract.js, finishOnExitTick). Total profit stays 0, inside Take Profit and
+    // Stop Loss. `history` is the digits so far, oldest first; `settings` changes numbers in Initialization, as a
+    // user would before running the bot.
+    const play = (history: number[] = [], settings: Record<string, number> = {}) => {
         const d = parseXml(file);
+        Object.entries(settings).forEach(([name, n]) => {
+            const number = Array.from(
+                d.querySelectorAll('statement[name="INITIALIZATION"] block[type="variables_set"]')
+            )
+                .find(block => field(block, 'VAR') === name)
+                ?.querySelector(':scope > value[name="VALUE"] > block[type="math_number"] > field[name="NUM"]');
+            if (!number) throw new Error(`no number to set for ${name}`);
+            number.textContent = String(n);
+        });
         const stack = (name: string) => d.querySelector(`statement[name="${name}"] > block`);
         const vars: TVars = {};
+        // The messages the bot shows in the journal (Notify), in order.
+        const journal: string[] = [];
         run(stack('INITIALIZATION'), vars, []);
         // One Before Purchase pass on the digits so far: what it buys (the Over digit and the stake), or false.
         const pass = () => {
             const notes: string[] = [];
             run(stack('BEFOREPURCHASE_STACK'), vars, history, notes);
+            journal.push(...notes.filter(note => !note.startsWith('buy ')));
             return notes.includes('buy DIGITOVER') && { over: vars.Prediction, stake: vars.Stake };
         };
         // A new tick with this digit.
@@ -556,9 +579,10 @@ describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 reco
             vars.__result = result;
             run(stack('AFTERPURCHASE_STACK'), vars, [], notes);
             expect(notes).toContain('trade again');
+            journal.push(...notes.filter(note => note !== 'trade again'));
             return pass();
         };
-        return { pass, tick, ends };
+        return { pass, tick, ends, vars, journal };
     };
 
     // Over 2 at 1 after the digits 7 1 2, lost on a 0; the Over 4 at 2 that follows at once, lost on `digit`.
@@ -577,6 +601,15 @@ describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 reco
         expect(d.querySelector('field[name="TYPE_LIST"]')?.textContent).toBe('DIGITOVER');
     });
 
+    it('waits for as many digits as each barrier: 2 to enter the Over 2, 4 for the waited Over 4', () => {
+        // The Over 4's four are the two digits it lost on and the next two ticks.
+        expect(play().vars).toMatchObject({
+            'Entry Wait Digits': 2,
+            'Recovery Wait Digits': 4,
+            'Recovery Pause Ticks': 2,
+        });
+    });
+
     it('enters only after the last two digits were both 2 or below', () => {
         expect(play([5, 2]).pass()).toBe(false); // only one
         expect(play([1, 3]).pass()).toBe(false); // the latest is above
@@ -593,18 +626,31 @@ describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 reco
         expect(bot.ends('loss', 2)).toEqual({ over: 4, stake: 2 }); // on the tick it lost on
     });
 
-    it('after a lost Over 4, pauses for the next two ticks and buys when they are 4 or below too', () => {
-        const d = parseXml(file);
-        expect(initialValue(d, 'Recovery Pause Ticks')).toBe('2');
-        expect(initialValue(d, 'Recovery Wait Digits')).toBe('4');
+    it('after a lost Over 4, pauses for the next two ticks and buys on the fifth when they are 4 or below too', () => {
         // A live run: 8 4 2 0, then the Over 2 lost on a 1 and the Over 4 on a 1. The last four digits (2 0 1 1)
-        // were all low already, but it waits for the next two ticks: with the two it lost on, they make the four.
+        // were all low already, but it waits for the next two ticks: with the two it lost on, they make the four,
+        // and the waited Over 4 goes in on the fifth tick.
         const bot = play([8, 4, 2, 0]);
         expect(bot.pass()).toEqual({ over: 2, stake: 1 });
         expect(bot.ends('loss', 1)).toEqual({ over: 4, stake: 2 });
         expect(bot.ends('loss', 1)).toBe(false);
         expect(bot.tick(4)).toBe(false); // one tick; 4 itself counts as low
-        expect(bot.tick(4)).toEqual({ over: 4, stake: 4 }); // 1 1 4 4, at the stake it reached
+        expect(bot.tick(4)).toEqual({ over: 4, stake: 4 }); // 1 1 4 4, at the stake it paused with
+    });
+
+    it('shows the pause, and the digits it bought on, in the journal', () => {
+        const bot = play([8, 4, 2, 0]);
+        bot.pass();
+        bot.ends('loss', 1);
+        bot.ends('loss', 3);
+        expect(bot.journal).toEqual([
+            'Losing trade!',
+            'Losing trade!',
+            'Paused - Over 4 at stake 4 waits until the last 4 digits are all at or below 4',
+        ]);
+        expect(bot.tick(0)).toBe(false);
+        expect(bot.tick(4)).toEqual({ over: 4, stake: 4 });
+        expect(bot.journal.slice(3)).toEqual(['Last 4 digits 1 3 0 4 all at or below 4 - buying Over 4 at stake 4']);
     });
 
     it('keeps pausing while a digit above 4 is among the last four', () => {
@@ -615,6 +661,41 @@ describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 reco
         expect(bot.tick(2)).toBe(false);
         expect(bot.tick(0)).toBe(false); // 7 3 2 0
         expect(bot.tick(4)).toEqual({ over: 4, stake: 4 }); // 3 2 0 4: four in a row
+        expect(bot.journal.filter(note => note.startsWith('Last '))).toHaveLength(1); // a note only when it buys
+    });
+
+    it('waits for as many digits as the recovery barrier the user sets', () => {
+        // Over 5: the two digits it lost on and the next three ticks, all 5 or below; it buys on the sixth tick.
+        const five = play([7, 1], { 'Recovery Prediction': 5 });
+        expect(five.vars).toMatchObject({ 'Recovery Wait Digits': 5, 'Recovery Pause Ticks': 3 });
+        expect(five.tick(2)).toEqual({ over: 2, stake: 1 });
+        expect(five.ends('loss', 0)).toEqual({ over: 5, stake: 2 });
+        expect(five.ends('loss', 5)).toBe(false);
+        expect(five.tick(3)).toBe(false);
+        expect(five.tick(5)).toBe(false);
+        expect(five.tick(1)).toEqual({ over: 5, stake: 4 }); // 0 5 3 5 1
+
+        // Over 3: the two it lost on and the next tick; above 3 it keeps waiting for three in a row.
+        const three = play([7, 1], { 'Recovery Prediction': 3 });
+        expect(three.tick(2)).toEqual({ over: 2, stake: 1 });
+        expect(three.ends('loss', 0)).toEqual({ over: 3, stake: 2 });
+        expect(three.ends('loss', 3)).toBe(false);
+        expect(three.tick(4)).toBe(false);
+        expect(three.tick(1)).toBe(false); // 3 4 1
+        expect(three.tick(2)).toBe(false); // 4 1 2
+        expect(three.tick(0)).toEqual({ over: 3, stake: 4 }); // 1 2 0
+        const quick = play([7, 1], { 'Recovery Prediction': 3 });
+        quick.tick(2);
+        quick.ends('loss', 0);
+        quick.ends('loss', 3);
+        expect(quick.tick(2)).toEqual({ over: 3, stake: 4 }); // 0 3 2, on the fourth tick
+    });
+
+    it('enters after as many low digits as the entry barrier the user sets', () => {
+        expect(play([7, 3, 1], { 'Entry Prediction': 3 }).pass()).toBe(false); // two
+        expect(play([2, 4, 1, 0], { 'Entry Prediction': 3 }).pass()).toBe(false); // the 4
+        expect(play([5, 3, 1, 0], { 'Entry Prediction': 3 }).pass()).toEqual({ over: 3, stake: 1 });
+        expect(play([9, 1], { 'Entry Prediction': 1 }).pass()).toEqual({ over: 1, stake: 1 });
     });
 
     it('goes back to Over 2 at the first stake after a win', () => {
@@ -634,6 +715,7 @@ describe.each([['Bot 2', 'over-two-recovery.xml']])('%s (Over 2 with Over 4 reco
         expect(bot.tick(4)).toEqual({ over: 4, stake: 4 });
         expect(bot.ends('loss', 0)).toBe(false); // no Over 4 at 8: back to the entry
         expect(bot.tick(1)).toEqual({ over: 2, stake: 1 });
+        expect(bot.journal.filter(note => note.startsWith('Paused'))).toHaveLength(1); // not paused again
     });
 
     it('pauses again after the next lost Over 4', () => {

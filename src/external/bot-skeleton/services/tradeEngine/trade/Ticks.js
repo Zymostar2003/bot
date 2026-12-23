@@ -30,6 +30,8 @@ export default Engine =>
                     const lastTick = ticks.slice(-1)[0];
                     const { epoch } = lastTick;
                     this.store.dispatch({ type: constants.NEW_TICK, payload: epoch });
+                    // A contract Deriv reported over before this tick (its exit tick) came in (OpenContract.js).
+                    this.finishWaitingContract?.(ticks);
                 };
 
                 const key = await ticksService.monitor({ symbol, callback });
