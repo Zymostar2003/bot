@@ -30,11 +30,13 @@ export const DELTAPRIME_BOTS: TDeltaprimeBot[] = [
         loadXml: () => import('@/xml/deltaprime/parity-streak-reversal.xml').then(module => module.default),
     },
     {
-        // Over 2, entered only after the last two digits were both 2 or below; Over 4 to recover a loss. The first
-        // recovery buys straight after the lost Over 2. After a lost Over 4 it pauses for the next two ticks (Recovery
-        // Pause Ticks), then buys the next Over 4, at the stake it had reached, as soon as the last four digits
-        // (Recovery Wait Digits) are all 4 or below: the two it lost on plus the two new ones, or four in a row after a
-        // digit above 4. If that one loses too, it starts over at the first stake (Max Recovery Steps is 2).
+        // Over 2, entered once the last two digits are 2 or below; Over 4 to recover a loss. Each wait is as many
+        // digits as its barrier: Entry and Recovery Wait Digits follow Entry and Recovery Prediction. The first
+        // recovery buys straight after the lost Over 2. After a lost Over 4 it pauses: the two digits it lost on
+        // count, so it waits for the next two ticks (Recovery Pause Ticks), then buys the next Over 4 on the fifth
+        // tick, at the stake it paused with, if all four are 4 or below; after a digit above 4, once four in a row
+        // are. The journal shows the pause and the digits it bought on. If that one loses too, it starts over at the
+        // first stake.
         id: 'over-two-recovery',
         name: 'Bot 2',
         description: 'Over 2 with Over 4 recovery',
