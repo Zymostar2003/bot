@@ -50,7 +50,13 @@ export type TAtomReading = {
     // Strongest gainer and strongest loser, when any side is moving beyond noise.
     taker?: TAtom;
     giver?: TAtom;
+    // Up to REACTION_SIZE sides gaining (losing) share, the fastest first: the giving and taking digits named
+    // under the Digits grid. Their flow is only past ticks; it says nothing sure about the next tick.
+    takers: TAtom[];
+    givers: TAtom[];
 };
+
+export const REACTION_SIZE = 3;
 
 export type TAtomCheck = {
     // Readings that flagged a side as gaining (losing), and how often it then went on to beat (miss) its
@@ -135,6 +141,11 @@ export const readAtoms = (history: TFullHistoryTick[], sides: TAtomSide[], recen
         atoms,
         taker: top?.state === 'gaining' ? top : undefined,
         giver: bottom?.state === 'losing' ? bottom : undefined,
+        takers: by_flow.filter(a => a.flow_z > 0).slice(0, REACTION_SIZE),
+        givers: [...by_flow]
+            .reverse()
+            .filter(a => a.flow_z < 0)
+            .slice(0, REACTION_SIZE),
     };
 };
 
