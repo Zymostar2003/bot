@@ -116,6 +116,25 @@
         color: var(--ptt-ink-2);
     }
 
+    &__link {
+        align-self: flex-start;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--ptt-brand);
+        font: inherit;
+        font-size: 1.3rem;
+        font-weight: 600;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
+    &__note {
+        margin: 0;
+        font-size: 1.2rem;
+        color: var(--ptt-ink-2);
+    }
+
     &__settings {
         margin: 0;
         padding: 1.6rem;
