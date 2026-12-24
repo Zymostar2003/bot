@@ -3,6 +3,11 @@ import { tradeDefinitionCode } from '@/external/bot-skeleton/scratch/blocks/Bina
 // What the past-ticks test reads from, and changes in, the bot open in Bot Builder: the bot's code (as Run gets it,
 // without the account token), its market, and the numbers its Trade parameters block starts with (its settings).
 
+type TField = {
+    name?: string;
+    getValue: () => unknown;
+    getOptions?: (use_cache?: boolean) => [unknown, string][];
+};
 type TBlock = {
     id: string;
     type: string;
@@ -11,12 +16,17 @@ type TBlock = {
     getFieldValue: (name: string) => string | null;
     setFieldValue: (value: string, name: string) => void;
     getChildByType?: (type: string) => TBlock | null;
+    getField?: (name: string) => TField | null;
+    inputList?: { fieldRow: TField[] }[];
     isEnabled?: () => boolean;
 };
+type TWorkspaceEvent = { isUiEvent?: boolean };
 export type TTestWorkspace = {
     getAllBlocks: (ordered: boolean) => TBlock[];
     getBlockById: (id: string) => TBlock | null;
     getVariableById: (id: string) => { name: string } | null;
+    addChangeListener?: (listener: (event: TWorkspaceEvent) => void) => unknown;
+    removeChangeListener?: (listener: (event: TWorkspaceEvent) => void) => void;
 };
 type TGenerator = { forBlock: Record<string, (block: TBlock) => string> };
 export type TTestDbot = { generateCode: () => string; shouldRunBot: () => boolean };
@@ -24,9 +34,190 @@ export type TTestDbot = { generateCode: () => string; shouldRunBot: () => boolea
 const tradeDefinition = (workspace: TTestWorkspace) =>
     workspace.getAllBlocks(false).find(block => block.type === 'trade_definition' && block.isEnabled?.() !== false);
 
+const marketBlock = (workspace: TTestWorkspace) =>
+    tradeDefinition(workspace)?.getChildByType?.('trade_definition_market') ?? null;
+
 /** The market the bot trades (its Trade parameters block), or null if it has none. */
 export const botMarket = (workspace: TTestWorkspace): string | null =>
-    tradeDefinition(workspace)?.getChildByType?.('trade_definition_market')?.getFieldValue('SYMBOL_LIST') ?? null;
+    marketBlock(workspace)?.getFieldValue('SYMBOL_LIST') ?? null;
+
+export type TMarketOption = { symbol: string; name: string };
+
+/**
+ * The markets Bot Builder offers in the bot's market block, next to the one it trades: the same group, such as the
+ * Continuous Indices for a bot on a Volatility index, with Bot Builder's names.
+ */
+export const marketOptions = (workspace: TTestWorkspace): TMarketOption[] => {
+    const options = marketBlock(workspace)?.getField?.('SYMBOL_LIST')?.getOptions?.(false) ?? [];
+    return options.flatMap(([name, symbol]) =>
+        typeof name === 'string' && name && symbol && symbol !== 'na' ? [{ symbol, name }] : []
+    );
+};
+
+/**
+ * The markets the bot's market block offers, once Bot Builder has filled its list: a freshly loaded bot's block gets
+ * it a moment after it is made. Gives what it has (maybe nothing) if the list doesn't come within timeout_ms.
+ */
+export const loadedMarketOptions = async (
+    workspace: TTestWorkspace,
+    { timeout_ms = 5000, every_ms = 100 }: { timeout_ms?: number; every_ms?: number } = {}
+): Promise<TMarketOption[]> => {
+    const started = Date.now();
+    for (;;) {
+        const market = botMarket(workspace);
+        const options = marketOptions(workspace);
+        if (!market || options.some(option => option.symbol === market) || Date.now() - started >= timeout_ms) {
+            return options;
+        }
+        await new Promise(resolve => setTimeout(resolve, every_ms));
+    }
+};
+
+/** The kind of contract the bot buys, from its trade type block (digits, Over/Under), and the market group it is in. */
+export type TBotTradeType = { market: string; submarket: string; category: string; trade_type: string; name: string };
+
+export const botTradeType = (workspace: TTestWorkspace): TBotTradeType | null => {
+    const market_block = marketBlock(workspace);
+    const type_block = tradeDefinition(workspace)?.getChildByType?.('trade_definition_tradetype');
+    if (!market_block || !type_block) return null;
+    const trade_type = type_block.getFieldValue('TRADETYPE_LIST') ?? '';
+    const [name] =
+        type_block
+            .getField?.('TRADETYPE_LIST')
+            ?.getOptions?.(false)
+            ?.find(([, value]) => value === trade_type) ?? [];
+    return {
+        market: market_block.getFieldValue('MARKET_LIST') ?? '',
+        submarket: market_block.getFieldValue('SUBMARKET_LIST') ?? '',
+        category: type_block.getFieldValue('TRADETYPECAT_LIST') ?? '',
+        trade_type,
+        name: typeof name === 'string' && name ? name : trade_type,
+    };
+};
+
+/** What the test asks of Bot Builder's store of each market's contracts (services/api/contracts-for.js). */
+export type TContractsFor = {
+    getContractsFor: (symbol: string) => Promise<unknown[]>;
+    getTradeTypeCategories: (market: string, submarket: string, symbol: string) => Promise<[unknown, string][]>;
+    getTradeTypes: (
+        market: string,
+        submarket: string,
+        symbol: string,
+        category: string
+    ) => Promise<[unknown, string][]>;
+};
+
+/**
+ * Whether `symbol` offers the kind of contract the bot buys, asked as Bot Builder's trade type block asks when the
+ * market changes: where it isn't offered, that block switches the bot to one that is (Range Break indices offer
+ * Multipliers, not digits). null: no contracts came for it, which is what Bot Builder gives when Deriv's answer fails.
+ */
+export const offersTradeType = async (
+    contracts_for: TContractsFor,
+    trade: TBotTradeType,
+    symbol: string
+): Promise<boolean | null> => {
+    const contracts = await contracts_for.getContractsFor(symbol);
+    if (!contracts?.length) return null;
+    const categories = await contracts_for.getTradeTypeCategories(trade.market, trade.submarket, symbol);
+    if (!categories.some(([, value]) => value === trade.category)) return false;
+    const trade_types = await contracts_for.getTradeTypes(trade.market, trade.submarket, symbol, trade.category);
+    return trade_types.some(([, value]) => value === trade.trade_type);
+};
+
+/** Every field of every block but the market itself: what a change of market must leave as it was. */
+const everythingButTheMarket = (workspace: TTestWorkspace) =>
+    JSON.stringify(
+        workspace
+            .getAllBlocks(false)
+            .map(block => [
+                block.id,
+                block.type,
+                (block.inputList ?? []).flatMap(input =>
+                    input.fieldRow
+                        .filter(
+                            field =>
+                                field.name &&
+                                !(block.type === 'trade_definition_market' && field.name === 'SYMBOL_LIST')
+                        )
+                        .map(field => [field.name, field.getValue()])
+                ),
+            ])
+            .sort(([a], [b]) => String(a).localeCompare(String(b)))
+    );
+
+/** Resolves once the workspace has gone quiet_ms with no change (Bot Builder's blocks updating themselves), or at max_ms. */
+const settle = (workspace: TTestWorkspace, quiet_ms: number, max_ms: number) =>
+    new Promise<void>(resolve => {
+        let quiet: ReturnType<typeof setTimeout>;
+        const listener = (event: TWorkspaceEvent) => {
+            if (event?.isUiEvent) return;
+            clearTimeout(quiet);
+            quiet = setTimeout(done, quiet_ms);
+        };
+        const done = () => {
+            clearTimeout(quiet);
+            clearTimeout(limit);
+            workspace.removeChangeListener?.(listener);
+            resolve();
+        };
+        const limit = setTimeout(done, max_ms);
+        quiet = setTimeout(done, quiet_ms);
+        workspace.addChangeListener?.(listener);
+    });
+
+export type TMarketChange = 'unchanged' | 'changed' | 'refused' | 'put_back' | 'changed_more';
+
+/**
+ * Sets the bot's market as loading the bot with that market would, and waits for Bot Builder's blocks to finish
+ * updating for it (trade types, durations). The change is in a "dbot-load" event group, as Bot Builder's own loads
+ * are: its blocks then keep the bot's other choices (contract type, duration, prediction), where a market picked by
+ * hand resets them, the contract type to "Both".
+ * Should Bot Builder change anything else all the same, `restore` (loading the bot as it was) puts it back:
+ * 'put_back' once it is exactly as before, 'changed_more' when it isn't.
+ */
+export const changeMarket = async (
+    workspace: TTestWorkspace,
+    symbol: string,
+    {
+        restore,
+        quiet_ms = 500,
+        max_ms = 10000,
+    }: { restore?: () => Promise<unknown>; quiet_ms?: number; max_ms?: number } = {}
+): Promise<TMarketChange> => {
+    const block = marketBlock(workspace);
+    if (!block) return 'refused';
+    const old_symbol = block.getFieldValue('SYMBOL_LIST');
+    if (old_symbol === symbol) return 'unchanged';
+    if (!marketOptions(workspace).some(option => option.symbol === symbol)) return 'refused';
+    const before = everythingButTheMarket(workspace);
+    const events = (window as unknown as { Blockly?: { Events?: { setGroup: (group: string | boolean) => void } } })
+        .Blockly?.Events;
+    events?.setGroup(`dbot-load-past-ticks-${Date.now()}`);
+    try {
+        block.setFieldValue(symbol, 'SYMBOL_LIST');
+    } finally {
+        events?.setGroup(false);
+    }
+    if (block.getFieldValue('SYMBOL_LIST') !== symbol) return 'refused';
+    await settle(workspace, quiet_ms, max_ms);
+    if (everythingButTheMarket(workspace) === before) {
+        const market = botMarket(workspace);
+        if (market === symbol) return 'changed';
+        // Bot Builder put the bot's own market back, and nothing else changed.
+        if (market === old_symbol) return 'refused';
+    }
+    if (restore) {
+        try {
+            await restore();
+            await settle(workspace, quiet_ms, max_ms);
+            if (botMarket(workspace) === old_symbol && everythingButTheMarket(workspace) === before) return 'put_back';
+        } catch {
+            // Not put back: 'changed_more' says so.
+        }
+    }
+    return 'changed_more';
+};
 
 /**
  * The program Run would run (DBot.generateCode()), but signed in with no account: the Trade parameters block's
