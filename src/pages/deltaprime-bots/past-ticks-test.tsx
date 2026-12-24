@@ -4,13 +4,20 @@ import { createPortal } from 'react-dom';
 import { getDecimalPlaces } from '@/components/shared';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
+import ApiHelpers from '@/external/bot-skeleton/services/api/api-helpers';
 import { useStore } from '@/hooks/useStore';
 import {
     botMarket,
+    botTradeType,
+    changeMarket,
     changeSetting,
     generateTestCode,
+    loadedMarketOptions,
+    offersTradeType,
     readSettings,
     TBotSetting,
+    TContractsFor,
+    TMarketOption,
     TTestDbot,
     TTestWorkspace,
 } from '@/utils/past-ticks/bot-workspace';
@@ -19,12 +26,12 @@ import { runPastTicksTest, TTestOutcome, TTestProgress } from '@/utils/past-tick
 import { hourByHour, summarise } from '@/utils/past-ticks/summary';
 import { localize } from '@deriv-com/translations';
 import { TDeltaprimeBot } from './bots';
-import { loadBotIntoBuilder } from './open-bot';
+import { loadBotIntoBuilder, workspaceXml } from './open-bot';
 import PastTicksChart from './past-ticks-chart';
 import './past-ticks-test.scss';
 
 // "Test on past ticks": opens a Deltaprime bot in Bot Builder (as Load bot does), lets the user change the numbers
-// it starts with, and replays its own code on the market's last 24 hours of ticks at Deriv's prices
+// it starts with and its market, and replays its own code on the market's last 24 hours of ticks at Deriv's prices
 // (utils/past-ticks). Nothing is bought; the results say what the bot would have done.
 
 const HOURS = 24;
@@ -42,6 +49,26 @@ const marketName = (symbol: string) => {
     if (one_second) return `Volatility ${one_second[1]} (1s) Index`;
     return MARKET_NAMES[symbol] ?? symbol;
 };
+
+/** Bot Builder's store of each market's contracts (services/api/contracts-for.js), once it has one. */
+const contractsFor = () =>
+    (ApiHelpers as unknown as { instance: { contracts_for?: TContractsFor } | null }).instance?.contracts_for;
+
+/** What `promise` gives within ms, or null when it fails or takes longer. */
+const within = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
+    new Promise(resolve => {
+        const timer = setTimeout(() => resolve(null), ms);
+        promise.then(
+            value => {
+                clearTimeout(timer);
+                resolve(value);
+            },
+            () => {
+                clearTimeout(timer);
+                resolve(null);
+            }
+        );
+    });
 
 const clock = (epoch: number) =>
     new Date(epoch * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -107,10 +134,12 @@ const ProgressText = ({ progress, symbol, name }: { progress: TTestProgress | nu
     if (progress.step === 'prices') {
         return (
             <p>
-                {localize('Asking Deriv the price of {{count}} contracts {{name}} buys (each stake it uses)…', {
-                    count: progress.count,
-                    name,
-                })}
+                {progress.count === 1
+                    ? localize('Asking Deriv the price of 1 contract {{name}} buys…', { name })
+                    : localize('Asking Deriv the price of {{count}} contracts {{name}} buys (each stake it uses)…', {
+                          count: progress.count.toLocaleString(),
+                          name,
+                      })}
             </p>
         );
     }
@@ -160,6 +189,11 @@ const Results = ({ phase, name }: { phase: Extract<TPhase, { kind: 'result' }>; 
     const { result } = outcome;
     const summary = summarise(result.trades, result.runs, decimals);
     const hours = hourByHour(result.trades, decimals);
+    const prices_asked = Object.keys(outcome.prices).length;
+    const asked =
+        prices_asked === 1
+            ? localize('1 price asked')
+            : localize('{{count}} prices asked', { count: prices_asked.toLocaleString() });
     const tiles = [
         { label: localize('Profit'), value: money(summary.profit) },
         { label: localize('Trades'), value: summary.trades.toLocaleString() },
@@ -274,13 +308,20 @@ const Results = ({ phase, name }: { phase: Extract<TPhase, { kind: 'result' }>; 
                     ))}
                     {summary.cut_off_run && (
                         <li>
-                            {localize(
-                                'The last run was still going when the ticks ran out, at {{profit}} after {{trades}} trades.',
-                                {
-                                    profit: money(summary.cut_off_run.profit),
-                                    trades: summary.cut_off_run.trades.toLocaleString(),
-                                }
-                            )}
+                            {summary.cut_off_run.trades === 0
+                                ? localize('The last run had not traded yet when the ticks ran out.')
+                                : summary.cut_off_run.trades === 1
+                                  ? localize(
+                                        'The last run was still going when the ticks ran out, at {{profit}} after 1 trade.',
+                                        { profit: money(summary.cut_off_run.profit) }
+                                    )
+                                  : localize(
+                                        'The last run was still going when the ticks ran out, at {{profit}} after {{trades}} trades.',
+                                        {
+                                            profit: money(summary.cut_off_run.profit),
+                                            trades: summary.cut_off_run.trades.toLocaleString(),
+                                        }
+                                    )}
                         </li>
                     )}
                 </ul>
@@ -322,12 +363,12 @@ const Results = ({ phase, name }: { phase: Extract<TPhase, { kind: 'result' }>; 
                     <li>
                         {phase.signed_in
                             ? localize(
-                                  'Every win paid what Deriv offers your account for that contract and stake ({{count}} prices asked).',
-                                  { count: Object.keys(outcome.prices).length }
+                                  'Every win paid what Deriv offers your account for that contract and stake ({{asked}}).',
+                                  { asked }
                               )
                             : localize(
-                                  "Every win paid Deriv's public price for that contract and stake ({{count}} prices asked). Log in to test with your account's prices, which can be lower.",
-                                  { count: Object.keys(outcome.prices).length }
+                                  "Every win paid Deriv's public price for that contract and stake ({{asked}}). Log in to test with your account's prices, which can be lower.",
+                                  { asked }
                               )}
                     </li>
                     <li>
@@ -355,7 +396,9 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
     const [phase, setPhase] = React.useState<TPhase>({ kind: 'opening' });
     const [settings, setSettings] = React.useState<TBotSetting[]>([]);
     const [values, setValues] = React.useState<Record<string, string>>({});
+    // The market to test: the bot's own until the user picks another of the markets its market block offers.
     const [symbol, setSymbol] = React.useState('');
+    const [markets, setMarkets] = React.useState<TMarketOption[]>([]);
     const abort_ref = React.useRef<AbortController | null>(null);
     const sheet_ref = React.useRef<HTMLElement | null>(null);
 
@@ -381,7 +424,15 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
                 const found = readSettings(workspace);
                 setSettings(found);
                 setValues(Object.fromEntries(found.map(setting => [setting.id, String(setting.value)])));
-                setSymbol(botMarket(workspace) ?? '');
+                const market = botMarket(workspace) ?? '';
+                const offered = await loadedMarketOptions(workspace);
+                if (gone) return;
+                setSymbol(market);
+                setMarkets(
+                    market && !offered.some(option => option.symbol === market)
+                        ? [{ symbol: market, name: marketName(market) }, ...offered]
+                        : offered
+                );
                 setPhase({ kind: 'ready' });
             } catch (e) {
                 if (!gone)
@@ -443,38 +494,98 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
             });
             return next;
         });
+        const controller = new AbortController();
+        abort_ref.current = controller;
+        const fail = (error: string) => {
+            if (controller.signal.aborted) return;
+            abort_ref.current = null;
+            setPhase({ kind: 'ready', error });
+        };
+        setPhase({ kind: 'running', progress: null });
+        // Another market: set in the bot's market block, as loading the bot with it would, so Run trades it too.
+        if (symbol && symbol !== botMarket(workspace)) {
+            const market_name = marketLabel(symbol);
+            const trade = botTradeType(workspace);
+            const contracts = contractsFor();
+            // A market that doesn't offer the bot's kind of contract: Bot Builder would switch the bot to another.
+            if (trade && contracts) {
+                const offered = await within(offersTradeType(contracts, trade, symbol), 15000);
+                if (controller.signal.aborted) return;
+                if (offered === null) {
+                    fail(
+                        localize("Deriv didn't say which contracts {{market}} offers. Try again in a moment.", {
+                            market: market_name,
+                        })
+                    );
+                    return;
+                }
+                if (!offered) {
+                    fail(
+                        localize(
+                            "{{market}} doesn't offer {{trade_type}} contracts, which {{name}} buys. Pick another market.",
+                            { market: market_name, trade_type: trade.name, name: bot.name }
+                        )
+                    );
+                    return;
+                }
+            }
+            const xml = workspaceXml();
+            const change = await changeMarket(workspace, symbol, {
+                restore: xml ? () => loadBotIntoBuilder(xml, bot.name, { quiet: true }) : undefined,
+            });
+            if (change === 'changed_more') {
+                // Said even after Stop (unless another test has started since): the bot isn't as it was.
+                if (!controller.signal.aborted || !abort_ref.current) {
+                    abort_ref.current = null;
+                    setPhase({
+                        kind: 'ready',
+                        error: localize(
+                            'Changing the market to {{market}} made Bot Builder change other parts of {{name}} too, and the test could not put them back. Load {{name}} again before you run it.',
+                            { market: market_name, name: bot.name }
+                        ),
+                    });
+                }
+                return;
+            }
+            if (controller.signal.aborted) return;
+            if (change === 'refused') {
+                fail(localize('Bot Builder did not take {{market}} as the market.', { market: market_name }));
+                return;
+            }
+            if (change === 'put_back') {
+                fail(
+                    localize(
+                        'Changing the market to {{market}} made Bot Builder change other parts of {{name}} too, so the test put {{name}} back as it was. Pick another market.',
+                        { market: market_name, name: bot.name }
+                    )
+                );
+                return;
+            }
+        }
         // The same checks Run makes before it starts a bot (errors, missing blocks, stray blocks).
         if (!dbot.shouldRunBot()) {
-            setPhase({
-                kind: 'ready',
-                error: localize('Bot Builder found a problem in this bot (see its Journal). Run would refuse it too.'),
-            });
+            fail(localize('Bot Builder found a problem in this bot (see its Journal). Run would refuse it too.'));
             return;
         }
         let code: string;
         try {
             code = generateTestCode(dbot);
         } catch (e) {
-            setPhase({
-                kind: 'ready',
-                error: localize("Could not read the bot's code: {{error}}", { error: (e as Error)?.message ?? e }),
-            });
+            fail(localize("Could not read the bot's code: {{error}}", { error: (e as Error)?.message ?? e }));
             return;
         }
         const market = botMarket(workspace) ?? symbol;
         const signed_in = !!client.is_logged_in;
         const currency = client.currency || 'USD';
         const decimals = getDecimalPlaces(currency);
-        setPhase({ kind: 'running', progress: null });
         let send: TSend;
         try {
             send = await connect(signed_in);
         } catch (e) {
-            setPhase({ kind: 'ready', error: (e as Error).message });
+            fail((e as Error).message);
             return;
         }
-        const controller = new AbortController();
-        abort_ref.current = controller;
+        if (controller.signal.aborted) return;
         const outcome = await runPastTicksTest({
             code,
             symbol: market,
@@ -492,6 +603,8 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
         abort_ref.current = null;
         setPhase({ kind: 'result', outcome, symbol: market, settings: used, signed_in, currency, decimals });
     };
+
+    const marketLabel = (value: string) => markets.find(option => option.symbol === value)?.name ?? marketName(value);
 
     const stop = () => {
         abort_ref.current?.abort();
@@ -524,7 +637,7 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
                             {symbol
                                 ? localize('The last {{hours}} hours of {{market}} ({{symbol}})', {
                                       hours: HOURS,
-                                      market: marketName(symbol),
+                                      market: marketLabel(symbol),
                                       symbol,
                                   })
                                 : localize('The last {{hours}} hours of real ticks', { hours: HOURS })}
@@ -558,8 +671,23 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
                             </p>
                             <fieldset className='past-ticks-test__settings' disabled={phase.kind === 'running'}>
                                 <legend>{localize('Settings')}</legend>
-                                {settings.length ? (
+                                {settings.length || markets.length > 1 ? (
                                     <div className='past-ticks-test__fields'>
+                                        {markets.length > 1 && (
+                                            <label className='past-ticks-test__field past-ticks-test__field--wide'>
+                                                <span>{localize('Market')}</span>
+                                                <select
+                                                    value={symbol}
+                                                    onChange={event => setSymbol(event.target.value)}
+                                                >
+                                                    {markets.map(option => (
+                                                        <option key={option.symbol} value={option.symbol}>
+                                                            {option.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                        )}
                                         {settings.map(setting => (
                                             <label key={setting.id} className='past-ticks-test__field'>
                                                 <span>{setting.name}</span>
