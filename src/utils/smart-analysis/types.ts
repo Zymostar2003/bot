@@ -7,7 +7,7 @@ export type TSaCategory = 'volatility' | 'crash_boom' | 'step' | 'jump';
 
 export type TSaContractType = 'rise_fall' | 'even_odd' | 'over_under' | 'matches_differs';
 
-export type TSaView = 'digits' | 'atoms' | 'worm' | 'tester';
+export type TSaView = 'digits' | 'atoms' | 'worm';
 
 export type TDigitRankTier = 'top' | 'second' | 'second_bottom' | 'bottom' | 'none';
 

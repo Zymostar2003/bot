@@ -5,8 +5,8 @@ import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 
 // Faithful port of #sa-view-toggle / saSetView (reference: index-335-black-bars.html, lines
-// 4538-4580 markup, 10908-10924 logic) — switches between the Digit Stats, Atoms (digits gaining and losing share) and Last 50 views, plus the Pattern
-// test (does candle movement predict the next digit?).
+// 4538-4580 markup, 10908-10924 logic) — switches between the Digit Stats, Momentum (digits gaining and losing share)
+// and Last 50 views.
 const ViewToggle = observer(() => {
     const { smart_analysis } = useStore();
     const { active_view, setActiveView } = smart_analysis;
@@ -35,7 +35,7 @@ const ViewToggle = observer(() => {
                 onClick={() => setActiveView('atoms')}
             >
                 <AppIcon name='arrows-up-down' className='icon-text__icon' />
-                <Localize i18n_default_text='Atoms' />
+                <Localize i18n_default_text='Momentum' />
             </button>
             <button
                 type='button'
@@ -48,18 +48,6 @@ const ViewToggle = observer(() => {
             >
                 <AppIcon name='trend-up' className='icon-text__icon' color='var(--status-success)' />
                 <Localize i18n_default_text='Last 50' />
-            </button>
-            <button
-                type='button'
-                role='tab'
-                aria-selected={active_view === 'tester'}
-                className={classNames('smart-analysis-view-toggle__tab', {
-                    'smart-analysis-view-toggle__tab--active': active_view === 'tester',
-                })}
-                onClick={() => setActiveView('tester')}
-            >
-                <AppIcon name='check-circle' className='icon-text__icon' />
-                <Localize i18n_default_text='Pattern test' />
             </button>
         </div>
     );
