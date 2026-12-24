@@ -162,7 +162,7 @@
         </value>
         <statement name="DO0">
           <block type="purchase" id="buy_rise1">
-            <field name="PURCHASE_LIST">CALL</field>
+            <field name="PURCHASE_LIST">CALLE</field>
           </block>
         </statement>
         <value name="IF1">
@@ -182,7 +182,7 @@
         </value>
         <statement name="DO1">
           <block type="purchase" id="buy_rise2">
-            <field name="PURCHASE_LIST">CALL</field>
+            <field name="PURCHASE_LIST">CALLE</field>
           </block>
         </statement>
         <value name="IF2">
@@ -202,12 +202,12 @@
         </value>
         <statement name="DO2">
           <block type="purchase" id="buy_fall1">
-            <field name="PURCHASE_LIST">PUT</field>
+            <field name="PURCHASE_LIST">PUTE</field>
           </block>
         </statement>
         <statement name="ELSE">
           <block type="purchase" id="buy_fall2">
-            <field name="PURCHASE_LIST">PUT</field>
+            <field name="PURCHASE_LIST">PUTE</field>
           </block>
         </statement>
       </block>

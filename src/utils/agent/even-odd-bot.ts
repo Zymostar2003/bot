@@ -14,7 +14,8 @@ const TRADE_TYPE_OF: Record<TDigitContract, 'evenodd' | 'overunder' | 'matchesdi
 // Contracts that need a digit (the "barrier", shown as Prediction in Bot Builder).
 const needsBarrier = (contract: TDigitContract) => TRADE_TYPE_OF[contract] !== 'evenodd';
 
-// The Universal Risk Manager also trades Rise/Fall (it ships set to it); the Scanner can pick those.
+// The Universal Risk Manager also trades Rise/Fall, which the Scanner can pick (the bot ships buying Rise Equals
+// and Fall Equals: setting a contract sets its trade type as well).
 export type TBotContract = TDigitContract | 'CALL' | 'PUT';
 const isRiseFall = (contract: TBotContract): contract is 'CALL' | 'PUT' => contract === 'CALL' || contract === 'PUT';
 

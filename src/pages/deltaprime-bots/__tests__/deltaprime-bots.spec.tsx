@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { getContractTypeOptions } from '@/external/bot-skeleton/scratch/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import DeltaprimeBots from '../deltaprime-bots';
 
@@ -156,6 +157,40 @@ describe('Deltaprime Bots', () => {
         const types = Array.from(doc.querySelectorAll('block')).map(block => block.getAttribute('type'));
         expect(types).toEqual(expect.arrayContaining(['trade_definition', 'before_purchase', 'after_purchase']));
         expect(types.filter(type => type === 'purchase')).toHaveLength(4);
+    });
+
+    // Bot Builder offers a purchase block only the contracts of the bot's trade type (and, with a contract type set,
+    // that one), and swaps any other for the first it offers when it opens the bot: Rise/Fall Equals bots buying
+    // Rise would then buy Rise Equals only.
+    it.each(fs.readdirSync(XML_DIR).filter(file => file.endsWith('.xml')))(
+        '%s buys only contracts its trade type offers, so Bot Builder keeps what it buys',
+        file => {
+            const doc = parseXml(file);
+            const trade_type = doc.querySelector('field[name="TRADETYPE_LIST"]')?.textContent ?? '';
+            const contract_type = doc.querySelector('field[name="TYPE_LIST"]')?.textContent ?? '';
+            const offered = getContractTypeOptions(contract_type, trade_type).map(([, value]: string[]) => value);
+            const bought = Array.from(
+                doc.querySelectorAll(
+                    'block[type="purchase"] > field[name="PURCHASE_LIST"], block[type="purchase_pair"] > field[name^="PURCHASE_LIST"]'
+                ),
+                field => field.textContent
+            );
+            expect(bought.length).toBeGreaterThan(0);
+            bought.forEach(contract => expect(offered).toContain(contract));
+        }
+    );
+
+    it('ships the Universal Risk Manager buying Rise Equals twice, then Fall Equals twice', () => {
+        const doc = parseXml('universal-risk-manager.xml');
+        expect(doc.querySelector('field[name="TRADETYPE_LIST"]')?.textContent).toBe('callputequal');
+        expect(doc.querySelector('field[name="TYPE_LIST"]')?.textContent).toBe('both');
+        expect(
+            Array.from(
+                doc.querySelectorAll('block[type="purchase"]'),
+                block =>
+                    `${block.getAttribute('id')} ${block.querySelector(':scope > field[name="PURCHASE_LIST"]')?.textContent}`
+            )
+        ).toEqual(['buy_rise1 CALLE', 'buy_rise2 CALLE', 'buy_fall1 PUTE', 'buy_fall2 PUTE']);
     });
 
     it('lists the Universal Risk Manager first, then the standalone bots', () => {
