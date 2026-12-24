@@ -150,10 +150,50 @@ describe('past-ticks test dialog', () => {
         expect(dialog).toHaveTextContent(
             'Every win paid what Deriv offers your account for that contract and stake (2 prices asked).'
         );
+        expect(dialog).toHaveTextContent('The last run had not traded yet when the ticks ran out.');
         // The prices are fetched through the app's connection.
         const { send } = mockRunTest.mock.calls[0][0];
         await send({ ping: 1 });
         expect(mockSend).toHaveBeenCalledWith({ ping: 1 });
+    });
+
+    it('says 1 contract, 1 price and 1 trade in the singular', async () => {
+        mockStore.client.is_logged_in = false;
+        let finish: (outcome: unknown) => void = () => undefined;
+        mockRunTest.mockImplementation(({ onProgress }) => {
+            onProgress({ step: 'prices', count: 1 });
+            return new Promise(resolve => {
+                finish = resolve;
+            });
+        });
+        render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
+        await screen.findByLabelText('Take Profit');
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
+        });
+        const dialog = screen.getByRole('dialog');
+        expect(dialog).toHaveTextContent('Asking Deriv the price of 1 contract Bot 2 buys…');
+        await act(async () => {
+            finish({
+                ...DONE,
+                prices: { a: { payout: 1.4, ask_price: 1 } },
+                result: {
+                    ...DONE.result,
+                    runs: [
+                        DONE.result.runs[0],
+                        { start: 1800003024, end: 1800086000, trades: 1, profit: 0.4, ended: 'cut_off' },
+                    ],
+                },
+            });
+        });
+        await waitFor(() =>
+            expect(dialog).toHaveTextContent(
+                "Every win paid Deriv's public price for that contract and stake (1 price asked). Log in to test"
+            )
+        );
+        expect(dialog).toHaveTextContent(
+            'The last run was still going when the ticks ran out, at +0.40 USD after 1 trade.'
+        );
     });
 
     it('refuses a setting that is not a number', async () => {

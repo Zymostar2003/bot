@@ -107,10 +107,12 @@ const ProgressText = ({ progress, symbol, name }: { progress: TTestProgress | nu
     if (progress.step === 'prices') {
         return (
             <p>
-                {localize('Asking Deriv the price of {{count}} contracts {{name}} buys (each stake it uses)…', {
-                    count: progress.count,
-                    name,
-                })}
+                {progress.count === 1
+                    ? localize('Asking Deriv the price of 1 contract {{name}} buys…', { name })
+                    : localize('Asking Deriv the price of {{count}} contracts {{name}} buys (each stake it uses)…', {
+                          count: progress.count.toLocaleString(),
+                          name,
+                      })}
             </p>
         );
     }
@@ -160,6 +162,11 @@ const Results = ({ phase, name }: { phase: Extract<TPhase, { kind: 'result' }>; 
     const { result } = outcome;
     const summary = summarise(result.trades, result.runs, decimals);
     const hours = hourByHour(result.trades, decimals);
+    const prices_asked = Object.keys(outcome.prices).length;
+    const asked =
+        prices_asked === 1
+            ? localize('1 price asked')
+            : localize('{{count}} prices asked', { count: prices_asked.toLocaleString() });
     const tiles = [
         { label: localize('Profit'), value: money(summary.profit) },
         { label: localize('Trades'), value: summary.trades.toLocaleString() },
@@ -274,13 +281,20 @@ const Results = ({ phase, name }: { phase: Extract<TPhase, { kind: 'result' }>; 
                     ))}
                     {summary.cut_off_run && (
                         <li>
-                            {localize(
-                                'The last run was still going when the ticks ran out, at {{profit}} after {{trades}} trades.',
-                                {
-                                    profit: money(summary.cut_off_run.profit),
-                                    trades: summary.cut_off_run.trades.toLocaleString(),
-                                }
-                            )}
+                            {summary.cut_off_run.trades === 0
+                                ? localize('The last run had not traded yet when the ticks ran out.')
+                                : summary.cut_off_run.trades === 1
+                                  ? localize(
+                                        'The last run was still going when the ticks ran out, at {{profit}} after 1 trade.',
+                                        { profit: money(summary.cut_off_run.profit) }
+                                    )
+                                  : localize(
+                                        'The last run was still going when the ticks ran out, at {{profit}} after {{trades}} trades.',
+                                        {
+                                            profit: money(summary.cut_off_run.profit),
+                                            trades: summary.cut_off_run.trades.toLocaleString(),
+                                        }
+                                    )}
                         </li>
                     )}
                 </ul>
@@ -322,12 +336,12 @@ const Results = ({ phase, name }: { phase: Extract<TPhase, { kind: 'result' }>; 
                     <li>
                         {phase.signed_in
                             ? localize(
-                                  'Every win paid what Deriv offers your account for that contract and stake ({{count}} prices asked).',
-                                  { count: Object.keys(outcome.prices).length }
+                                  'Every win paid what Deriv offers your account for that contract and stake ({{asked}}).',
+                                  { asked }
                               )
                             : localize(
-                                  "Every win paid Deriv's public price for that contract and stake ({{count}} prices asked). Log in to test with your account's prices, which can be lower.",
-                                  { count: Object.keys(outcome.prices).length }
+                                  "Every win paid Deriv's public price for that contract and stake ({{asked}}). Log in to test with your account's prices, which can be lower.",
+                                  { asked }
                               )}
                     </li>
                     <li>
