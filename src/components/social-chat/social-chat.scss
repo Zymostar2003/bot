@@ -412,8 +412,8 @@
         border-inline-start: 3px solid transparent;
         border-radius: 0.4rem 1.2rem 1.2rem;
 
-        // Other people's messages: soft mint, apart from the blue-grey wallpaper and the white result cards.
-        background: #effcf6;
+        // Other people's messages: soft grey, apart from the blue-grey wallpaper and the white result cards.
+        background: #eceef1;
         box-shadow: 0 1px 2px rgb(15 23 42 / 14%);
         color: #0f172a;
         font: inherit;
@@ -435,8 +435,8 @@
         border-inline-start: 0;
         border-radius: 1.2rem 0.4rem 1.2rem 1.2rem;
 
-        // Your messages: teal.
-        background: linear-gradient(135deg, #0d9488, #0f766e);
+        // Your messages: purple.
+        background: linear-gradient(135deg, #7c3aed, #6d28d9);
         color: #fff;
     }
 
@@ -621,7 +621,7 @@
     }
 
     &__msg--own &__tag {
-        color: #ccfbf1;
+        color: #ede9fe;
     }
 
     &__top {
@@ -867,7 +867,7 @@
     }
 
     &__msg--own &__bubble:not(&__bubble--card) &__tick {
-        color: #99f6e4;
+        color: #ddd6fe;
     }
 
     &__bubble--card &__tick {
