@@ -103,8 +103,31 @@ const WarningLines = ({ warnings }: { warnings: TSignalWarning[] }) => (
     </>
 );
 
+// "0, 6 and 9": the sides' labels as a readable list.
+const andList = (atoms: TAtom[]) =>
+    atoms.length > 1
+        ? localize('{{first}} and {{last}}', {
+              first: atoms
+                  .slice(0, -1)
+                  .map(a => a.label)
+                  .join(', '),
+              last: atoms[atoms.length - 1].label,
+          })
+        : (atoms[0]?.label ?? '');
+
 const Reaction = ({ reading }: { reading: TAtomReading }) => {
-    const { taker, giver } = reading;
+    const { taker, giver, takers, givers } = reading;
+    // The digits: once any is moving beyond noise, the (up to) three losing share fastest and the three gaining
+    // fastest, each list strongest first.
+    if ((taker || giver) && givers.length > 1 && takers.length > 1)
+        return (
+            <p className='digit-atoms__reaction'>
+                {localize('{{givers}} are giving electrons to {{takers}}', {
+                    givers: andList(givers),
+                    takers: andList(takers),
+                })}
+            </p>
+        );
     if (taker && giver)
         return (
             <p className='digit-atoms__reaction'>

@@ -65,6 +65,27 @@ describe('readAtoms', () => {
     });
 });
 
+describe('the digits giving and taking', () => {
+    it('names up to three losing share fastest and three gaining fastest, strongest first', () => {
+        const reading = readAtoms(randomDigits(1000, 11), atomSides('digits', null));
+        const { givers, takers } = reading;
+        expect(givers.length).toBeGreaterThan(1);
+        expect(givers.length).toBeLessThanOrEqual(3);
+        expect(takers.length).toBeGreaterThan(1);
+        expect(takers.length).toBeLessThanOrEqual(3);
+        givers.forEach(a => expect(a.flow_z).toBeLessThan(0));
+        takers.forEach(a => expect(a.flow_z).toBeGreaterThan(0));
+        // The fastest of each side first, and none faster left out.
+        expect(givers.map(a => a.flow_z)).toEqual([...givers.map(a => a.flow_z)].sort((x, y) => x - y));
+        expect(takers.map(a => a.flow_z)).toEqual([...takers.map(a => a.flow_z)].sort((x, y) => y - x));
+        const rest = reading.atoms.filter(a => !givers.includes(a) && !takers.includes(a));
+        rest.forEach(a => {
+            expect(a.flow_z).toBeGreaterThanOrEqual(givers[givers.length - 1].flow_z);
+            expect(a.flow_z).toBeLessThanOrEqual(takers[takers.length - 1].flow_z);
+        });
+    });
+});
+
 describe('checkAtomFlow', () => {
     it('finds no edge on random digits', () => {
         const check = checkAtomFlow(randomDigits(1000, 11), atomSides('digits', null));
