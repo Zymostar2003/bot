@@ -54,23 +54,77 @@ export const marketOptions = (workspace: TTestWorkspace): TMarketOption[] => {
     );
 };
 
+const contractTypeBlock = (workspace: TTestWorkspace) =>
+    tradeDefinition(workspace)?.getChildByType?.('trade_definition_contracttype') ?? null;
+
+/** Whether a dropdown offers the value it holds. */
+const offersItsValue = (block: TBlock | null, field: string) => {
+    const value = block?.getFieldValue(field);
+    return (
+        !value ||
+        !!block
+            ?.getField?.(field)
+            ?.getOptions?.(false)
+            ?.some(([, option]) => option === value)
+    );
+};
+
 /**
- * The markets the bot's market block offers, once Bot Builder has filled its list: a freshly loaded bot's block gets
- * it a moment after it is made. Gives what it has (maybe nothing) if the list doesn't come within timeout_ms.
+ * Resolves once Bot Builder has filled the lists of the bot's market and contract type blocks (each offers the
+ * value the bot holds): a freshly loaded bot's blocks get them a moment after they are made. Gives up after
+ * timeout_ms, when the lists may still be empty.
  */
-export const loadedMarketOptions = async (
+export const listsFilled = async (
     workspace: TTestWorkspace,
     { timeout_ms = 5000, every_ms = 100 }: { timeout_ms?: number; every_ms?: number } = {}
-): Promise<TMarketOption[]> => {
+) => {
     const started = Date.now();
-    for (;;) {
-        const market = botMarket(workspace);
-        const options = marketOptions(workspace);
-        if (!market || options.some(option => option.symbol === market) || Date.now() - started >= timeout_ms) {
-            return options;
-        }
+    const filled = () =>
+        offersItsValue(marketBlock(workspace), 'SYMBOL_LIST') &&
+        offersItsValue(contractTypeBlock(workspace), 'TYPE_LIST');
+    while (!filled() && Date.now() - started < timeout_ms) {
         await new Promise(resolve => setTimeout(resolve, every_ms));
     }
+};
+
+const PURCHASE_BLOCKS = ['purchase', 'purchase_pair'];
+const isPurchaseChoice = (block_type: string, field_name: string) =>
+    PURCHASE_BLOCKS.includes(block_type) && field_name.startsWith('PURCHASE_LIST');
+
+/** What the bot's purchase blocks buy, in order. */
+const purchases = (workspace: TTestWorkspace) =>
+    workspace
+        .getAllBlocks(false)
+        .filter(block => PURCHASE_BLOCKS.includes(block.type) && block.isEnabled?.() !== false)
+        .flatMap(block =>
+            (block.inputList ?? []).flatMap(input =>
+                input.fieldRow
+                    .filter(field => field.name && isPurchaseChoice(block.type, field.name))
+                    .map(field => String(field.getValue()))
+            )
+        );
+
+export type TContractTypeOption = { value: string; name: string };
+export type TBotContractTypes = {
+    /** The bot's contract type: one contract, such as DIGITOVER, or 'both' when its own blocks pick one each time. */
+    value: string;
+    /** The single contracts of the bot's trade type, with Bot Builder's names: Over and Under. */
+    options: TContractTypeOption[];
+    /** What its purchase blocks buy, each once. */
+    bought: TContractTypeOption[];
+};
+
+/** The contract type set in the bot's Trade parameters block, the others of its trade type, and what it buys. */
+export const botContractTypes = (workspace: TTestWorkspace): TBotContractTypes | null => {
+    const block = contractTypeBlock(workspace);
+    if (!block) return null;
+    const options = (block.getField?.('TYPE_LIST')?.getOptions?.(false) ?? []).flatMap(([name, value]) =>
+        typeof name === 'string' && name && value && value !== 'both' && value !== 'na' ? [{ value, name }] : []
+    );
+    const bought = Array.from(new Set(purchases(workspace)))
+        .filter(value => value && value !== 'na')
+        .map(value => ({ value, name: options.find(option => option.value === value)?.name ?? value }));
+    return { value: block.getFieldValue('TYPE_LIST') ?? '', options, bought };
 };
 
 /** The kind of contract the bot buys, from its trade type block (digits, Over/Under), and the market group it is in. */
@@ -125,8 +179,11 @@ export const offersTradeType = async (
     return trade_types.some(([, value]) => value === trade.trade_type);
 };
 
-/** Every field of every block but the market itself: what a change of market must leave as it was. */
-const everythingButTheMarket = (workspace: TTestWorkspace) =>
+/** The fields a change may set: [block type, field name]. */
+type TMayChange = (block_type: string, field_name: string) => boolean;
+
+/** Every field of every block but those the change may set: what it must leave as it was. */
+const everythingBut = (workspace: TTestWorkspace, may_change: TMayChange) =>
     JSON.stringify(
         workspace
             .getAllBlocks(false)
@@ -135,11 +192,7 @@ const everythingButTheMarket = (workspace: TTestWorkspace) =>
                 block.type,
                 (block.inputList ?? []).flatMap(input =>
                     input.fieldRow
-                        .filter(
-                            field =>
-                                field.name &&
-                                !(block.type === 'trade_definition_market' && field.name === 'SYMBOL_LIST')
-                        )
+                        .filter(field => field.name && !may_change(block.type, field.name))
                         .map(field => [field.name, field.getValue()])
                 ),
             ])
@@ -166,57 +219,121 @@ const settle = (workspace: TTestWorkspace, quiet_ms: number, max_ms: number) =>
         workspace.addChangeListener?.(listener);
     });
 
-export type TMarketChange = 'unchanged' | 'changed' | 'refused' | 'put_back' | 'changed_more';
+export type TBotChange = 'unchanged' | 'changed' | 'refused' | 'put_back' | 'changed_more';
+type TChangeOptions = { restore?: () => Promise<unknown>; quiet_ms?: number; max_ms?: number };
+type TChange = {
+    may_change: TMayChange;
+    /** Makes the change; false when Bot Builder doesn't take it. */
+    apply: () => boolean;
+    /** The bot as the change wants it. */
+    done: () => boolean;
+    /** The bot as it was before. */
+    undone: () => boolean;
+};
 
 /**
- * Sets the bot's market as loading the bot with that market would, and waits for Bot Builder's blocks to finish
- * updating for it (trade types, durations). The change is in a "dbot-load" event group, as Bot Builder's own loads
- * are: its blocks then keep the bot's other choices (contract type, duration, prediction), where a market picked by
- * hand resets them, the contract type to "Both".
- * Should Bot Builder change anything else all the same, `restore` (loading the bot as it was) puts it back:
- * 'put_back' once it is exactly as before, 'changed_more' when it isn't.
+ * Makes one change to the bot, waits for Bot Builder's blocks to finish updating for it, and checks that only the
+ * fields `may_change` names changed: then 'changed'. Should Bot Builder change anything else all the same,
+ * `restore` (loading the bot as it was) puts it back: 'put_back' once it is exactly as before, 'changed_more' when
+ * it isn't.
  */
-export const changeMarket = async (
+const changeBot = async (
     workspace: TTestWorkspace,
-    symbol: string,
-    {
-        restore,
-        quiet_ms = 500,
-        max_ms = 10000,
-    }: { restore?: () => Promise<unknown>; quiet_ms?: number; max_ms?: number } = {}
-): Promise<TMarketChange> => {
-    const block = marketBlock(workspace);
-    if (!block) return 'refused';
-    const old_symbol = block.getFieldValue('SYMBOL_LIST');
-    if (old_symbol === symbol) return 'unchanged';
-    if (!marketOptions(workspace).some(option => option.symbol === symbol)) return 'refused';
-    const before = everythingButTheMarket(workspace);
-    const events = (window as unknown as { Blockly?: { Events?: { setGroup: (group: string | boolean) => void } } })
-        .Blockly?.Events;
-    events?.setGroup(`dbot-load-past-ticks-${Date.now()}`);
-    try {
-        block.setFieldValue(symbol, 'SYMBOL_LIST');
-    } finally {
-        events?.setGroup(false);
-    }
-    if (block.getFieldValue('SYMBOL_LIST') !== symbol) return 'refused';
+    { may_change, apply, done, undone }: TChange,
+    { restore, quiet_ms = 500, max_ms = 10000 }: TChangeOptions
+): Promise<TBotChange> => {
+    const before = everythingBut(workspace, may_change);
+    if (!apply()) return 'refused';
     await settle(workspace, quiet_ms, max_ms);
-    if (everythingButTheMarket(workspace) === before) {
-        const market = botMarket(workspace);
-        if (market === symbol) return 'changed';
-        // Bot Builder put the bot's own market back, and nothing else changed.
-        if (market === old_symbol) return 'refused';
+    if (everythingBut(workspace, may_change) === before) {
+        if (done()) return 'changed';
+        // Bot Builder put back what the bot had, and nothing else changed.
+        if (undone()) return 'refused';
     }
     if (restore) {
         try {
             await restore();
             await settle(workspace, quiet_ms, max_ms);
-            if (botMarket(workspace) === old_symbol && everythingButTheMarket(workspace) === before) return 'put_back';
+            if (undone() && everythingBut(workspace, may_change) === before) return 'put_back';
         } catch {
             // Not put back: 'changed_more' says so.
         }
     }
     return 'changed_more';
+};
+
+/**
+ * Sets the bot's market as loading the bot with that market would. The change is in a "dbot-load" event group, as
+ * Bot Builder's own loads are: its blocks then keep the bot's other choices (contract type, duration, prediction),
+ * where a market picked by hand resets them, the contract type to "Both".
+ */
+export const changeMarket = async (
+    workspace: TTestWorkspace,
+    symbol: string,
+    options: TChangeOptions = {}
+): Promise<TBotChange> => {
+    const block = marketBlock(workspace);
+    if (!block) return 'refused';
+    const old_symbol = block.getFieldValue('SYMBOL_LIST');
+    if (old_symbol === symbol) return 'unchanged';
+    if (!marketOptions(workspace).some(option => option.symbol === symbol)) return 'refused';
+    return changeBot(
+        workspace,
+        {
+            may_change: (type, name) => type === 'trade_definition_market' && name === 'SYMBOL_LIST',
+            apply: () => {
+                const events = (
+                    window as unknown as { Blockly?: { Events?: { setGroup: (group: string | boolean) => void } } }
+                ).Blockly?.Events;
+                events?.setGroup(`dbot-load-past-ticks-${Date.now()}`);
+                try {
+                    block.setFieldValue(symbol, 'SYMBOL_LIST');
+                } finally {
+                    events?.setGroup(false);
+                }
+                return block.getFieldValue('SYMBOL_LIST') === symbol;
+            },
+            done: () => botMarket(workspace) === symbol,
+            undone: () => botMarket(workspace) === old_symbol,
+        },
+        options
+    );
+};
+
+/**
+ * Sets the bot's contract type as picking it in its Trade parameters block does: Bot Builder then switches its
+ * purchase blocks to it, since one contract type leaves them nothing else to buy (Over to Under: every purchase
+ * buys Under). Only for a bot of one contract type, to another of its trade type ('refused' otherwise): a bot set
+ * to "Both" picks the contract in its own blocks.
+ */
+export const changeContractType = async (
+    workspace: TTestWorkspace,
+    contract_type: string,
+    options: TChangeOptions = {}
+): Promise<TBotChange> => {
+    const block = contractTypeBlock(workspace);
+    const types = botContractTypes(workspace);
+    if (!block || !types) return 'refused';
+    const old_type = types.value;
+    if (old_type === contract_type) return 'unchanged';
+    if (old_type === 'both' || !types.options.some(option => option.value === contract_type)) return 'refused';
+    const bought_before = JSON.stringify(purchases(workspace));
+    const contractType = () => contractTypeBlock(workspace)?.getFieldValue('TYPE_LIST');
+    return changeBot(
+        workspace,
+        {
+            may_change: (type, name) =>
+                (type === 'trade_definition_contracttype' && name === 'TYPE_LIST') || isPurchaseChoice(type, name),
+            apply: () => {
+                block.setFieldValue(contract_type, 'TYPE_LIST');
+                return block.getFieldValue('TYPE_LIST') === contract_type;
+            },
+            done: () =>
+                contractType() === contract_type && purchases(workspace).every(bought => bought === contract_type),
+            undone: () => contractType() === old_type && JSON.stringify(purchases(workspace)) === bought_before,
+        },
+        options
+    );
 };
 
 /**

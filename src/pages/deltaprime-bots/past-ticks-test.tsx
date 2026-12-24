@@ -6,15 +6,21 @@ import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
 import ApiHelpers from '@/external/bot-skeleton/services/api/api-helpers';
 import { useStore } from '@/hooks/useStore';
+import { isSameBot } from '@/utils/agent/even-odd-bot';
 import {
+    botContractTypes,
     botMarket,
     botTradeType,
+    changeContractType,
     changeMarket,
     changeSetting,
     generateTestCode,
-    loadedMarketOptions,
+    listsFilled,
+    marketOptions,
     offersTradeType,
     readSettings,
+    TBotChange,
+    TBotContractTypes,
     TBotSetting,
     TContractsFor,
     TMarketOption,
@@ -30,9 +36,10 @@ import { loadBotIntoBuilder, workspaceXml } from './open-bot';
 import PastTicksChart from './past-ticks-chart';
 import './past-ticks-test.scss';
 
-// "Test on past ticks": opens a Deltaprime bot in Bot Builder (as Load bot does), lets the user change the numbers
-// it starts with and its market, and replays its own code on the market's last 24 hours of ticks at Deriv's prices
-// (utils/past-ticks). Nothing is bought; the results say what the bot would have done.
+// "Test on past ticks": opens a Deltaprime bot in Bot Builder (as Load bot does), or takes the user's copy already
+// there, lets the user change the numbers it starts with, its market and its contract type, and replays its own code
+// on the market's last 24 hours of ticks at Deriv's prices (utils/past-ticks). Nothing is bought; the results say
+// what the bot would have done.
 
 const HOURS = 24;
 const MINUS = '\u2212';
@@ -108,6 +115,8 @@ type TPhase =
           kind: 'result';
           outcome: TTestOutcome;
           symbol: string;
+          /** The contract type tested, for a bot of one contract type. */
+          contract?: string;
           settings: { name: string; value: number }[];
           signed_in: boolean;
           currency: string;
@@ -224,10 +233,13 @@ const Results = ({ phase, name }: { phase: Extract<TPhase, { kind: 'result' }>; 
                     ticks: outcome.ticks.count.toLocaleString(),
                 })}
             </p>
-            {phase.settings.length > 0 && (
+            {(phase.settings.length > 0 || phase.contract) && (
                 <p className='past-ticks-test__span'>
                     {localize('Settings tested: {{settings}}', {
-                        settings: phase.settings.map(({ name: setting, value }) => `${setting} ${value}`).join(' · '),
+                        settings: [
+                            ...(phase.contract ? [`${localize('Contract type')} ${phase.contract}`] : []),
+                            ...phase.settings.map(({ name: setting, value }) => `${setting} ${value}`),
+                        ].join(' · '),
                     })}
                 </p>
             )}
@@ -391,7 +403,7 @@ type TProps = { bot: TDeltaprimeBot; onClose: () => void };
 
 const PastTicksTest = observer(({ bot, onClose }: TProps) => {
     const store = useStore();
-    const { client, run_panel, dashboard } = store;
+    const { client, run_panel, dashboard, save_modal } = store;
     const dbot = store.dbot as TTestDbot;
     const [phase, setPhase] = React.useState<TPhase>({ kind: 'opening' });
     const [settings, setSettings] = React.useState<TBotSetting[]>([]);
@@ -399,10 +411,62 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
     // The market to test: the bot's own until the user picks another of the markets its market block offers.
     const [symbol, setSymbol] = React.useState('');
     const [markets, setMarkets] = React.useState<TMarketOption[]>([]);
+    // The contract type to test: the bot's own until the user picks another of its trade type.
+    const [contract, setContract] = React.useState('');
+    const [contract_types, setContractTypes] = React.useState<TBotContractTypes | null>(null);
+    // The user's own copy in Bot Builder is tested, with what they changed in it, rather than the bot's file.
+    const [own_copy, setOwnCopy] = React.useState(false);
     const abort_ref = React.useRef<AbortController | null>(null);
     const sheet_ref = React.useRef<HTMLElement | null>(null);
+    const mounted_ref = React.useRef(true);
+    React.useEffect(() => {
+        mounted_ref.current = true;
+        return () => {
+            mounted_ref.current = false;
+        };
+    }, []);
 
-    // Opens the bot in Bot Builder, the workspace Run uses, and reads its settings. A running bot is left alone.
+    // The name Bot Builder has for the bot it holds: this bot's, or the Scanner's "Universal Risk Manager (OVER 3)".
+    const builderName = () => save_modal?.bot_name || bot.name;
+
+    // Bot Builder holding this bot already (its name, and every variable of its file): the user's copy.
+    const isOwnCopy = (template: string) => {
+        const name = save_modal?.bot_name ?? '';
+        return (name === bot.name || name.startsWith(`${bot.name} (`)) && isSameBot(workspaceXml(), template);
+    };
+
+    // Reads the bot in Bot Builder into the dialog, once Bot Builder has filled its lists: false when it's gone.
+    const readBot = async (workspace: TTestWorkspace, gone: () => boolean) => {
+        await listsFilled(workspace);
+        if (gone()) return false;
+        const found = readSettings(workspace);
+        setSettings(found);
+        setValues(Object.fromEntries(found.map(setting => [setting.id, String(setting.value)])));
+        const market = botMarket(workspace) ?? '';
+        const offered = marketOptions(workspace);
+        setSymbol(market);
+        setMarkets(
+            market && !offered.some(option => option.symbol === market)
+                ? [{ symbol: market, name: marketName(market) }, ...offered]
+                : offered
+        );
+        const types = botContractTypes(workspace);
+        setContract(types?.value ?? '');
+        setContractTypes(types);
+        return true;
+    };
+
+    const cannotOpen = (e: unknown) =>
+        setPhase({
+            kind: 'blocked',
+            message: localize('Could not open {{name}} in Bot Builder: {{error}}', {
+                name: bot.name,
+                error: (e as Error)?.message ?? String(e),
+            }),
+        });
+
+    // Opens the bot in Bot Builder, the workspace Run uses, unless the user's copy is there already, and reads its
+    // settings. A running bot is left alone.
     React.useEffect(() => {
         let gone = false;
         (async () => {
@@ -417,32 +481,16 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
                 return;
             }
             try {
-                await loadBotIntoBuilder(await bot.loadXml(), bot.name, { quiet: true });
+                const template = await bot.loadXml();
+                const own = isOwnCopy(template);
+                if (!own) await loadBotIntoBuilder(template, bot.name, { quiet: true });
                 const workspace = workspaceNow();
                 if (!workspace) throw new Error(localize('Bot Builder is not ready yet.'));
                 if (gone) return;
-                const found = readSettings(workspace);
-                setSettings(found);
-                setValues(Object.fromEntries(found.map(setting => [setting.id, String(setting.value)])));
-                const market = botMarket(workspace) ?? '';
-                const offered = await loadedMarketOptions(workspace);
-                if (gone) return;
-                setSymbol(market);
-                setMarkets(
-                    market && !offered.some(option => option.symbol === market)
-                        ? [{ symbol: market, name: marketName(market) }, ...offered]
-                        : offered
-                );
-                setPhase({ kind: 'ready' });
+                setOwnCopy(own);
+                if (await readBot(workspace, () => gone)) setPhase({ kind: 'ready' });
             } catch (e) {
-                if (!gone)
-                    setPhase({
-                        kind: 'blocked',
-                        message: localize('Could not open {{name}} in Bot Builder: {{error}}', {
-                            name: bot.name,
-                            error: (e as Error)?.message ?? String(e),
-                        }),
-                    });
+                if (!gone) cannotOpen(e);
             }
         })();
         return () => {
@@ -451,6 +499,21 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // Replaces the user's copy in Bot Builder with the bot as its file has it, as Load bot does.
+    const startAfresh = async () => {
+        setPhase({ kind: 'opening' });
+        try {
+            await loadBotIntoBuilder(await bot.loadXml(), bot.name, { quiet: true });
+            const workspace = workspaceNow();
+            if (!workspace) throw new Error(localize('Bot Builder is not ready yet.'));
+            if (!mounted_ref.current) return;
+            setOwnCopy(false);
+            if (await readBot(workspace, () => !mounted_ref.current)) setPhase({ kind: 'ready' });
+        } catch (e) {
+            if (mounted_ref.current) cannotOpen(e);
+        }
+    };
 
     // Closes on Escape; the page behind doesn't scroll while the test is open.
     React.useEffect(() => {
@@ -502,6 +565,36 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
             setPhase({ kind: 'ready', error });
         };
         setPhase({ kind: 'running', progress: null });
+        // Loading the bot as it was just before a change, should Bot Builder change more than was asked.
+        const restoreTo = (xml: string | null) =>
+            xml ? () => loadBotIntoBuilder(xml, builderName(), { quiet: true }) : undefined;
+        // Says what stopped a change of `setting`, if one did ('changed' and 'unchanged' go on).
+        const stopped = (change: TBotChange, setting: string, value: string) => {
+            if (change === 'changed' || change === 'unchanged') return false;
+            if (change === 'changed_more') {
+                // Said even after Stop (unless another test has started since): the bot isn't as it was.
+                if (!controller.signal.aborted || !abort_ref.current) {
+                    abort_ref.current = null;
+                    setPhase({
+                        kind: 'ready',
+                        error: localize(
+                            'Changing the {{setting}} to {{value}} made Bot Builder change other parts of {{name}} too, and the test could not put them back. Load {{name}} again before you run it.',
+                            { setting, value, name: bot.name }
+                        ),
+                    });
+                }
+                return true;
+            }
+            fail(
+                change === 'refused'
+                    ? localize('Bot Builder did not take {{value}} as the {{setting}}.', { setting, value })
+                    : localize(
+                          'Changing the {{setting}} to {{value}} made Bot Builder change other parts of {{name}} too, so the test put {{name}} back as it was. Pick another {{setting}}.',
+                          { setting, value, name: bot.name }
+                      )
+            );
+            return true;
+        };
         // Another market: set in the bot's market block, as loading the bot with it would, so Run trades it too.
         if (symbol && symbol !== botMarket(workspace)) {
             const market_name = marketLabel(symbol);
@@ -529,38 +622,15 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
                     return;
                 }
             }
-            const xml = workspaceXml();
-            const change = await changeMarket(workspace, symbol, {
-                restore: xml ? () => loadBotIntoBuilder(xml, bot.name, { quiet: true }) : undefined,
-            });
-            if (change === 'changed_more') {
-                // Said even after Stop (unless another test has started since): the bot isn't as it was.
-                if (!controller.signal.aborted || !abort_ref.current) {
-                    abort_ref.current = null;
-                    setPhase({
-                        kind: 'ready',
-                        error: localize(
-                            'Changing the market to {{market}} made Bot Builder change other parts of {{name}} too, and the test could not put them back. Load {{name}} again before you run it.',
-                            { market: market_name, name: bot.name }
-                        ),
-                    });
-                }
-                return;
-            }
+            const change = await changeMarket(workspace, symbol, { restore: restoreTo(workspaceXml()) });
+            if (stopped(change, localize('market'), market_name)) return;
             if (controller.signal.aborted) return;
-            if (change === 'refused') {
-                fail(localize('Bot Builder did not take {{market}} as the market.', { market: market_name }));
-                return;
-            }
-            if (change === 'put_back') {
-                fail(
-                    localize(
-                        'Changing the market to {{market}} made Bot Builder change other parts of {{name}} too, so the test put {{name}} back as it was. Pick another market.',
-                        { market: market_name, name: bot.name }
-                    )
-                );
-                return;
-            }
+        }
+        // Another contract type: set in the bot's Trade parameters block, as picking it there would.
+        if (contract && contract_types && contract !== botContractTypes(workspace)?.value) {
+            const change = await changeContractType(workspace, contract, { restore: restoreTo(workspaceXml()) });
+            if (stopped(change, localize('contract type'), contractLabel(contract))) return;
+            if (controller.signal.aborted) return;
         }
         // The same checks Run makes before it starts a bot (errors, missing blocks, stray blocks).
         if (!dbot.shouldRunBot()) {
@@ -601,10 +671,26 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
         });
         if (controller.signal.aborted) return;
         abort_ref.current = null;
-        setPhase({ kind: 'result', outcome, symbol: market, settings: used, signed_in, currency, decimals });
+        const tested = botContractTypes(workspace);
+        setPhase({
+            kind: 'result',
+            outcome,
+            symbol: market,
+            contract: tested && tested.value !== 'both' ? contractLabel(tested.value) : undefined,
+            settings: used,
+            signed_in,
+            currency,
+            decimals,
+        });
     };
 
     const marketLabel = (value: string) => markets.find(option => option.symbol === value)?.name ?? marketName(value);
+    const contractLabel = (value: string) =>
+        contract_types?.options.find(option => option.value === value)?.name ?? value;
+    // A bot of one contract type can be tested with another of its trade type (Over or Under); a bot set to "Both"
+    // picks the contract in its own blocks.
+    const can_pick_contract = !!contract_types && contract_types.value !== 'both' && contract_types.options.length > 1;
+    const picks_itself = contract_types?.value === 'both' && contract_types.bought.length > 0;
 
     const stop = () => {
         abort_ref.current?.abort();
@@ -664,14 +750,24 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
                     {(phase.kind === 'ready' || phase.kind === 'running') && (
                         <>
                             <p className='past-ticks-test__intro'>
-                                {localize(
-                                    '{{name}} is open in Bot Builder. The test replays its own code on the last {{hours}} hours of real ticks, with Deriv’s prices for every stake it uses, and shows what would have happened. Nothing is bought.',
-                                    { name: bot.name, hours: HOURS }
-                                )}
+                                {own_copy
+                                    ? localize(
+                                          '{{name}} is tested as it is in Bot Builder, with any changes you made there. The test replays its code on the last {{hours}} hours of real ticks, with Deriv’s prices for every stake it uses, and shows what would have happened. Nothing is bought.',
+                                          { name: bot.name, hours: HOURS }
+                                      )
+                                    : localize(
+                                          '{{name}} is open in Bot Builder. The test replays its own code on the last {{hours}} hours of real ticks, with Deriv’s prices for every stake it uses, and shows what would have happened. Nothing is bought.',
+                                          { name: bot.name, hours: HOURS }
+                                      )}
                             </p>
+                            {own_copy && phase.kind === 'ready' && (
+                                <button type='button' className='past-ticks-test__link' onClick={startAfresh}>
+                                    {localize('Start from {{name}} as it comes instead', { name: bot.name })}
+                                </button>
+                            )}
                             <fieldset className='past-ticks-test__settings' disabled={phase.kind === 'running'}>
                                 <legend>{localize('Settings')}</legend>
-                                {settings.length || markets.length > 1 ? (
+                                {settings.length || markets.length > 1 || can_pick_contract || picks_itself ? (
                                     <div className='past-ticks-test__fields'>
                                         {markets.length > 1 && (
                                             <label className='past-ticks-test__field past-ticks-test__field--wide'>
@@ -687,6 +783,34 @@ const PastTicksTest = observer(({ bot, onClose }: TProps) => {
                                                     ))}
                                                 </select>
                                             </label>
+                                        )}
+                                        {can_pick_contract && (
+                                            <label className='past-ticks-test__field'>
+                                                <span>{localize('Contract type')}</span>
+                                                <select
+                                                    value={contract}
+                                                    onChange={event => setContract(event.target.value)}
+                                                >
+                                                    {contract_types!.options.map(option => (
+                                                        <option key={option.value} value={option.value}>
+                                                            {option.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                        )}
+                                        {picks_itself && (
+                                            <p className='past-ticks-test__field past-ticks-test__field--wide past-ticks-test__note'>
+                                                {localize(
+                                                    'Contract type: {{name}}’s own blocks choose it ({{choices}}), so there is none to set here.',
+                                                    {
+                                                        name: bot.name,
+                                                        choices: contract_types!.bought
+                                                            .map(option => option.name)
+                                                            .join(', '),
+                                                    }
+                                                )}
+                                            </p>
                                         )}
                                         {settings.map(setting => (
                                             <label key={setting.id} className='past-ticks-test__field'>

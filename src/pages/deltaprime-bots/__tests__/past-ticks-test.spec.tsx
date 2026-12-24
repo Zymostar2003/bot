@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import PastTicksTest from '../past-ticks-test';
 
 jest.mock('@deriv-com/translations', () => ({
@@ -10,6 +10,7 @@ const mockStore = {
     client: { is_logged_in: true, currency: 'USD', balance: '250.00' },
     run_panel: { is_running: false },
     dashboard: { setActiveTab: jest.fn() },
+    save_modal: { bot_name: '' },
     dbot: { shouldRunBot: jest.fn(() => true), generateCode: jest.fn() },
 };
 jest.mock('@/hooks/useStore', () => ({ useStore: () => mockStore }));
@@ -20,6 +21,8 @@ jest.mock('../open-bot', () => ({
     loadBotIntoBuilder: (...args: unknown[]) => mockLoadBot(...args),
     workspaceXml: () => '<bot as it was/>',
 }));
+const mockIsSameBot = jest.fn();
+jest.mock('@/utils/agent/even-odd-bot', () => ({ isSameBot: (...args: unknown[]) => mockIsSameBot(...args) }));
 
 const mockSend = jest.fn();
 jest.mock('@/external/bot-skeleton', () => ({
@@ -40,8 +43,18 @@ jest.mock('@/external/bot-skeleton/services/api/api-helpers', () => ({
 }));
 
 const mockChangeSetting = jest.fn((_workspace: unknown, _id: string, value: number) => value);
-const mockBotBuilder = { market: 'R_25' };
+const OVER = { value: 'DIGITOVER', name: 'Over' };
+const UNDER = { value: 'DIGITUNDER', name: 'Under' };
+const mockBotBuilder = {
+    market: 'R_25',
+    contract_types: { value: 'DIGITOVER', options: [OVER, UNDER], bought: [OVER] } as {
+        value: string;
+        options: { value: string; name: string }[];
+        bought: { value: string; name: string }[];
+    },
+};
 const mockChangeMarket = jest.fn();
+const mockChangeContractType = jest.fn();
 const mockOffersTradeType = jest.fn();
 const OVER_UNDER = {
     market: 'synthetic_index',
@@ -56,12 +69,15 @@ jest.mock('@/utils/past-ticks/bot-workspace', () => ({
         { id: 'sl', name: 'Stop Loss', value: 10 },
     ],
     botMarket: () => mockBotBuilder.market,
-    loadedMarketOptions: async () => [
+    listsFilled: async () => undefined,
+    marketOptions: () => [
         { symbol: 'R_10', name: 'Volatility 10 Index' },
         { symbol: 'R_25', name: 'Volatility 25 Index' },
         { symbol: '1HZ100V', name: 'Volatility 100 (1s) Index' },
         { symbol: 'RB100', name: 'Range Break 100 Index' },
     ],
+    botContractTypes: () => mockBotBuilder.contract_types,
+    changeContractType: (...args: unknown[]) => mockChangeContractType(...args),
     botTradeType: () => OVER_UNDER,
     offersTradeType: (...args: unknown[]) => mockOffersTradeType(...args),
     changeMarket: (...args: unknown[]) => mockChangeMarket(...args),
@@ -144,6 +160,13 @@ describe('past-ticks test dialog', () => {
             return 'changed';
         });
         mockOffersTradeType.mockResolvedValue(true);
+        mockBotBuilder.contract_types = { value: 'DIGITOVER', options: [OVER, UNDER], bought: [OVER] };
+        mockChangeContractType.mockImplementation(async (_workspace: unknown, value: string) => {
+            mockBotBuilder.contract_types = { ...mockBotBuilder.contract_types, value };
+            return 'changed';
+        });
+        mockIsSameBot.mockReturnValue(false);
+        mockStore.save_modal.bot_name = '';
     });
 
     /** Opens the test, picks `symbol` as the market and starts the test. */
@@ -191,7 +214,7 @@ describe('past-ticks test dialog', () => {
         );
         const dialog = screen.getByRole('dialog');
         await waitFor(() => expect(dialog).toHaveTextContent('+1.31 USD'));
-        expect(dialog).toHaveTextContent('Settings tested: Take Profit 5 · Stop Loss 10');
+        expect(dialog).toHaveTextContent('Settings tested: Contract type Over · Take Profit 5 · Stop Loss 10');
         expect(dialog).toHaveTextContent('66.7%');
         expect(dialog).toHaveTextContent('It stopped with the message “Kichele” once.');
         expect(dialog).toHaveTextContent(
@@ -247,12 +270,11 @@ describe('past-ticks test dialog', () => {
         render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
         const market = await screen.findByLabelText('Market');
         expect(market).toHaveValue('R_25');
-        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
-            'Volatility 10 Index',
-            'Volatility 25 Index',
-            'Volatility 100 (1s) Index',
-            'Range Break 100 Index',
-        ]);
+        expect(
+            within(market)
+                .getAllByRole('option')
+                .map(option => option.textContent)
+        ).toEqual(['Volatility 10 Index', 'Volatility 25 Index', 'Volatility 100 (1s) Index', 'Range Break 100 Index']);
         fireEvent.change(market, { target: { value: '1HZ100V' } });
         const dialog = screen.getByRole('dialog');
         expect(dialog).toHaveTextContent('The last 24 hours of Volatility 100 (1s) Index (1HZ100V)');
@@ -358,6 +380,95 @@ describe('past-ticks test dialog', () => {
         expect(mockRunTest).not.toHaveBeenCalled();
     });
 
+    it('tests another contract type of its trade type, set in the bot as Run buys it', async () => {
+        render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
+        const contract = await screen.findByLabelText('Contract type');
+        expect(contract).toHaveValue('DIGITOVER');
+        fireEvent.change(contract, { target: { value: 'DIGITUNDER' } });
+        expect(mockChangeContractType).not.toHaveBeenCalled();
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
+        });
+        expect(mockChangeContractType).toHaveBeenCalledWith({ id: 'main' }, 'DIGITUNDER', expect.any(Object));
+        expect(mockChangeMarket).not.toHaveBeenCalled();
+        expect(mockRunTest).toHaveBeenCalled();
+        expect(
+            await screen.findByText('Settings tested: Contract type Under · Take Profit 3 · Stop Loss 10')
+        ).toBeInTheDocument();
+    });
+
+    it('stops, and says so, when changing the contract type changed more of the bot', async () => {
+        mockChangeContractType.mockResolvedValue('put_back');
+        render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
+        fireEvent.change(await screen.findByLabelText('Contract type'), { target: { value: 'DIGITUNDER' } });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
+        });
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'Changing the contract type to Under made Bot Builder change other parts of Bot 2 too, so the test put Bot 2 back as it was. Pick another contract type.'
+        );
+        expect(mockRunTest).not.toHaveBeenCalled();
+    });
+
+    it('says why a bot whose blocks pick the contract has none to set', async () => {
+        mockBotBuilder.contract_types = { value: 'both', options: [OVER, UNDER], bought: [OVER, UNDER] };
+        render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
+        expect(
+            await screen.findByText(
+                'Contract type: Bot 2’s own blocks choose it (Over, Under), so there is none to set here.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.queryByLabelText('Contract type')).toBeNull();
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
+        });
+        expect(mockChangeContractType).not.toHaveBeenCalled();
+        expect(await screen.findByText('Settings tested: Take Profit 3 · Stop Loss 10')).toBeInTheDocument();
+    });
+
+    it('tests your copy in Bot Builder as it is, with your changes, and can start from the bot as it comes', async () => {
+        mockStore.save_modal.bot_name = 'Bot 2';
+        mockIsSameBot.mockReturnValue(true);
+        render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
+        const dialog = await screen.findByRole('dialog');
+        await waitFor(() =>
+            expect(dialog).toHaveTextContent(
+                'Bot 2 is tested as it is in Bot Builder, with any changes you made there.'
+            )
+        );
+        expect(mockIsSameBot).toHaveBeenCalledWith('<bot as it was/>', '<xml/>');
+        expect(mockLoadBot).not.toHaveBeenCalled();
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Start from Bot 2 as it comes instead' }));
+        });
+        expect(mockLoadBot).toHaveBeenCalledWith('<xml/>', 'Bot 2', { quiet: true });
+        await waitFor(() => expect(dialog).toHaveTextContent('Bot 2 is open in Bot Builder.'));
+        expect(screen.queryByRole('button', { name: 'Start from Bot 2 as it comes instead' })).toBeNull();
+    });
+
+    it("takes the copy the Scanner set up, and puts it back under Bot Builder's name for it", async () => {
+        mockStore.save_modal.bot_name = 'Bot 2 (OVER 3)';
+        mockIsSameBot.mockReturnValue(true);
+        mockChangeMarket.mockImplementation(async () => 'changed');
+        render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
+        fireEvent.change(await screen.findByLabelText('Market'), { target: { value: 'R_10' } });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
+        });
+        expect(mockLoadBot).not.toHaveBeenCalled();
+        await mockChangeMarket.mock.calls[0][2].restore();
+        expect(mockLoadBot).toHaveBeenCalledWith('<bot as it was/>', 'Bot 2 (OVER 3)', { quiet: true });
+    });
+
+    it('loads the bot when Bot Builder holds another one, even one with the same variables', async () => {
+        mockStore.save_modal.bot_name = 'Even/Odd Switcher';
+        mockIsSameBot.mockReturnValue(true);
+        render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
+        await screen.findByLabelText('Market');
+        expect(mockLoadBot).toHaveBeenCalledWith('<xml/>', 'Bot 2', { quiet: true });
+        expect(screen.getByRole('dialog')).toHaveTextContent('Bot 2 is open in Bot Builder.');
+    });
+
     it("doesn't touch the market when the bot's own is tested", async () => {
         render(<PastTicksTest bot={BOT} onClose={jest.fn()} />);
         await screen.findByLabelText('Market');
@@ -366,6 +477,7 @@ describe('past-ticks test dialog', () => {
         });
         expect(mockOffersTradeType).not.toHaveBeenCalled();
         expect(mockChangeMarket).not.toHaveBeenCalled();
+        expect(mockChangeContractType).not.toHaveBeenCalled();
         expect(mockRunTest).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'R_25' }));
     });
 

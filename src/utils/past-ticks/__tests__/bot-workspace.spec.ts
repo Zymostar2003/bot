@@ -1,10 +1,12 @@
 import {
+    botContractTypes,
     botMarket,
     botTradeType,
+    changeContractType,
     changeMarket,
     changeSetting,
     generateTestCode,
-    loadedMarketOptions,
+    listsFilled,
     marketOptions,
     offersTradeType,
     readSettings,
@@ -28,6 +30,7 @@ type TFakeBlock = {
     options?: Record<string, [string, string][]>;
 };
 type TEvent = { isUiEvent?: boolean };
+type TFieldChange = (block: TFakeBlock, name: string) => void;
 const makeWorkspace = (
     blocks: TFakeBlock[],
     variables: Record<string, string>,
@@ -177,6 +180,61 @@ const onR25 = (onFieldChange?: (block: TFakeBlock, name: string) => void) => {
     return { workspace: makeWorkspace([definition], {}, { onFieldChange }), market, trade_type, duration };
 };
 
+const OVER_UNDER: [string, string][] = [
+    ['Both', 'both'],
+    ['Over', 'DIGITOVER'],
+    ['Under', 'DIGITUNDER'],
+];
+/**
+ * A bot that buys Over only, as Bot 2 does: its contract type set to Over, and two purchase blocks buying it, with
+ * a duration of 1 tick. Bot Builder's purchase blocks follow the contract type: `follow` stands in for them.
+ */
+const overBot = ({ follow = true, onFieldChange }: { follow?: boolean; onFieldChange?: TFieldChange } = {}) => {
+    const market = block('trade_definition_market', { SYMBOL_LIST: 'R_25' });
+    market.options = { SYMBOL_LIST: CONTINUOUS_INDICES };
+    const contract_type = block('trade_definition_contracttype', { TYPE_LIST: 'DIGITOVER' });
+    contract_type.options = { TYPE_LIST: OVER_UNDER };
+    const buy = () => {
+        const purchase = block('purchase', { PURCHASE_LIST: 'DIGITOVER' });
+        purchase.options = { PURCHASE_LIST: OVER_UNDER.slice(1) };
+        return purchase;
+    };
+    const purchases = [buy(), buy()];
+    const duration = block('math_number_positive', { NUM: '1' });
+    const trade_options = block('trade_definition_tradeoptions', { DURATIONTYPE_LIST: 't' }, { DURATION: duration });
+    const definition = block(
+        'trade_definition',
+        {},
+        { MARKET: market, CONTRACTTYPE: contract_type, SUBMARKET: trade_options }
+    );
+    const before = block('before_purchase', {}, { STACK: chain(...purchases) });
+    const bot = {
+        workspace: makeWorkspace(
+            [definition, before],
+            {},
+            {
+                onFieldChange: (changed, name) => {
+                    if (follow && changed.type === 'trade_definition_contracttype' && name === 'TYPE_LIST') {
+                        // As Bot Builder's purchase blocks do, a moment later: buy the one contract left.
+                        setTimeout(() => {
+                            purchases.forEach(purchase => {
+                                purchase.fields.PURCHASE_LIST = changed.fields.TYPE_LIST;
+                            });
+                            bot.workspace.fire();
+                        }, 50);
+                    }
+                    onFieldChange?.(changed, name);
+                },
+            }
+        ),
+        market,
+        contract_type,
+        purchases,
+        duration,
+    };
+    return bot;
+};
+
 /** Bot Builder's store of contracts, for a few markets: Range Break offers Multipliers only, R_10's answer failed. */
 const CONTRACTS: TContractsFor = {
     getContractsFor: async symbol => (symbol === 'R_10' ? [] : [{ contract_category: 'digits' }]),
@@ -251,31 +309,53 @@ describe('past-ticks test on the open bot', () => {
         await expect(offersTradeType(CONTRACTS, trade, 'R_10')).resolves.toBeNull();
     });
 
-    it("waits for Bot Builder to fill a freshly loaded bot's market list", async () => {
+    it("waits for Bot Builder to fill a freshly loaded bot's market and contract type lists", async () => {
         jest.useFakeTimers();
-        const { workspace, market } = onR25();
-        const filled = market.options!.SYMBOL_LIST;
+        const { workspace, market, contract_type } = overBot();
+        // Just made: the lists hold nothing yet; Bot Builder fills them a moment apart.
         market.options = { SYMBOL_LIST: [['', '']] };
+        contract_type.options = { TYPE_LIST: [['', '']] };
         setTimeout(() => {
-            market.options = { SYMBOL_LIST: filled };
+            market.options = { SYMBOL_LIST: CONTINUOUS_INDICES };
         }, 250);
-        let found: unknown = null;
-        loadedMarketOptions(workspace, { every_ms: 100 }).then(options => {
-            found = options;
+        setTimeout(() => {
+            contract_type.options = { TYPE_LIST: OVER_UNDER };
+        }, 450);
+        let filled = false;
+        listsFilled(workspace, { every_ms: 100 }).then(() => {
+            filled = true;
         });
-        await jest.advanceTimersByTimeAsync(200);
-        expect(found).toBeNull();
+        await jest.advanceTimersByTimeAsync(400);
+        expect(filled).toBe(false);
         await jest.advanceTimersByTimeAsync(100);
-        expect(found).toHaveLength(4);
-        // A list that never comes: it gives up and offers nothing to pick.
+        expect(filled).toBe(true);
+        expect(marketOptions(workspace)).toHaveLength(4);
+        expect(botContractTypes(workspace)?.options).toHaveLength(2);
+        // Lists that never come: it stops waiting, with nothing to pick.
         market.options = { SYMBOL_LIST: [['', '']] };
-        let given_up: unknown = null;
-        loadedMarketOptions(workspace, { timeout_ms: 1000, every_ms: 100 }).then(options => {
-            given_up = options;
+        let given_up = false;
+        listsFilled(workspace, { timeout_ms: 1000, every_ms: 100 }).then(() => {
+            given_up = true;
         });
         await jest.advanceTimersByTimeAsync(1100);
-        expect(given_up).toEqual([]);
+        expect(given_up).toBe(true);
+        expect(marketOptions(workspace)).toEqual([]);
         jest.useRealTimers();
+    });
+
+    it('reads the contract type the bot is set to, the others of its trade type, and what it buys', () => {
+        const { workspace, purchases } = overBot();
+        expect(botContractTypes(workspace)).toEqual({
+            value: 'DIGITOVER',
+            options: [
+                { value: 'DIGITOVER', name: 'Over' },
+                { value: 'DIGITUNDER', name: 'Under' },
+            ],
+            bought: [{ value: 'DIGITOVER', name: 'Over' }],
+        });
+        purchases[1].fields.PURCHASE_LIST = 'DIGITUNDER';
+        expect(botContractTypes(workspace)?.bought.map(option => option.name)).toEqual(['Over', 'Under']);
+        expect(botContractTypes(bot2Like())).toBeNull();
     });
 
     describe('changing the market', () => {
@@ -424,6 +504,62 @@ describe('past-ticks test on the open bot', () => {
             await jest.advanceTimersByTimeAsync(1);
             expect(outcome).toBe('changed');
             jest.clearAllTimers();
+        });
+    });
+
+    describe('changing the contract type', () => {
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
+
+        it('sets it as picking it in Bot Builder does: every purchase then buys it', async () => {
+            const { workspace, contract_type, purchases } = overBot();
+            const result = changeContractType(workspace, 'DIGITUNDER', { quiet_ms: 500 });
+            await jest.advanceTimersByTimeAsync(600);
+            await expect(result).resolves.toBe('changed');
+            expect(contract_type.fields.TYPE_LIST).toBe('DIGITUNDER');
+            expect(purchases.map(purchase => purchase.fields.PURCHASE_LIST)).toEqual(['DIGITUNDER', 'DIGITUNDER']);
+        });
+
+        it('leaves the one it already has, and refuses one that is not of its trade type', async () => {
+            const { workspace, contract_type } = overBot();
+            const restore = jest.fn();
+            await expect(changeContractType(workspace, 'DIGITOVER', { restore })).resolves.toBe('unchanged');
+            await expect(changeContractType(workspace, 'DIGITEVEN', { restore })).resolves.toBe('refused');
+            await expect(changeContractType(workspace, 'both', { restore })).resolves.toBe('refused');
+            expect(contract_type.fields.TYPE_LIST).toBe('DIGITOVER');
+            expect(restore).not.toHaveBeenCalled();
+        });
+
+        it('refuses a bot set to Both: its own blocks pick what to buy', async () => {
+            const { workspace, contract_type } = overBot();
+            contract_type.fields.TYPE_LIST = 'both';
+            await expect(changeContractType(workspace, 'DIGITUNDER')).resolves.toBe('refused');
+            expect(contract_type.fields.TYPE_LIST).toBe('both');
+        });
+
+        it("puts the bot back when its purchases don't follow, or Bot Builder changes more", async () => {
+            const stuck = overBot({ follow: false });
+            const put = jest.fn(async () => {
+                stuck.contract_type.fields.TYPE_LIST = 'DIGITOVER';
+            });
+            const not_followed = changeContractType(stuck.workspace, 'DIGITUNDER', { restore: put, quiet_ms: 500 });
+            await jest.advanceTimersByTimeAsync(1200);
+            await expect(not_followed).resolves.toBe('put_back');
+            expect(put).toHaveBeenCalledTimes(1);
+
+            const more = overBot({
+                onFieldChange: (changed, name) => {
+                    if (changed.type === 'trade_definition_contracttype' && name === 'TYPE_LIST') {
+                        setTimeout(() => {
+                            more.duration.fields.NUM = '5';
+                            more.workspace.fire();
+                        }, 100);
+                    }
+                },
+            });
+            const changed_more = changeContractType(more.workspace, 'DIGITUNDER', { quiet_ms: 500 });
+            await jest.advanceTimersByTimeAsync(700);
+            await expect(changed_more).resolves.toBe('changed_more');
         });
     });
 
