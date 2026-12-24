@@ -29,7 +29,7 @@
         background: var(--general-hover);
     }
 
-    // Phones: always on screen, above the Run bar at the bottom.
+    // Phones: a bubble that stays on screen, floating in the corner on screens without the Run bar...
     &--floating {
         position: fixed;
         right: 1.6rem;
@@ -49,6 +49,22 @@
         svg {
             width: 2.6rem;
             height: 2.6rem;
+        }
+    }
+
+    // ...and docked at the end of the Run bar on the others, the bar's height (see chat-bubble-place.tsx).
+    &--docked {
+        // In the bar's row (none of the floating offsets), and still the frame its badge sits on.
+        position: relative;
+        right: auto;
+        bottom: auto;
+        width: 4.4rem;
+        height: 4.4rem;
+        box-shadow: none;
+
+        svg {
+            width: 2.2rem;
+            height: 2.2rem;
         }
     }
 

@@ -1,6 +1,7 @@
 import { socialChat } from '@/utils/social-chat/chat-store';
 import type { TChatBackend, TChatMessage, TChatReactions, TChatTyping } from '@/utils/social-chat/types';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { ChatBubbleDock, hideChatBubble } from '../chat-bubble-place';
 import SocialChat from '../social-chat';
 
 // The shared mock leaves {{placeholders}} in localize(); fill them in like the real one does.
@@ -103,6 +104,43 @@ describe('SocialChat', () => {
         await flush();
         expect(screen.queryByTestId('dt_social_chat_button')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.getByTestId('dt_social_chat_button')).toBeInTheDocument();
+    });
+
+    it('docks the bubble at the end of the Run bar on phones while there is one', async () => {
+        const bar = render(
+            <div data-testid='run-bar'>
+                <ChatBubbleDock />
+            </div>
+        );
+        render(<SocialChat logged_in floating />);
+        const bubble = screen.getByTestId('dt_social_chat_button');
+        expect(screen.getByTestId('run-bar')).toContainElement(bubble);
+        expect(bubble).toHaveClass('social-chat-button--floating', 'social-chat-button--docked');
+        // Open, the chat covers the screen, Run bar and all; closed, the bubble is back in the bar.
+        fireEvent.click(bubble);
+        await flush();
+        expect(screen.queryByTestId('dt_social_chat_button')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.getByTestId('run-bar')).toContainElement(screen.getByTestId('dt_social_chat_button'));
+        // A tab without the Run bar: floating in the corner.
+        bar.unmount();
+        expect(document.body).toContainElement(screen.getByTestId('dt_social_chat_button'));
+        expect(screen.getByTestId('dt_social_chat_button')).not.toHaveClass('social-chat-button--docked');
+    });
+
+    it('lets a screen whose own buttons fill the corner hide the bubble on phones, but not the desktop icon', () => {
+        const { rerender } = render(<SocialChat logged_in floating />);
+        expect(screen.getByTestId('dt_social_chat_button')).toBeInTheDocument();
+        let show: () => void = () => undefined;
+        act(() => {
+            show = hideChatBubble();
+        });
+        expect(screen.queryByTestId('dt_social_chat_button')).not.toBeInTheDocument();
+        rerender(<SocialChat logged_in />);
+        expect(screen.getByTestId('dt_social_chat_button')).toBeInTheDocument();
+        rerender(<SocialChat logged_in floating />);
+        act(() => show());
         expect(screen.getByTestId('dt_social_chat_button')).toBeInTheDocument();
     });
 

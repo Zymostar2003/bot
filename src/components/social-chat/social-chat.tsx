@@ -44,6 +44,7 @@ import {
     TChatProfile,
 } from '@/utils/social-chat/types';
 import { Localize, localize } from '@deriv-com/translations';
+import { useChatBubbleDock, useIsChatBubbleHidden } from './chat-bubble-place';
 import {
     ArrowDownIcon,
     BellIcon,
@@ -1564,8 +1565,8 @@ const ChatPanel = ({ state, trades }: { state: TSocialChatState; trades: TTradeL
 type TSocialChatProps = {
     logged_in: boolean;
     /**
-     * Phones: a bubble fixed above the Run bar, so it stays on screen when the header slides off the top.
-     * Desktop: an icon in the header.
+     * Phones: a bubble that stays on screen when the header slides off the top. It docks at the end of the Run bar
+     * when there is one, and floats in the corner otherwise (see chat-bubble-place.tsx). Desktop: a header icon.
      */
     floating?: boolean;
 };
@@ -1579,6 +1580,8 @@ const SocialChat = observer(({ logged_in, floating = false }: TSocialChatProps) 
         .filter(t => t.type === transaction_elements.CONTRACT && typeof t.data === 'object')
         .map(t => t.data as TTradeLike);
     const state = useSocialChat();
+    const dock = useChatBubbleDock();
+    const bubble_hidden = useIsChatBubbleHidden();
     React.useEffect(() => socialChat.setLoggedIn(logged_in, first_name), [logged_in, first_name]);
     if (!logged_in) return null;
     const button = (
@@ -1587,6 +1590,7 @@ const SocialChat = observer(({ logged_in, floating = false }: TSocialChatProps) 
             className={classNames('social-chat-button', {
                 'social-chat-button--active': state.open,
                 'social-chat-button--floating': floating,
+                'social-chat-button--docked': floating && !!dock,
             })}
             aria-label={
                 state.mentions
@@ -1617,7 +1621,7 @@ const SocialChat = observer(({ logged_in, floating = false }: TSocialChatProps) 
     );
     return (
         <>
-            {floating ? !state.open && createPortal(button, document.body) : button}
+            {floating ? !state.open && !bubble_hidden && createPortal(button, dock ?? document.body) : button}
             {state.open && createPortal(<ChatPanel state={state} trades={trades} />, document.body)}
         </>
     );
