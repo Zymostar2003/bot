@@ -1,4 +1,5 @@
 import { runInAction } from 'mobx';
+import { useIsChatBubbleHidden } from '@/components/social-chat/chat-bubble-place';
 import { mockStore, StoreProvider } from '@/hooks/useStore';
 import { mock_ws } from '@/utils/mock';
 import { NETWORK_RESTORED_EVENT } from '@/utils/network-recovery';
@@ -34,6 +35,15 @@ describe('DTrader tab', () => {
         expect(getDTraderUrl('http://dtrader.example.com')).toBe('');
         expect(getDTraderUrl('javascript:alert(1)')).toBe('');
         expect(getDTraderUrl(undefined)).toBe('');
+    });
+
+    it('hides the community chat bubble while it shows: DTrader fills the phone down to its own Buy button', () => {
+        const Bubble = () => <p>{useIsChatBubbleHidden() ? 'bubble hidden' : 'bubble shown'}</p>;
+        render(<Bubble />);
+        const { unmount } = renderTab();
+        expect(screen.getByText('bubble hidden')).toBeInTheDocument();
+        unmount();
+        expect(screen.getByText('bubble shown')).toBeInTheDocument();
     });
 
     it('says when no DTrader site is configured', () => {

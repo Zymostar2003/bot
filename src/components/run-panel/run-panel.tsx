@@ -9,6 +9,7 @@ import Modal from '@/components/shared_ui/modal';
 import Money from '@/components/shared_ui/money';
 import Tabs from '@/components/shared_ui/tabs';
 import Text from '@/components/shared_ui/text';
+import { ChatBubbleDock } from '@/components/social-chat/chat-bubble-place';
 import Summary from '@/components/summary';
 import TradeAnimation from '@/components/trade-animation';
 import Transactions from '@/components/transactions';
@@ -191,6 +192,8 @@ const MobileDrawerFooter = () => {
         <div className={classNames('controls__section', { 'controls__section--ios-pwa': isIOS && isPWALaunch })}>
             <div className='controls__buttons'>
                 <TradeAnimation className='controls__animation' should_show_overlay />
+                {/* The community chat's bubble docks here (logged in only), so it covers nothing on the page. */}
+                <ChatBubbleDock className='controls__chat' />
             </div>
         </div>
     );

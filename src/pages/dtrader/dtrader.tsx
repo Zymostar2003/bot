@@ -1,6 +1,7 @@
 import React from 'react';
 import { observer } from 'mobx-react-lite';
 import { AppIcon } from '@/components/shared/app-icon';
+import { useHideChatBubble } from '@/components/social-chat/chat-bubble-place';
 import { useStore } from '@/hooks/useStore';
 import { debugLog } from '@/utils/debug-console';
 import { startOAuthLogin } from '@/utils/deriv-oauth/deriv-oauth';
@@ -114,6 +115,9 @@ export const handleDTraderMessage = (
 };
 
 const DTrader = observer(() => {
+    // On phones DTrader fills the screen down to its own Buy button and menu, and this tab has no Run bar for the
+    // community chat's bubble to dock in, so the bubble steps aside while DTrader shows.
+    useHideChatBubble();
     const url = getDTraderUrl();
     const origin = url ? new URL(url).origin : '';
     const frame = React.useRef<HTMLIFrameElement | null>(null);
