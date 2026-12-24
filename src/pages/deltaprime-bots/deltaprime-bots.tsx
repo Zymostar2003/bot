@@ -5,6 +5,7 @@ import { useStore } from '@/hooks/useStore';
 import { Localize } from '@deriv-com/translations';
 import { DELTAPRIME_BOTS, NORMAL_BOTS, TDeltaprimeBot } from './bots';
 import { loadBotIntoBuilder } from './open-bot';
+import PastTicksTest from './past-ticks-test';
 import './deltaprime-bots.scss';
 
 const RobotIcon = () => (
@@ -54,6 +55,8 @@ const DeltaprimeBots = observer(() => {
     const [loading_id, setLoadingId] = React.useState<string | null>(null);
     const [error, setError] = React.useState('');
     const [section, setSection] = React.useState<TSection>(readSection);
+    const [testing, setTesting] = React.useState<TDeltaprimeBot | null>(null);
+    const closeTest = React.useCallback(() => setTesting(null), []);
     const chooseSection = (next: TSection) => {
         setSection(next);
         try {
@@ -135,9 +138,19 @@ const DeltaprimeBots = observer(() => {
                                 <Localize i18n_default_text='Load bot' />
                             )}
                         </button>
+                        <button
+                            type='button'
+                            className='deltaprime-bots__test'
+                            onClick={() => setTesting(bot)}
+                            disabled={loading_id !== null}
+                            aria-label={`Test ${bot.name} on past ticks`}
+                        >
+                            <Localize i18n_default_text='Test on past ticks' />
+                        </button>
                     </article>
                 ))}
             </div>
+            {testing && <PastTicksTest key={testing.id} bot={testing} onClose={closeTest} />}
         </div>
     );
 });

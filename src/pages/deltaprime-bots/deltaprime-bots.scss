@@ -179,4 +179,28 @@
             opacity: 0.75;
         }
     }
+
+    // Under Load bot: replays the bot on the last 24 hours of ticks (past-ticks-test.tsx).
+    &__test {
+        width: 100%;
+        min-height: 4.4rem;
+        padding: 1rem 1.4rem;
+        border: 2px solid #1e3a8a;
+        border-radius: 99rem;
+        background: #fff;
+        color: #1e3a8a;
+        font-size: 1.4rem;
+        font-weight: 700;
+        cursor: pointer;
+        touch-action: manipulation;
+
+        &:hover:not(:disabled) {
+            background: #e8eefc;
+        }
+
+        &:disabled {
+            cursor: wait;
+            opacity: 0.75;
+        }
+    }
 }
