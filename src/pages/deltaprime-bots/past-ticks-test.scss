@@ -1,0 +1,471 @@
+@use 'components/shared/styles/mixins' as *;
+
+/**
+ * @define past-ticks-test; past-ticks-chart
+ */
+
+// The test window keeps the Deltaprime cards' light look in either app theme, so the chart only ever sits on white.
+.past-ticks-test {
+    --ptt-ink: #191919;
+    --ptt-ink-2: #666;
+    --ptt-surface: #fff;
+    --ptt-plane: #f5f7fc;
+    --ptt-hairline: #e7e7e7;
+    --ptt-axis: #c2c2c2;
+    --ptt-series: #257de0;
+    --ptt-brand: #1e3a8a;
+    --ptt-error: #b91c1c;
+
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ptt-ink);
+    font-size: 1.4rem;
+
+    &__backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgb(15 23 42 / 55%);
+    }
+
+    // A window on desktop and tablets, the whole screen on phones.
+    &__sheet {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        width: min(96rem, 100% - 4rem);
+        max-height: calc(100% - 4rem);
+        overflow: hidden;
+        border-radius: 1.6rem;
+        background: var(--ptt-surface);
+        box-shadow: 0 2.4rem 6.4rem rgb(0 0 0 / 35%);
+        outline: none;
+
+        @include mobile-screen {
+            width: 100%;
+            height: 100%;
+            max-height: none;
+            border-radius: 0;
+        }
+    }
+
+    &__top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1.2rem;
+        padding: 1.6rem 2.4rem;
+        border-bottom: 1px solid var(--ptt-hairline);
+
+        @include mobile-screen {
+            padding: 1.2rem 1.6rem;
+        }
+
+        h2 {
+            margin: 0;
+            font-size: 1.8rem;
+            font-weight: 700;
+            line-height: 1.3;
+            color: var(--ptt-brand);
+        }
+    }
+
+    &__subtitle {
+        display: block;
+        margin-top: 0.2rem;
+        font-size: 1.3rem;
+        color: var(--ptt-ink-2);
+    }
+
+    &__close {
+        flex: none;
+        width: 4rem;
+        height: 4rem;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--ptt-plane);
+        color: var(--ptt-ink);
+        font-size: 2.4rem;
+        line-height: 1;
+        cursor: pointer;
+    }
+
+    &__body {
+        display: flex;
+        flex-direction: column;
+        gap: 1.6rem;
+        padding: 2rem 2.4rem 2.4rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+
+        @include mobile-screen {
+            padding: 1.6rem 1.6rem 4rem;
+        }
+
+        p {
+            margin: 0;
+            line-height: 1.5;
+        }
+    }
+
+    &__intro {
+        color: var(--ptt-ink-2);
+    }
+
+    &__settings {
+        margin: 0;
+        padding: 1.6rem;
+        border: 1px solid var(--ptt-hairline);
+        border-radius: 1.2rem;
+
+        legend {
+            padding: 0 0.6rem;
+            font-weight: 700;
+            color: var(--ptt-brand);
+        }
+    }
+
+    &__fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+        gap: 1.2rem;
+    }
+
+    &__field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        font-size: 1.3rem;
+        color: var(--ptt-ink-2);
+
+        input {
+            box-sizing: border-box;
+            width: 100%;
+            min-height: 4.4rem;
+            padding: 0.8rem 1.2rem;
+            border: 1px solid var(--ptt-axis);
+            border-radius: 0.8rem;
+            background: var(--ptt-surface);
+            color: var(--ptt-ink);
+            font-size: 1.6rem;
+            font-variant-numeric: tabular-nums;
+
+            &:focus {
+                border-color: var(--ptt-series);
+                outline: 2px solid rgb(37 125 224 / 25%);
+            }
+        }
+    }
+
+    &__hint {
+        margin-top: 1.2rem !important;
+        font-size: 1.2rem;
+        color: var(--ptt-ink-2);
+    }
+
+    &__error {
+        color: var(--ptt-error);
+        font-weight: 600;
+    }
+
+    &__primary,
+    &__secondary {
+        min-height: 4.8rem;
+        padding: 1.2rem 2.4rem;
+        border-radius: 99rem;
+        font-size: 1.5rem;
+        font-weight: 700;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    &__primary {
+        border: none;
+        background: linear-gradient(90deg, #1e40af, #3b82f6);
+        box-shadow: 0 6px 14px rgb(59 130 246 / 35%);
+        color: #fff;
+    }
+
+    &__secondary {
+        border: 2px solid var(--ptt-brand);
+        background: var(--ptt-surface);
+        color: var(--ptt-brand);
+    }
+
+    &__progress {
+        display: flex;
+        flex-direction: column;
+        gap: 1.2rem;
+        padding: 1.6rem;
+        border-radius: 1.2rem;
+        background: var(--ptt-plane);
+
+        progress {
+            width: 100%;
+            height: 0.8rem;
+            accent-color: var(--ptt-series);
+        }
+    }
+
+    &__notice {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        padding: 1.4rem 1.6rem;
+        border-left: 4px solid var(--ptt-error);
+        border-radius: 0.8rem;
+        background: #fef2f2;
+
+        strong {
+            color: var(--ptt-error);
+        }
+    }
+
+    &__results {
+        display: flex;
+        flex-direction: column;
+        gap: 1.6rem;
+    }
+
+    &__span {
+        font-size: 1.3rem;
+        color: var(--ptt-ink-2);
+    }
+
+    &__tiles {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1.2rem;
+
+        @include mobile-screen {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    &__tile {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        padding: 1.4rem 1.6rem;
+        border-radius: 1.2rem;
+        background: var(--ptt-plane);
+    }
+
+    &__tile-label {
+        font-size: 1.3rem;
+        color: var(--ptt-ink-2);
+    }
+
+    &__tile-value {
+        font-size: 2.2rem;
+        font-weight: 600;
+        line-height: 1.2;
+        color: var(--ptt-ink);
+        overflow-wrap: anywhere;
+
+        @include mobile-screen {
+            font-size: 1.8rem;
+        }
+    }
+
+    &__details {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1.2rem;
+        margin: 0;
+
+        @include mobile-screen {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        dt {
+            font-size: 1.2rem;
+            color: var(--ptt-ink-2);
+        }
+
+        dd {
+            margin: 0.2rem 0 0;
+            font-weight: 600;
+        }
+    }
+
+    &__section {
+        display: flex;
+        flex-direction: column;
+        gap: 0.8rem;
+
+        h3 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--ptt-brand);
+        }
+    }
+
+    &__runs,
+    &__fine-print ul {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        margin: 0;
+        padding-left: 2rem;
+        line-height: 1.5;
+    }
+
+    &__fine-print {
+        font-size: 1.3rem;
+        color: var(--ptt-ink-2);
+    }
+
+    &__hours {
+        summary {
+            font-weight: 700;
+            color: var(--ptt-brand);
+            cursor: pointer;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 1.3rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        th,
+        td {
+            padding: 0.6rem 0.8rem;
+            border-bottom: 1px solid var(--ptt-hairline);
+            text-align: right;
+        }
+
+        thead th {
+            color: var(--ptt-ink-2);
+            font-weight: 600;
+        }
+
+        th:first-child {
+            text-align: left;
+            font-weight: 500;
+        }
+    }
+
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 1.2rem;
+
+        @include mobile-screen {
+            flex-direction: column-reverse;
+
+            button {
+                width: 100%;
+            }
+        }
+    }
+}
+
+.past-ticks-chart {
+    position: relative;
+    width: 100%;
+    border-radius: 1.2rem;
+    outline: none;
+
+    &:focus-visible {
+        box-shadow: 0 0 0 2px var(--ptt-series);
+    }
+
+    svg {
+        display: block;
+        touch-action: pan-y;
+    }
+
+    &__grid {
+        stroke: var(--ptt-hairline);
+        stroke-width: 1;
+    }
+
+    &__axis {
+        stroke: var(--ptt-axis);
+        stroke-width: 1;
+    }
+
+    &__zero {
+        stroke: var(--ptt-ink-2);
+        stroke-width: 1.5;
+        stroke-dasharray: 6 4;
+    }
+
+    &__tick,
+    &__note {
+        fill: var(--ptt-ink-2);
+        font-size: 1.1rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__line {
+        fill: none;
+        stroke: var(--ptt-series);
+        stroke-width: 2;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+    }
+
+    &__dot {
+        fill: var(--ptt-series);
+        stroke: var(--ptt-surface);
+        stroke-width: 2;
+    }
+
+    &__label {
+        fill: var(--ptt-ink);
+        font-size: 1.2rem;
+        font-weight: 600;
+        paint-order: stroke;
+        stroke: var(--ptt-surface);
+        stroke-width: 3px;
+        stroke-linejoin: round;
+    }
+
+    &__crosshair {
+        stroke: var(--ptt-ink-2);
+        stroke-width: 1;
+    }
+
+    &__hit {
+        fill: transparent;
+    }
+
+    &__tooltip {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        width: 16rem;
+        padding: 0.8rem 1rem;
+        border-radius: 0.8rem;
+        background: var(--ptt-surface);
+        box-shadow: 0 4px 16px rgb(15 23 42 / 18%);
+        font-size: 1.2rem;
+        color: var(--ptt-ink-2);
+        pointer-events: none;
+
+        strong {
+            font-size: 1.5rem;
+            color: var(--ptt-ink);
+        }
+    }
+
+    &__live {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}

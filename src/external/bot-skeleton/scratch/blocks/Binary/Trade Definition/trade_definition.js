@@ -1,5 +1,4 @@
 import { localize } from '@deriv-com/translations';
-import { config } from '../../../../constants/config';
 import { initErrorHandlingListener, removeErrorHandlingEventListener } from '../../../../utils';
 import DBotStore from '../../../dbot-store';
 import {
@@ -9,6 +8,7 @@ import {
     runIrreversibleEvents,
 } from '../../../utils';
 import { defineContract } from '../../images';
+import { tradeDefinitionCode } from './trade-definition-code';
 
 window.Blockly.Blocks.trade_definition = {
     init() {
@@ -168,44 +168,5 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
 
     const { loginid } = client;
     const account = client.getToken(loginid);
-    const market_block = block.getChildByType('trade_definition_market');
-    const trade_type_block = block.getChildByType('trade_definition_tradetype');
-    const contract_type_block = block.getChildByType('trade_definition_contracttype');
-    const candle_interval_block = block.getChildByType('trade_definition_candleinterval');
-    const restart_on_error_block = block.getChildByType('trade_definition_restartonerror');
-    const restart_on_buy_sell_block = block.getChildByType('trade_definition_restartbuysell');
-
-    const symbol = market_block.getFieldValue('SYMBOL_LIST');
-    const trade_type = trade_type_block.getFieldValue('TRADETYPE_LIST');
-    const contract_type = contract_type_block.getFieldValue('TYPE_LIST');
-    const candle_interval = candle_interval_block.getFieldValue('CANDLEINTERVAL_LIST');
-    const should_restart_on_error = restart_on_error_block.getFieldValue('RESTARTONERROR') !== 'FALSE';
-    const should_restart_on_buy_sell = restart_on_buy_sell_block.getFieldValue('TIME_MACHINE_ENABLED') !== 'FALSE';
-
-    const { opposites } = config();
-    const contract_type_list =
-        contract_type === 'both'
-            ? opposites[trade_type.toUpperCase()].map(opposite => Object.keys(opposite)[0])
-            : [contract_type];
-
-    const initialization = window.Blockly.JavaScript.javascriptGenerator.statementToCode(block, 'INITIALIZATION');
-    const trade_options_statement = window.Blockly.JavaScript.javascriptGenerator.statementToCode(block, 'SUBMARKET');
-
-    const code = `  
-    BinaryBotPrivateInit = function BinaryBotPrivateInit() {
-        Bot.init('${account}', {
-          symbol              : '${symbol}',
-          contractTypes       : ${JSON.stringify(contract_type_list)},
-          candleInterval      : '${candle_interval || 'FALSE'}',
-          shouldRestartOnError: ${should_restart_on_error},
-          timeMachineEnabled  : ${should_restart_on_buy_sell},
-        });
-        ${initialization.trim()}
-    };
-      BinaryBotPrivateStart = function BinaryBotPrivateStart() {
-        BinaryBotPrivateHasCalledTradeOptions = false;
-        Bot.highlightBlock('${block.id}');
-        ${trade_options_statement.trim()}
-      };\n`;
-    return code;
+    return tradeDefinitionCode(block, account);
 };

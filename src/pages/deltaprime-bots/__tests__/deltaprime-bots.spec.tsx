@@ -115,7 +115,7 @@ describe('Deltaprime Bots', () => {
         render(<DeltaprimeBots />);
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /Universal Risk Manager/ }));
+            fireEvent.click(screen.getByRole('button', { name: 'Load Universal Risk Manager' }));
         });
 
         await waitFor(() => expect(mockSetActiveTab).toHaveBeenCalledWith(1));
@@ -135,7 +135,7 @@ describe('Deltaprime Bots', () => {
         render(<DeltaprimeBots />);
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /Universal Risk Manager/ }));
+            fireEvent.click(screen.getByRole('button', { name: 'Load Universal Risk Manager' }));
         });
 
         expect(await screen.findByRole('alert')).toHaveTextContent('Could not open Universal Risk Manager.');
