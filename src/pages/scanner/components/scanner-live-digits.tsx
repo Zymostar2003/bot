@@ -31,9 +31,15 @@ const ScannerLiveDigits = observer(() => {
                 {!!last_50.length && (
                     <DigitStrip
                         ticks={last_50}
+                        // A flat tick is neither a Rise nor a Fall: '=', grey.
                         getDotStyle={t => ({
-                            label: t.diff >= 0 ? 'R' : 'F',
-                            color: t.diff >= 0 ? 'var(--status-success)' : 'var(--status-danger)',
+                            label: t.diff > 0 ? 'R' : t.diff < 0 ? 'F' : '=',
+                            color:
+                                t.diff > 0
+                                    ? 'var(--status-success)'
+                                    : t.diff < 0
+                                      ? 'var(--status-danger)'
+                                      : 'var(--text-less-prominent)',
                         })}
                     />
                 )}

@@ -15,18 +15,26 @@ const DEFAULT_BARRIER = 4;
 // index) can't reconstruct the reference's sequential ct-toggle state anyway without
 // modifying that shared component, so every node here is styled purely by whether it matches
 // the "winning" side for the active contract type.
+//
+// Rise/Fall is scored the way Deriv settles an N-tick contract (utils/rise-fall/settlement.ts), not tick by tick:
+// each node is one contract, its exit tick TN against its entry tick T0 = the tick N before it. The contracts don't
+// overlap and the newest ends on the latest tick. A tie (exit = entry) loses both Rise and Fall, so it is marked "="
+// and counts for neither side; the two percentages then add up to less than 100. `tickCount` is the bot's tick
+// duration N (1 = each tick against the one before it). Digit contracts read each tick's last digit, whatever N is.
 export function buildLast50Stats(
     fullHistory: TFullHistoryTick[],
     contractType: TSaContractType,
-    activeBarrier: number | null
+    activeBarrier: number | null,
+    tickCount = 1
 ): TLast50Stats | null {
     if (!fullHistory.length) return null;
+    if (contractType === 'rise_fall') return buildRiseFallStats(fullHistory, tickCount);
 
     const window = fullHistory.slice(-WINDOW_SIZE);
     const barrier = activeBarrier ?? DEFAULT_BARRIER;
 
-    let leftLabel = 'RISE';
-    let rightLabel = 'FALL';
+    let leftLabel = 'EVEN';
+    let rightLabel = 'ODD';
     if (contractType === 'even_odd') {
         leftLabel = 'EVEN';
         rightLabel = 'ODD';
@@ -54,9 +62,9 @@ export function buildLast50Stats(
             label = is_even ? 'E' : 'O';
             variant = is_even ? 'win' : 'lose';
         } else {
-            const is_rise = tick.diff >= 0;
-            label = is_rise ? 'R' : 'F';
-            variant = is_rise ? 'win' : 'lose';
+            // Rise/Fall is handled by buildRiseFallStats; nothing else reaches here.
+            label = '';
+            variant = 'neutral';
         }
         if (variant === 'win') winCount++;
         return { tick, label, variant };
@@ -66,4 +74,37 @@ export function buildLast50Stats(
     const rightPct = 100 - leftPct;
 
     return { left_label: leftLabel, left_pct: leftPct, right_label: rightLabel, right_pct: rightPct, nodes };
+}
+
+// Rise/Fall: the last WINDOW_SIZE N-tick contracts (see above). Null until one whole contract is in the history.
+function buildRiseFallStats(fullHistory: TFullHistoryTick[], tickCount: number): TLast50Stats | null {
+    const n = Math.max(1, Math.floor(tickCount) || 1);
+    const exits: number[] = [];
+    for (let exit = fullHistory.length - 1; exit - n >= 0 && exits.length < WINDOW_SIZE; exit -= n) exits.push(exit);
+    if (!exits.length) return null;
+    exits.reverse();
+
+    let rises = 0;
+    let falls = 0;
+    const nodes = exits.map(exit => {
+        const tick = fullHistory[exit];
+        const move = Math.sign(tick.price - fullHistory[exit - n].price);
+        if (move > 0) rises++;
+        if (move < 0) falls++;
+        const node: TLast50Stats['nodes'][number] = {
+            tick,
+            label: move > 0 ? 'R' : move < 0 ? 'F' : '=',
+            variant: move > 0 ? 'win' : move < 0 ? 'lose' : 'neutral',
+        };
+        return node;
+    });
+    const pct = (count: number) => Math.round((count / nodes.length) * 100);
+    return {
+        left_label: 'RISE',
+        left_pct: pct(rises),
+        right_label: 'FALL',
+        right_pct: pct(falls),
+        nodes,
+        tick_count: n,
+    };
 }

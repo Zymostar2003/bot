@@ -12,6 +12,7 @@ import {
     getMarketOptions,
     getSymbolOptions,
 } from '@/utils/market-options';
+import { botTickDuration } from '@/utils/rise-fall/bot-tick-duration';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { createHysteresisState, dPcts, proSignal } from '@/utils/signal-engine/pro-signal';
 import { TFullHistoryTick, THysteresisState, TProSignalResult, TTick } from '@/utils/signal-engine/types';
@@ -158,7 +159,9 @@ export default class SmartAnalysisStore {
     }
 
     get last50_stats(): TLast50Stats | null {
-        return buildLast50Stats(this.full_history, this.contract_type, this.active_barrier);
+        // Rise/Fall over the bot's own tick duration (utils/rise-fall/bot-tick-duration.ts).
+        const ticks = this.contract_type === 'rise_fall' ? botTickDuration() : 1;
+        return buildLast50Stats(this.full_history, this.contract_type, this.active_barrier, ticks);
     }
 
     // Contract nav only for Volatility and Jump indices (see shouldShowContractNav).

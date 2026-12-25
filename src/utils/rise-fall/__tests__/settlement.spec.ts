@@ -1,6 +1,7 @@
 import {
     exitTickAfter,
     isRiseFallContract,
+    nTickHistory,
     nTickMoves,
     riseFallOutcome,
     tickDuration,
@@ -104,5 +105,21 @@ describe('tick duration', () => {
             )
         ).toBeNull();
         expect(tickDurationFromXml(null)).toBeNull();
+    });
+});
+
+describe('nTickHistory', () => {
+    const ticks = (prices: number[]) => prices.map((price, i) => ({ price, diff: i ? price - prices[i - 1] : 0, i }));
+
+    it('gives one entry per N-tick contract: the exit tick, with its move from the entry N ticks before', () => {
+        const out = nTickHistory(ticks([7, 100.0, 99.8, 100.1, 99.5, 99.9, 99.0, 100.0]), 3);
+        expect(out.map(t => t.i)).toEqual([4, 7]);
+        expect(out[0].diff).toBeCloseTo(99.5 - 100.0);
+        expect(out[1].diff).toBeCloseTo(100.0 - 99.5);
+    });
+
+    it('keeps every tick but the first for N=1, and nothing before a whole contract', () => {
+        expect(nTickHistory(ticks([1, 2, 2, 1]), 1).map(t => t.diff)).toEqual([1, 0, -1]);
+        expect(nTickHistory(ticks([1, 2, 3]), 3)).toEqual([]);
     });
 });

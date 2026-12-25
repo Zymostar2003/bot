@@ -1,3 +1,4 @@
+import { nTickHistory } from '@/utils/rise-fall/settlement';
 import { TFullHistoryTick } from '@/utils/signal-engine/types';
 import { TSaContractType } from './types';
 
@@ -66,6 +67,16 @@ export type TAtomCheck = {
 };
 
 const DIGITS = Array.from({ length: 10 }, (_, i) => i);
+
+/**
+ * The history a contract's sides are read from. Rise/Fall: one entry per N-tick contract (exit TN against entry
+ * T0, nTickHistory), as the bot trades it, not each tick against the one before it. Digit contracts: every tick.
+ */
+export const contractHistory = (
+    history: TFullHistoryTick[],
+    contract_type: TSaContractType | 'digits',
+    rise_fall_ticks = 1
+): TFullHistoryTick[] => (contract_type === 'rise_fall' ? nTickHistory(history, rise_fall_ticks) : history);
 
 export const atomSides = (contract_type: TSaContractType | 'digits', barrier: number | null): TAtomSide[] => {
     if (contract_type === 'even_odd') {
@@ -324,12 +335,13 @@ export const scanAtoms = (
     {
         contract_type = 'digits',
         barrier = null,
-    }: { contract_type?: TSaContractType | 'digits'; barrier?: number | null } = {}
+        rise_fall_ticks = 1,
+    }: { contract_type?: TSaContractType | 'digits'; barrier?: number | null; rise_fall_ticks?: number } = {}
 ): TAtomScanRow[] => {
     const rows: TAtomScanRow[] = [];
     histories.forEach((history, symbol) => {
         if (history.length < ATOM_RECENT * 3) return;
-        const reading = readAtoms(history, sides);
+        const reading = readAtoms(contractHistory(history, contract_type, rise_fall_ticks), sides);
         const top = [...reading.atoms].sort((a, b) => b.flow_z - a.flow_z)[0];
         const digit_atoms = readAtoms(history, DIGIT_SIDES).atoms;
         const signal = digitSignal(digit_atoms, contract_type, barrier);

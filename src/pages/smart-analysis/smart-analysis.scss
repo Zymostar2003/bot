@@ -200,6 +200,15 @@ $smart-analysis-compact-width: 640px;
     // tick strip and its stats from spreading across the full page width
     margin-inline: auto;
 
+    // Rise/Fall: what each mark is (one N-tick contract) and what "=" means.
+    &__note {
+        margin: 0;
+        font-size: 1.1rem;
+        line-height: 1.4;
+        text-align: center;
+        color: var(--text-less-prominent);
+    }
+
     // Faithful port of #sa-stat-left/#sa-stat-right (reference:
     // index-335-black-bars.html, lines 4629-4644, 11405-11408).
     &__stats {

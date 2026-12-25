@@ -12,6 +12,7 @@ import {
     TAssetScan,
 } from '@/utils/digit-framework/scanner';
 import { getCachedDigitSymbols } from '@/utils/digit-markets';
+import { botTickDuration } from '@/utils/rise-fall/bot-tick-duration';
 import {
     CONTRACT_TYPES,
     contractsForAsset,
@@ -333,6 +334,8 @@ export default class ScannerStore {
         // Only the assets that can trade one of the picked contracts (no Jump Indices on a digits tab).
         const digit_symbols = getCachedDigitSymbols();
         const scan_assets = SCAN_ASSETS.filter(asset => contractsForAsset(asset, activeCTs, digit_symbols).length);
+        // Rise/Fall is scored over the bot's own tick duration: entry T0 against exit TN (utils/rise-fall).
+        const rise_fall_ticks = botTickDuration();
         this.total_count = scan_assets.length;
 
         // Overall progress: each round is a slice of the bar, its fetch the first fifth of the slice.
@@ -389,7 +392,10 @@ export default class ScannerStore {
                 const pip_size = (api_base.pip_sizes as Record<string, number>)?.[asset.v] ?? 2;
                 const hist = rawTicks && rawTicks.length >= SCAN_TICKS ? toFullHistoryTicks(rawTicks, pip_size) : null;
                 if (hist) latest.set(asset.v, hist);
-                rounds.set(asset.v, [...(rounds.get(asset.v) ?? []), hist ? scanAsset(hist, asset_cts) : null]);
+                rounds.set(asset.v, [
+                    ...(rounds.get(asset.v) ?? []),
+                    hist ? scanAsset(hist, asset_cts, { rise_fall_ticks }) : null,
+                ]);
             }
         }
 

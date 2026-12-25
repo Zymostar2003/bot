@@ -3,6 +3,7 @@ import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
 import { streamTickHistories } from '@/utils/deriv-websocket';
+import { botTickDuration } from '@/utils/rise-fall/bot-tick-duration';
 import { toFullHistoryTicks } from '@/utils/signal-engine/adapters';
 import { TFullHistoryTick, TTick } from '@/utils/signal-engine/types';
 import { filterSymbolsByCategory } from '@/utils/smart-analysis/category';
@@ -93,7 +94,11 @@ const AtomicScan = observer(() => {
         if (!histories) return [];
         const current = new Map(histories);
         if (live_history && current.has(symbol)) current.set(symbol, live_history);
-        return scanAtoms(current, sides, { contract_type, barrier: active_barrier });
+        return scanAtoms(current, sides, {
+            contract_type,
+            barrier: active_barrier,
+            rise_fall_ticks: contract_type === 'rise_fall' ? botTickDuration() : 1,
+        });
     }, [histories, live_history, symbol, sides, contract_type, active_barrier]);
     const signals = rows.filter(row => row.signal).length;
     const watches = rows.filter(row => !row.signal && row.warnings.length).length;

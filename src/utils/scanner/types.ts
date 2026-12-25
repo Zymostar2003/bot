@@ -92,6 +92,8 @@ export type TScanFacts = {
     short_window: number;
     fair_pct: number;
     ticks: number;
+    /** Rise/Fall: the contract length N; `ticks` and `short_window` then count N-tick contracts, not ticks. */
+    contract_ticks?: number;
     /** z-score of long_pct, and the z the Signal rule needs for this family. */
     z: number;
     z_bar: number;

@@ -2,11 +2,13 @@ import React from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
+import { botTickDuration } from '@/utils/rise-fall/bot-tick-duration';
 import {
     ATOM_CHECK_MIN_SAMPLES,
     ATOM_RECENT,
     atomSides,
     checkAtomFlow,
+    contractHistory,
     DIGIT_SIGNAL_MIN,
     digitSignal,
     gainingDigits,
@@ -244,8 +246,10 @@ const DigitAtomsPanel = observer(() => {
     // How many hits in a row each grey digit needs to turn green.
     const hits = hitsToGreen(full_history);
     const digits_check = checkAtomFlow(full_history, digit_sides);
-    const sides = contract_sides && readAtoms(full_history, contract_sides);
-    const sides_check = contract_sides && checkAtomFlow(full_history, contract_sides);
+    // Rise/Fall sides are read over the bot's N-tick contracts (entry T0 against exit TN), digits tick by tick.
+    const side_history = contractHistory(full_history, contract_type, botTickDuration());
+    const sides = contract_sides && readAtoms(side_history, contract_sides);
+    const sides_check = contract_sides && checkAtomFlow(side_history, contract_sides);
 
     return (
         <div className='digit-atoms'>

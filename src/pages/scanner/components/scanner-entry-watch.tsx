@@ -59,7 +59,9 @@ const ScannerEntryWatch = observer(() => {
                         // digit a tick happens to end in is meaningless here, so label each
                         // dot by direction (R/F) instead of the digit itself.
                         const is_rise_fall = result.ct === 'CALL' || result.ct === 'PUT';
-                        const label = is_rise_fall ? (t.diff >= 0 ? 'R' : 'F') : String(t.digit);
+                        // A flat tick is neither: '=' (it would lose both Rise and Fall).
+                        const move_label = t.diff > 0 ? 'R' : t.diff < 0 ? 'F' : '=';
+                        const label = is_rise_fall ? move_label : String(t.digit);
                         if (isPullbackTick(t, result.ct, result.dir)) {
                             return { label, color: 'var(--status-warning)' };
                         }

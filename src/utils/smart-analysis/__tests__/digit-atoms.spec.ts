@@ -4,6 +4,7 @@ import {
     ATOM_WINDOW,
     atomSides,
     checkAtomFlow,
+    contractHistory,
     digitSignal,
     gainingDigits,
     hitsToGreen,
@@ -31,6 +32,28 @@ describe('atomSides', () => {
         expect([over.fair, under.fair]).toEqual([0.6, 0.3]);
         expect(over.has(tick(3)) || under.has(tick(3))).toBe(false);
         expect(atomSides('matches_differs', 5).map(s => s.fair)).toEqual([0.1, 0.9]);
+    });
+});
+
+describe('contractHistory', () => {
+    const ticks = (prices: number[]): TFullHistoryTick[] =>
+        prices.map((price, i) => ({ price, digit: 0, diff: i ? price - prices[i - 1] : 0, time: i }));
+
+    it('reads Rise/Fall as N-tick contracts (exit against the entry N ticks before) and digits tick by tick', () => {
+        const history = ticks([7, 100.0, 99.8, 100.1, 99.5, 99.9, 99.0, 100.2]);
+        const rise_fall = contractHistory(history, 'rise_fall', 3);
+        expect(rise_fall.map(t => t.time)).toEqual([4, 7]);
+        expect(rise_fall.map(t => Math.sign(t.diff))).toEqual([-1, 1]);
+        expect(contractHistory(history, 'even_odd', 3)).toBe(history);
+        expect(contractHistory(history, 'digits', 3)).toBe(history);
+    });
+
+    it('scores a 3-tick Fall that a one-tick reading would call a Rise', () => {
+        // The exit 99.9 is above the tick before it but below the entry 100.0.
+        const [contract] = contractHistory(ticks([100.0, 100.2, 99.8, 99.9]), 'rise_fall', 3);
+        const [rise, fall] = atomSides('rise_fall', null);
+        expect(rise.has(contract)).toBe(false);
+        expect(fall.has(contract)).toBe(true);
     });
 });
 

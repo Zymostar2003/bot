@@ -56,6 +56,20 @@ export const nTickMoves = (prices: readonly number[], tick_count = 1): number[] 
     return moves.reverse();
 };
 
+/**
+ * A tick history as N-tick Rise/Fall contracts would have seen it: every N-th tick back from the newest (each one an
+ * exit tick TN), with `diff` set to its move from the tick N before it (the entry T0), oldest first. Like nTickMoves
+ * the windows don't overlap, so each entry is a separate contract and the newest one is last. N = 1 keeps every tick
+ * but the first, with its one-tick move.
+ */
+export const nTickHistory = <T extends { price: number; diff: number }>(history: readonly T[], tick_count = 1): T[] => {
+    const n = Math.max(1, Math.floor(tick_count) || 1);
+    const out: T[] = [];
+    for (let exit = history.length - 1; exit - n >= 0; exit -= n)
+        out.push({ ...history[exit], diff: history[exit].price - history[exit - n].price });
+    return out.reverse();
+};
+
 /** The tick count of a duration, or null when it isn't in ticks. */
 export const tickDuration = (duration: unknown, duration_unit: unknown): number | null => {
     if (duration_unit !== 't') return null;

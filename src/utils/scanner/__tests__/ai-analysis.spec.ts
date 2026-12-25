@@ -146,3 +146,18 @@ describe('Scanner advice (the digit framework)', () => {
         expect(advice.decision).toMatch(/^Watch only: OVER 3 on Volatility 25/);
     });
 });
+
+describe('Rise/Fall advice names N-tick contracts', () => {
+    // Steps +0.1, +0.1, −0.1: every 3 ticks in a row end higher, so every 3-tick Rise contract wins.
+    const prices = Array.from({ length: 3200 }, (_, i) => 100 + Math.floor(i / 3) * 0.1 + [0, 0.1, 0.2][i % 3]);
+    const ticks = prices.map(price => ({ price, digit: Number(price.toFixed(2).slice(-1)) }));
+
+    it('counts the contracts the ticks held and says how long each is', () => {
+        const scan = scanAsset(ticks, ['CALL'], { rise_fall_ticks: 3 });
+        expect(scan?.facts).toMatchObject({ family: 'risefall', contract_ticks: 3, ticks: 1000, short_window: 100 });
+        const long = scanAsset(ticks.slice(-1501), ['CALL'], { rise_fall_ticks: 5 });
+        expect(long?.facts).toMatchObject({ contract_ticks: 5, ticks: 300 });
+        const advice = buildAiAnalysis({ ...resultOf(combineRounds([scan])!), ctLabel: 'Rise', dir: 'RISE' });
+        expect(advice.watch).toContain('of the last 1000 3-tick contracts (exit tick against entry tick)');
+    });
+});
