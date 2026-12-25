@@ -12,7 +12,16 @@ import {
     toJournalTrades,
     TProfitTableRow,
 } from '../journal-data';
-import { BATCH_PAGES, fetchPage, loadNotes, NOTES_KEY, pageCursor, TradeJournalStore, TSend } from '../journal-store';
+import {
+    fetchPage,
+    loadNotes,
+    NOTES_KEY,
+    pageCursor,
+    quietBound,
+    TJournalCache,
+    TradeJournalStore,
+    TSend,
+} from '../journal-store';
 
 // Epoch seconds of a local date and time (the journal groups trades by the trader's own day).
 const at = (y: number, m: number, d: number, h = 12, min = 0) => Math.floor(new Date(y, m, d, h, min).getTime() / 1000);
@@ -160,11 +169,18 @@ describe('trade journal loading and notes', () => {
     };
     const RATE_LIMIT = { code: 'RateLimit', message: 'You have reached the rate limit for profit_table.' };
 
-    // Deriv's profit table as the journal met it: newest first, filtered by one of the two times, refusing offsets,
-    // and refusing requests that come too often (the `limited` request numbers).
+    // Deriv's profit table as the journal met it: newest first (oldest first when asked, unless `ignore_sort`),
+    // filtered by one of the two times, refusing offsets, and refusing requests that come too often (the `limited`
+    // request numbers).
     const fakeDeriv = (
         rows: TProfitTableRow[],
-        { by = 'purchase_time' as TBy, limited = [] as number[], dropped = [] as number[], to_exclusive = false } = {}
+        {
+            by = 'purchase_time' as TBy,
+            limited = [] as number[],
+            dropped = [] as number[],
+            to_exclusive = false,
+            ignore_sort = false,
+        } = {}
     ) => {
         const requests: Record<string, unknown>[] = [];
         const send: TSend = async request => {
@@ -182,6 +198,7 @@ describe('trade journal loading and notes', () => {
                     (a, b) =>
                         Number(b[by]) - Number(a[by]) || String(b.contract_id).localeCompare(String(a.contract_id))
                 );
+            if (request.sort === 'ASC' && !ignore_sort) list.reverse();
             return { profit_table: { transactions: list.slice(0, Number(request.limit)) } };
         };
         return { send, requests, rows };
@@ -212,10 +229,13 @@ describe('trade journal loading and notes', () => {
             limited = [] as number[],
             dropped = [] as number[],
             to_exclusive = false,
+            ignore_sort = false,
             today = new Date(2026, 11, 18, 10),
+            batch_pages = undefined as number | undefined,
+            cache = null as TJournalCache | null,
         } = {}
     ) => {
-        const deriv = fakeDeriv(rows, { by, limited, dropped, to_exclusive });
+        const deriv = fakeDeriv(rows, { by, limited, dropped, to_exclusive, ignore_sort });
         const waits: number[] = [];
         const connects = { count: 0 };
         const store = new TradeJournalStore(
@@ -230,10 +250,31 @@ describe('trade journal loading and notes', () => {
                 },
                 load_delay_ms: 10,
                 refresh_gap_ms: 0,
+                batch_pages,
+                cache,
             }
         );
         return { store, deriv, waits, connects };
     };
+
+    // This browser's store for months read, in memory (saved as JSON, as IndexedDB would copy it).
+    const memoryCache = () => {
+        const saved = new Map<string, string>();
+        const cache: TJournalCache = {
+            get: async key => (saved.has(key) ? JSON.parse(saved.get(key) as string) : null),
+            set: async (key, value) => {
+                saved.set(key, JSON.stringify(value));
+            },
+        };
+        return { saved, cache };
+    };
+
+    // `per_day` trades on each of December 15 to 18 from 1 am, a minute apart, and none earlier in the month.
+    const lateMonth = (per_day: number) =>
+        Array.from({ length: 4 * per_day }, (_, i) => {
+            const buy = at(2026, 11, 15 + Math.floor(i / per_day), 1) + (i % per_day) * 60;
+            return row(buy, 1, i % 2 ? 1.95 : 0, { contract_id: `late${i}`, sell_time: buy + 5 });
+        });
 
     const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
@@ -299,12 +340,24 @@ describe('trade journal loading and notes', () => {
         }
     );
 
-    it('stops a very busy month after a batch, then loads a day on its own or the rest of the month', async () => {
+    it('reads a very busy month to its first day by itself', async () => {
         const rows = busyMonth(10600);
         const { store, deriv } = storeWith(rows);
         store.open('VRTC1', 'USD');
         await settle();
-        expect(deriv.requests).toHaveLength(BATCH_PAGES);
+        expect(deriv.requests.length).toBeGreaterThan(21);
+        expect(store.entry?.complete).toBe(true);
+        expect(store.unread_days).toBe(0);
+        expect(store.month_stats.trades).toBe(boughtIn(rows, 2026, 11).length);
+    });
+
+    it('stops a month after a batch, then loads a day on its own or the rest of the month', async () => {
+        const rows = busyMonth(1700);
+        const { store, deriv } = storeWith(rows, { batch_pages: 3 });
+        store.open('VRTC1', 'USD');
+        await settle();
+        // Three pages, and the look for the month's oldest trade after the first.
+        expect(deriv.requests).toHaveLength(4);
         expect(store.entry).toMatchObject({ complete: false });
         expect(store.can_load_more).toBe(true);
         expect(store.unread_days).toBeGreaterThan(0);
@@ -327,7 +380,8 @@ describe('trade journal loading and notes', () => {
 
     it('waits when Deriv says it is asked too often, and carries on', async () => {
         const rows = busyMonth(1200);
-        const { store, waits } = storeWith(rows, { limited: [2, 3] });
+        // Request 2 looks for the month's oldest trade: 3 and 4 are the second page.
+        const { store, waits } = storeWith(rows, { limited: [3, 4] });
         store.open('VRTC1', 'USD');
         await settle();
         expect(waits).toEqual([15000, 30000]);
@@ -338,7 +392,7 @@ describe('trade journal loading and notes', () => {
 
     it('waits for the connection when it drops mid-read, and carries on from the same page', async () => {
         const rows = busyMonth(1200);
-        const { store, waits, deriv, connects } = storeWith(rows, { dropped: [2, 3] });
+        const { store, waits, deriv, connects } = storeWith(rows, { dropped: [3, 4] });
         store.open('VRTC1', 'USD');
         await settle();
         expect(waits).toEqual([3000, 5000]);
@@ -346,7 +400,7 @@ describe('trade journal loading and notes', () => {
         expect(store).toMatchObject({ error: '', wait_until: 0, wait_reason: '' });
         expect(store.month_stats.trades).toBe(boughtIn(rows, 2026, 11).length);
         // The page that failed is asked for again, not skipped.
-        expect(deriv.requests[2]).toEqual(deriv.requests[1]);
+        expect(deriv.requests[3]).toEqual(deriv.requests[2]);
     });
 
     it('waits for a connection that is not up yet, then gives up with a Try again', async () => {
@@ -373,7 +427,7 @@ describe('trade journal loading and notes', () => {
 
     it('gives up after waiting a few times, keeping what it read, and tries again', async () => {
         const rows = busyMonth(1200);
-        const { store, deriv } = storeWith(rows, { limited: [2, 3, 4, 5, 6, 7] });
+        const { store, deriv } = storeWith(rows, { limited: [3, 4, 5, 6, 7, 8] });
         store.open('VRTC1', 'USD');
         await settle();
         expect(store).toMatchObject({ error_code: 'RateLimit', is_loading: false });
@@ -384,6 +438,119 @@ describe('trade journal loading and notes', () => {
         expect(store.error).toBe('');
         expect(store.month_stats.trades).toBe(boughtIn(rows, 2026, 11).length);
         expect(deriv.requests.every(r => r.offset === undefined)).toBe(true);
+    });
+
+    it("shows the days before the month's first trade as empty at once, before the rest of it is read", async () => {
+        const rows = lateMonth(400);
+        const { store, deriv } = storeWith(rows, { batch_pages: 1, today: new Date(2026, 11, 18, 22) });
+        store.open('VRTC1', 'USD');
+        await settle();
+        // After the newest page, one row of the whole month oldest first.
+        expect(deriv.requests[1]).toEqual({
+            profit_table: 1,
+            date_from: String(at(2026, 11, 1, 0)),
+            date_to: String(at(2027, 0, 1, 0) - 1 + 3600),
+            limit: 1,
+            sort: 'ASC',
+        });
+        expect(store.entry?.complete).toBe(false);
+        ['2026-12-01', '2026-12-09', '2026-12-14'].forEach(key =>
+            expect(store.days_view.get(key)).toEqual({ trades: [], status: 'loaded' })
+        );
+        expect(store.days_view.get('2026-12-15')?.status).not.toBe('loaded');
+        expect(store.days_view.get('2026-12-18')?.status).toBe('loaded');
+        // Only the 15th to the 17th wait for the read.
+        expect(store.unread_days).toBe(3);
+        // "Load more" reads a batch (one page here) at a time, to the 15th.
+        for (let presses = 0; presses < 5 && store.can_load_more; presses++) {
+            await store.loadMore();
+            await settle();
+        }
+        expect(store.entry?.complete).toBe(true);
+        expect(store.unread_days).toBe(0);
+        expect(store.month_stats.trades).toBe(1600);
+    });
+
+    it('marks no day empty from a trade Deriv did not send oldest first, or from a trade on the 1st', async () => {
+        const { store } = storeWith(lateMonth(400), {
+            batch_pages: 1,
+            ignore_sort: true,
+            today: new Date(2026, 11, 18, 22),
+        });
+        store.open('VRTC1', 'USD');
+        await settle();
+        expect(store.days_view.get('2026-12-14')?.status).toBe('not_loaded');
+        const newest = [row(at(2026, 11, 18), 1, 2)];
+        expect(quietBound(row(at(2026, 11, 18), 1, 2), newest, at(2026, 11, 1, 0))).toBeNull();
+        expect(quietBound(row(at(2026, 11, 1, 0, 30), 1, 2), newest, at(2026, 11, 1, 0))).toBeNull();
+        expect(quietBound(null, newest, at(2026, 11, 1, 0))).toBeNull();
+        // By sell time, a contract may have been bought up to an hour before its sale.
+        expect(quietBound(row(at(2026, 11, 9), 1, 2, { sell_time: at(2026, 11, 9) + 5 }), newest, 0)).toBe(
+            at(2026, 11, 9) + 5 - 3600
+        );
+    });
+
+    it('opens again on a month kept in this browser, asking Deriv only for what closed since', async () => {
+        const rows = busyMonth(1234);
+        const { saved, cache } = memoryCache();
+        const first = storeWith(rows, { cache });
+        first.store.open('VRTC1', 'USD');
+        await settle();
+        expect(first.store.entry?.complete).toBe(true);
+        expect(saved.size).toBe(0); // saved a little later, or when the journal closes
+        first.store.close();
+        await settle();
+        expect(saved.size).toBe(1);
+
+        // Opened again later, after one more trade closed.
+        const later = [...rows, row(at(2026, 11, 18, 9, 30), 2, 3.9, { contract_id: 'later' })];
+        const second = storeWith(later, { cache });
+        second.store.open('VRTC1', 'USD');
+        await settle();
+        expect(second.deriv.requests).toHaveLength(1);
+        expect(Number(second.deriv.requests[0].date_from)).toBe(at(2026, 11, 18, 10) - 3600);
+        expect(second.store.entry?.complete).toBe(true);
+        expect(second.store.unread_days).toBe(0);
+        expect(second.store.month_stats.trades).toBe(boughtIn(later, 2026, 11).length);
+        expect(new Set(second.store.trades.map(t => t.id)).size).toBe(second.store.trades.length);
+
+        // A past month kept in this browser needs no request at all.
+        const { store: third, deriv } = storeWith([row(at(2026, 10, 2), 5, 9.75)], { cache });
+        third.open('VRTC1', 'USD');
+        await settle();
+        third.shiftMonth(-1);
+        await settle();
+        third.close();
+        await settle();
+        const fourth = storeWith([], { cache });
+        fourth.store.open('VRTC1', 'USD');
+        fourth.store.shiftMonth(-1);
+        await settle();
+        expect(fourth.deriv.requests.filter(r => Number(r.date_from) < at(2026, 11, 1, 0))).toHaveLength(0);
+        expect(fourth.store.month_stats).toMatchObject({ trades: 1, net: 4.75 });
+        expect(deriv.requests.length).toBeGreaterThan(0);
+    });
+
+    it('carries on a month from where its read stopped last time', async () => {
+        const rows = busyMonth(1700);
+        const { cache } = memoryCache();
+        const first = storeWith(rows, { cache, batch_pages: 2 });
+        first.store.open('VRTC1', 'USD');
+        await settle();
+        expect(first.store.entry).toMatchObject({ complete: false, pages: 2 });
+        const stopped_at = first.store.entry?.next_to;
+        first.store.close();
+        await settle();
+
+        const second = storeWith(rows, { cache });
+        second.store.open('VRTC1', 'USD');
+        await settle();
+        // What closed since the last read, then the rest of the month from where that read stopped.
+        expect(Number(second.deriv.requests[0].date_from)).toBe(at(2026, 11, 18, 10) - 3600);
+        expect(Number(second.deriv.requests[1].date_to)).toBe(stopped_at);
+        expect(second.store.entry?.complete).toBe(true);
+        expect(second.store.month_stats.trades).toBe(boughtIn(rows, 2026, 11).length);
+        expect(new Set(second.store.trades.map(t => t.id)).size).toBe(second.store.trades.length);
     });
 
     it('reads only the month the calendar settles on, and keeps the months it read', async () => {
