@@ -4,7 +4,7 @@ const OFFLINE_URL = '/offline.html';
 const HEARTBEAT_PATH = '/ping.txt';
 
 // Files to cache immediately on install
-const PRECACHE_URLS = ['/', '/index.html', '/offline.html', '/manifest.json', '/deriv-logo.svg'];
+const PRECACHE_URLS = ['/', '/index.html', '/offline.html', '/manifest.json', '/favicon.svg'];
 
 // Chrome never gives up on a request the service worker is answering, and after the Wi-Fi drops (or switches to
 // mobile data) a request sent over the dead connection can hang for minutes. One service worker answers every open
