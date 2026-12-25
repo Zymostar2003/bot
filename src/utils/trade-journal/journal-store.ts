@@ -18,14 +18,18 @@ import {
 // instead") and limits how often it is asked. So trades are read newest first, every page with offset 0 and a
 // date_to where the page before ended; what arrives is shown at once, a month (or a day) is read in batches of
 // pages ("Load more" reads the next), and when Deriv says it was asked too often the journal waits and carries on.
+// One more request finds the month's oldest trade, so the days before it show as empty at once rather than after
+// every later trade has been read. What was read is kept in this browser (when a cache is given), so opening the
+// journal again shows it at once and asks Deriv only for what closed since.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type TSend = (request: Record<string, unknown>) => Promise<any>;
 
 /** Trades asked for per profit-table request (Deriv's maximum). */
 export const PAGE_SIZE = 500;
-/** Pages read for a month or a day before stopping to ask ("Load more"): 10,000 trades. */
-export const BATCH_PAGES = 20;
+/** Pages read for a month or a day before stopping to ask ("Load more"): 50,000 trades, so even a very busy month is
+ * read to its first day by itself. */
+export const BATCH_PAGES = 100;
 /** Seconds waited each time Deriv answers that the profit table was asked for too often, before giving up. */
 const RATE_LIMIT_WAITS = [15, 30, 45, 60, 60];
 /** Seconds waited each time the connection drops while reading (Wi-Fi off and on), before giving up: the account
@@ -38,6 +42,11 @@ export const NOT_CONNECTED = 'NotConnected';
 const SELL_MARGIN = 3600;
 /** How long before the last check new trades are looked for: contracts bought before it that closed since. */
 const RECENT_MARGIN = 3600;
+
+/** How long after a read or a check its month is saved in this browser (saved at once when the journal closes). */
+const SAVE_DELAY_MS = 20000;
+/** Bumped when what is saved changes meaning, so older saves are read from Deriv again. */
+const CACHE_VERSION = 1;
 
 const toNumber = (value: unknown) => Number(value) || 0;
 
@@ -94,6 +103,36 @@ export const fetchPage = async (send: TSend, from: number, to: number, page_size
     if (cursor !== null && cursor < from) return { rows, complete: true, next_to: null };
     // One second on, so trades in the page's last second are asked again (and merged) rather than missed.
     return { rows, complete: false, next_to: cursor === null ? null : cursor + 1 };
+};
+
+/** The window's oldest closed trade (one row, oldest first), or null when it has none. */
+export const fetchOldest = async (send: TSend, from: number, to: number): Promise<TProfitTableRow | null> => {
+    const response = await send({
+        profit_table: 1,
+        date_from: String(from),
+        date_to: String(to),
+        limit: 1,
+        sort: 'ASC',
+    });
+    if (response?.error) throw response;
+    return response?.profit_table?.transactions?.[0] ?? null;
+};
+
+/**
+ * No trade of a month was bought before this time, read off its oldest trade: by buy time none was bought before
+ * that trade; by sell time none was sold before its sale, so none was bought more than SELL_MARGIN before that (a
+ * contract's longest run, as for the window's end). Null when there is nothing to show as empty, or when the row
+ * can't be trusted: it is no older than the month's newest page, so Deriv did not send it oldest first.
+ */
+export const quietBound = (oldest: TProfitTableRow | null, newest: TProfitTableRow[], from: number): number | null => {
+    const buy = toNumber(oldest?.purchase_time);
+    if (!oldest || !buy || !newest.length) return null;
+    const sell = toNumber(oldest.sell_time) || buy;
+    const newest_buy = Math.min(...newest.map(row => toNumber(row.purchase_time)));
+    const newest_sell = Math.min(...newest.map(row => toNumber(row.sell_time) || toNumber(row.purchase_time)));
+    if (buy >= newest_buy || sell >= newest_sell) return null;
+    const bound = Math.min(buy, sell - SELL_MARGIN);
+    return bound > from ? bound : null;
 };
 
 /** The tags a day can be marked with (their labels are translated where they are shown). */
@@ -169,7 +208,7 @@ type TSpan = {
 type TDayStatus = 'loaded' | 'partial' | 'loading' | 'not_loaded';
 type TDayView = { trades: TJournalTrade[]; status: TDayStatus };
 
-const newSpan = (from: number, to: number, keep_from = from, keep_to = to): TSpan => ({
+const newSpan = (from: number, to: number, keep_from = from, keep_to = to, max_pages = BATCH_PAGES): TSpan => ({
     from,
     to,
     keep_from,
@@ -179,7 +218,7 @@ const newSpan = (from: number, to: number, keep_from = from, keep_to = to): TSpa
     next_to: to,
     complete: false,
     pages: 0,
-    max_pages: BATCH_PAGES,
+    max_pages,
     checked_at: 0,
 });
 
@@ -235,6 +274,32 @@ type TJournalOptions = {
     load_delay_ms?: number;
     /** The least time between checks for new trades as trades close. */
     refresh_gap_ms?: number;
+    /** Pages read for a month or a day before stopping to ask ("Load more"). */
+    batch_pages?: number;
+    /** Where months read are kept between visits; none by default. */
+    cache?: TJournalCache | null;
+    /** How long after a read its month is saved (at once when the journal closes). */
+    save_delay_ms?: number;
+};
+
+/** A key-value store that keeps what it is given between visits (this browser's IndexedDB, through localForage). */
+export type TJournalCache = {
+    get: (key: string) => Promise<unknown>;
+    set: (key: string, value: unknown) => Promise<unknown>;
+};
+
+/** What is kept of a month: the read itself, and since when the month is known to have no trades. */
+type TSavedMonth = { version: number; span: TSpan; quiet_to?: number };
+
+const cacheKey = (month_key: string, from: number) => `trade_journal_month|${month_key}|${from}`;
+
+/** A saved month, when it is one of this version for the same window (a month starts elsewhere in another time zone). */
+const savedMonth = (value: unknown, from: number, to: number): TSavedMonth | null => {
+    const saved = value as Partial<TSavedMonth> | null;
+    const span = saved?.span;
+    if (saved?.version !== CACHE_VERSION || !span || span.from !== from || span.to !== to) return null;
+    if (!Array.isArray(span.trades) || !(span.pages > 0) || !(span.checked_at > 0)) return null;
+    return saved as TSavedMonth;
 };
 
 export class TradeJournalStore {
@@ -258,6 +323,11 @@ export class TradeJournalStore {
     private months = observable.map<string, TSpan>(undefined, { deep: false });
     private days = observable.map<string, TSpan>(undefined, { deep: false });
     private reading = observable.set<string>();
+    /** Per month: no trade of it was bought before this time (from its oldest trade), so earlier days are empty. */
+    private quiet = observable.map<string, number>();
+    /** Months already looked up in the cache. */
+    private recalled = new Set<string>();
+    private save_timers = new Map<string, ReturnType<typeof setTimeout>>();
     private retry_day = '';
     private recheck = false;
     private last_check = 0;
@@ -267,6 +337,9 @@ export class TradeJournalStore {
     private sleep: (ms: number) => Promise<void>;
     private load_delay_ms: number;
     private refresh_gap_ms: number;
+    private batch_pages: number;
+    private cache: TJournalCache | null;
+    private save_delay_ms: number;
 
     constructor(
         private connect: () => Promise<TSend>,
@@ -275,12 +348,18 @@ export class TradeJournalStore {
             sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
             load_delay_ms = 350,
             refresh_gap_ms = 15000,
+            batch_pages = BATCH_PAGES,
+            cache = null,
+            save_delay_ms = SAVE_DELAY_MS,
         }: TJournalOptions = {}
     ) {
         this.now = now;
         this.sleep = sleep;
         this.load_delay_ms = load_delay_ms;
         this.refresh_gap_ms = refresh_gap_ms;
+        this.batch_pages = batch_pages;
+        this.cache = cache;
+        this.save_delay_ms = save_delay_ms;
         const today = now();
         this.year = today.getFullYear();
         this.month = today.getMonth();
@@ -299,6 +378,12 @@ export class TradeJournalStore {
             | 'refresh_timer'
             | 'load_delay_ms'
             | 'refresh_gap_ms'
+            | 'quiet'
+            | 'recalled'
+            | 'save_timers'
+            | 'batch_pages'
+            | 'cache'
+            | 'save_delay_ms'
         >(this, {
             connect: false,
             now: false,
@@ -312,7 +397,18 @@ export class TradeJournalStore {
             refresh_timer: false,
             load_delay_ms: false,
             refresh_gap_ms: false,
+            quiet: false,
+            recalled: false,
+            save_timers: false,
+            batch_pages: false,
+            cache: false,
+            save_delay_ms: false,
         });
+        // A phone may close the app once it is in the background: keep what was read.
+        if (cache && typeof document !== 'undefined')
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') this.flush();
+            });
     }
 
     private key(suffix: string) {
@@ -347,7 +443,9 @@ export class TradeJournalStore {
         const month_key = this.monthKeyOf(key);
         const month = this.months.get(month_key);
         const from_month = () => (month ? (groupedByDay(month.trades).get(key) ?? []) : []);
-        if (month && (month.complete || start >= month.covered_from)) return { trades: from_month(), status: 'loaded' };
+        const quiet_to = this.quiet.get(month_key) ?? 0;
+        if (month && (month.complete || start >= month.covered_from || end < quiet_to))
+            return { trades: from_month(), status: 'loaded' };
         const own = this.days.get(this.key(key));
         if (own?.complete) return { trades: own.trades, status: 'loaded' };
         const partly_from_month = !!month && end >= month.covered_from;
@@ -444,6 +542,7 @@ export class TradeJournalStore {
         clearTimeout(this.load_timer);
         clearTimeout(this.refresh_timer);
         this.scheduled = '';
+        this.flush();
     };
 
     setAccount = (account_id: string, currency: string) => {
@@ -523,7 +622,8 @@ export class TradeJournalStore {
         if (!span) {
             const start = seconds(new Date(this.year, this.month, 1));
             const end = seconds(new Date(this.year, this.month + 1, 1)) - 1;
-            this.months.set(key, newSpan(start, end + SELL_MARGIN, start, end));
+            if (this.cache && !this.recalled.has(key)) return this.recall(key, start, end + SELL_MARGIN);
+            this.months.set(key, newSpan(start, end + SELL_MARGIN, start, end, this.batch_pages));
             return this.read(key);
         }
         if (span.next_to !== null && span.pages < span.max_pages) return this.read(key);
@@ -536,7 +636,7 @@ export class TradeJournalStore {
     loadMore = () => {
         const span = this.entry;
         if (!span || span.next_to === null) return Promise.resolve();
-        this.months.set(this.month_key, { ...span, max_pages: span.pages + BATCH_PAGES });
+        this.months.set(this.month_key, { ...span, max_pages: span.pages + this.batch_pages });
         return this.load();
     };
 
@@ -547,7 +647,7 @@ export class TradeJournalStore {
         let span = this.days.get(span_key);
         if (!span) {
             const { start, end } = dayRange(key);
-            span = newSpan(start, end + SELL_MARGIN, start, end);
+            span = newSpan(start, end + SELL_MARGIN, start, end, this.batch_pages);
             this.days.set(span_key, span);
         }
         if (span.next_to === null || span.pages >= span.max_pages) return Promise.resolve();
@@ -559,7 +659,7 @@ export class TradeJournalStore {
         const span_key = this.key(this.selected_day);
         const span = this.days.get(span_key);
         if (!span || span.next_to === null) return Promise.resolve();
-        this.days.set(span_key, { ...span, max_pages: span.pages + BATCH_PAGES });
+        this.days.set(span_key, { ...span, max_pages: span.pages + this.batch_pages });
         return this.loadDay(this.selected_day);
     };
 
@@ -587,6 +687,7 @@ export class TradeJournalStore {
             return this.checkNew();
         }
         this.months.delete(key);
+        this.quiet.delete(key);
         const prefix = this.key(`${this.year}-${String(this.month + 1).padStart(2, '0')}-`);
         [...this.days.keys()].filter(day => day.startsWith(prefix)).forEach(day => this.days.delete(day));
         return this.load();
@@ -608,8 +709,16 @@ export class TradeJournalStore {
         return day ? this.loadDay(day) : this.load();
     };
 
-    /** Reads pages of a span until it is complete, a batch is read, or it is no longer wanted. */
-    private async readPages(start: TSpan, wanted: () => boolean, onPage: (span: TSpan) => boolean) {
+    /**
+     * Reads pages of a span until it is complete, a batch is read, or it is no longer wanted. `afterFirstPage` runs once
+     * the span's first page is in, when there is more to read.
+     */
+    private async readPages(
+        start: TSpan,
+        wanted: () => boolean,
+        onPage: (span: TSpan) => boolean,
+        afterFirstPage?: (send: TSend, rows: TProfitTableRow[]) => Promise<void>
+    ) {
         let send: TSend | null = null;
         let span = start;
         let waits = 0;
@@ -617,9 +726,11 @@ export class TradeJournalStore {
         while (span.next_to !== null && span.pages < span.max_pages && wanted()) {
             const read_at = seconds(this.now());
             let page: TPage;
+            let sender: TSend;
             try {
-                send = send ?? (await this.connect());
-                page = await fetchPage(send, span.from, span.next_to);
+                sender = send ?? (await this.connect());
+                send = sender;
+                page = await fetchPage(sender, span.from, span.next_to);
             } catch (error) {
                 if (isDisconnected(error) && drops < RECONNECT_WAITS.length) {
                     // The next try waits for the account connection again (it signs in anew after a drop).
@@ -635,9 +746,76 @@ export class TradeJournalStore {
             drops = 0;
             span = addPage(span, page, read_at);
             if (!onPage(span)) break;
+            if (afterFirstPage && span.pages === 1 && !span.complete && wanted())
+                await afterFirstPage(sender, page.rows);
         }
         return span;
     }
+
+    /**
+     * Finds the month's oldest trade, so the days before it show as empty at once. Only to show them sooner: when
+     * Deriv refuses, the read fills them in when it gets there.
+     */
+    private async findQuiet(key: string, send: TSend, span: TSpan, newest: TProfitTableRow[]) {
+        if (this.quiet.has(key)) return;
+        try {
+            const bound = quietBound(await fetchOldest(send, span.from, span.to), newest, span.from);
+            if (bound !== null) runInAction(() => this.quiet.set(key, bound));
+        } catch {
+            // Left to the read.
+        }
+    }
+
+    /**
+     * Shows a month kept in this browser at once: the current month then checks for what closed since, and a month
+     * whose read stopped part way reads on from there. A month not kept is read from Deriv.
+     */
+    private async recall(key: string, from: number, to: number) {
+        this.recalled.add(key);
+        this.reading.add(key);
+        let saved: TSavedMonth | null = null;
+        try {
+            saved = savedMonth(await this.cache?.get(cacheKey(key, from)), from, to);
+        } catch {
+            saved = null;
+        }
+        runInAction(() => {
+            this.reading.delete(key);
+            if (!saved || this.months.has(key)) return;
+            this.months.set(key, { ...saved.span, max_pages: saved.span.pages + this.batch_pages });
+            if (saved.quiet_to) this.quiet.set(key, saved.quiet_to);
+        });
+        const restored = this.months.get(key);
+        if (saved && restored && this.is_open && this.month_key === key && this.isCurrent(restored)) {
+            await this.checkNew();
+            if (this.months.get(key)?.complete) {
+                runInAction(() => this.ensureDay(this.selected_day));
+                return;
+            }
+        }
+        return this.load();
+    }
+
+    /** Saves a month in this browser a little later (the reads and checks of a busy month come often). */
+    private remember(key: string) {
+        if (!this.cache || this.save_timers.has(key)) return;
+        this.save_timers.set(
+            key,
+            setTimeout(() => this.save(key), this.save_delay_ms)
+        );
+    }
+
+    private save(key: string) {
+        clearTimeout(this.save_timers.get(key));
+        this.save_timers.delete(key);
+        const span = this.months.get(key);
+        if (!this.cache || !span?.pages || !span.checked_at) return Promise.resolve();
+        const saved: TSavedMonth = { version: CACHE_VERSION, span, quiet_to: this.quiet.get(key) };
+        return this.cache.set(cacheKey(key, span.from), saved).catch(() => undefined);
+    }
+
+    /** Saves at once the months waiting to be saved. */
+    flush = () => Promise.all([...this.save_timers.keys()].map(key => this.save(key)));
 
     private async pause(wait: number, reason: 'rate_limit' | 'connection') {
         runInAction(() => {
@@ -660,22 +838,31 @@ export class TradeJournalStore {
         const account = this.account_id;
         const wanted = () => this.is_open && this.account_id === account && (!!day || this.month_key === key);
         let current = first;
+        const probe = day
+            ? undefined
+            : (send: TSend, newest: TProfitTableRow[]) => this.findQuiet(key, send, first, newest);
         try {
-            await this.readPages(first, wanted, span => {
-                // Dropped meanwhile (Refresh on another month): stop.
-                if (map.get(key) !== current) return false;
-                // A month's first page is its newest trades: a check for new ones too.
-                if (!day && current.pages === 0) this.last_check = Date.now();
-                runInAction(() => map.set(key, span));
-                current = span;
-                return true;
-            });
+            await this.readPages(
+                first,
+                wanted,
+                span => {
+                    // Dropped meanwhile (Refresh on another month): stop.
+                    if (map.get(key) !== current) return false;
+                    // A month's first page is its newest trades: a check for new ones too.
+                    if (!day && current.pages === 0) this.last_check = Date.now();
+                    runInAction(() => map.set(key, span));
+                    current = span;
+                    return true;
+                },
+                probe
+            );
         } catch (error) {
             runInAction(() => {
                 if (wanted()) this.setError(error, day);
             });
         } finally {
             runInAction(() => this.reading.delete(key));
+            if (!day) this.remember(key);
         }
         if (day || !wanted() || this.error) return;
         if (this.recheck) {
@@ -703,7 +890,7 @@ export class TradeJournalStore {
         let read_on = false;
         try {
             const recent = await this.readPages(
-                newSpan(from, span.to, span.keep_from, span.keep_to),
+                newSpan(from, span.to, span.keep_from, span.keep_to, this.batch_pages),
                 wanted,
                 () => true
             );
@@ -724,7 +911,7 @@ export class TradeJournalStore {
                     covered_from: recent.covered_from,
                     next_to: recent.next_to,
                     pages: 0,
-                    max_pages: BATCH_PAGES,
+                    max_pages: this.batch_pages,
                 });
                 read_on = recent.next_to !== null;
             });
@@ -734,6 +921,7 @@ export class TradeJournalStore {
             });
         } finally {
             runInAction(() => this.reading.delete(key));
+            this.remember(key);
         }
         if (read_on) await this.load();
     };

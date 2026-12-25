@@ -1,3 +1,4 @@
+import localForage from 'localforage';
 import { api_base } from '@/external/bot-skeleton';
 import { localize } from '@deriv-com/translations';
 import { NOT_CONNECTED, TradeJournalStore, TSend } from './journal-store';
@@ -26,4 +27,9 @@ const connectToDerivAccount = async (timeout_ms = READY_TIMEOUT_MS): Promise<TSe
     return request => api_base.api.send(request);
 };
 
-export const trade_journal = new TradeJournalStore(() => connectToDerivAccount());
+// Months read are kept in this browser's IndexedDB (through localForage), so the journal opens on them at once.
+const months = localForage.createInstance({ name: 'trade_journal', storeName: 'months' });
+
+export const trade_journal = new TradeJournalStore(() => connectToDerivAccount(), {
+    cache: { get: key => months.getItem(key), set: (key, value) => months.setItem(key, value) },
+});
