@@ -95,6 +95,29 @@ describe('settleFromTicks', () => {
         ).toBe('won');
     });
 
+    it('over more than 3 ticks, a last tick against the trade does not lose it while the exit beats the entry', () => {
+        // N=5. Rise: T0=100.00 at epoch 1002, up to T4=100.80, then T5 drops to 100.40, still above the entry: won.
+        const rise = open({ contract_type: 'CALL', tick_count: 5, entry_tick: 100.0 });
+        const rising = stream([99.9, 100.0, 100.3, 100.5, 100.6, 100.8, 100.4]);
+        expect(settleFromTicks(rise, rising, { pip: 2 })).toMatchObject({ status: 'won', exit_tick: 100.4 });
+        // Fall: down to T4=99.20, then T5 bounces to 99.60, still below the entry: won.
+        const fall = open({ contract_type: 'PUT', tick_count: 5, entry_tick: 100.0 });
+        const falling = stream([100.1, 100.0, 99.7, 99.5, 99.4, 99.2, 99.6]);
+        expect(settleFromTicks(fall, falling, { pip: 2 })).toMatchObject({ status: 'won', exit_tick: 99.6 });
+        // The other way round: a last tick with the trade doesn't win it while the exit is on the wrong side.
+        expect(settleFromTicks(rise, stream([99.9, 100.0, 99.6, 99.4, 99.3, 99.5, 99.8]), { pip: 2 }).status).toBe(
+            'lost'
+        );
+        expect(
+            settleFromTicks(fall, stream([100.1, 100.0, 100.4, 100.6, 100.7, 100.5, 100.2]), { pip: 2 }).status
+        ).toBe('lost');
+        // N=10: only T10 against T0 counts, whatever the ticks in between and the last one did.
+        const ten = open({ contract_type: 'CALL', tick_count: 10, entry_tick: 100.0 });
+        const path = [100.0, 100.4, 100.9, 101.2, 101.0, 101.5, 101.8, 102.0, 101.9, 102.3];
+        expect(settleFromTicks(ten, stream([99.9, ...path, 100.1]), { pip: 2 }).status).toBe('won'); // T10 < T9, > T0
+        expect(settleFromTicks(ten, stream([99.9, ...path, 100.0]), { pip: 2 }).status).toBe('lost'); // a tie
+    });
+
     it('never settles a digit contract from the tick stream', () => {
         const ticks = stream([100, 100.25, 100.5, 100.75]);
         ['DIGITEVEN', 'DIGITODD', 'DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].forEach(contract_type => {

@@ -32,6 +32,16 @@ describe('riseFallOutcome: exit TN against the entry T0', () => {
         expect(riseFallOutcome('CALL', ticks[0], exitTickAfter(ticks, 0, 3))).toBe('lost');
     });
 
+    it('over more than 3 ticks, a last tick against the trade does not lose it', () => {
+        // N=5: T5 is below T4 (a one-tick fall) but above T0, so Rise wins; the mirror image wins Fall.
+        const up = [100.0, 100.3, 100.5, 100.6, 100.8, 100.4];
+        expect(riseFallOutcome('CALL', up[0], exitTickAfter(up, 0, 5))).toBe('won');
+        expect(riseFallOutcome('PUT', up[0], exitTickAfter(up, 0, 5))).toBe('lost');
+        const down = [100.0, 99.7, 99.5, 99.4, 99.2, 99.6];
+        expect(riseFallOutcome('PUT', down[0], exitTickAfter(down, 0, 5))).toBe('won');
+        expect(riseFallOutcome('CALL', down[0], exitTickAfter(down, 0, 5))).toBe('lost');
+    });
+
     it('lets a tie win only with "Allow equals" (CALLE/PUTE)', () => {
         expect(riseFallOutcome('CALL', 100, 100)).toBe('lost');
         expect(riseFallOutcome('PUT', 100, 100)).toBe('lost');
