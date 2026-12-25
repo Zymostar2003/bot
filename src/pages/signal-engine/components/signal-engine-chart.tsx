@@ -54,6 +54,21 @@ export const getScaleMargins = (v_scale: number, min_top = 0) => {
 
 const REJECTION_COLOR = '#d500f9';
 const OPEN_COLOR = '#2962ff';
+const GRAVITON_COLOR = '#ffb300';
+const PULSE_COLOR = '#00e5ff';
+
+// The names of the lines drawn, in small text at the chart's bottom left; only the lines shown are named.
+const LEGEND: {
+    key: 'graviton' | 'pulse' | 'rejection' | 'open';
+    color: string;
+    dotted?: boolean;
+    label: () => string;
+}[] = [
+    { key: 'graviton', color: GRAVITON_COLOR, dotted: true, label: () => localize('Graviton') },
+    { key: 'pulse', color: PULSE_COLOR, dotted: true, label: () => localize('Pulse') },
+    { key: 'rejection', color: REJECTION_COLOR, label: () => localize('Pin bar / doji') },
+    { key: 'open', color: OPEN_COLOR, label: () => localize('30-min open avg') },
+];
 
 const getDefaultBarSpacing = (width: number) => (width < NARROW_WIDTH ? BAR_SPACING_NARROW : BAR_SPACING_WIDE);
 
@@ -269,7 +284,7 @@ const SignalEngineChart = observer(() => {
             wickDownColor: readToken('--status-danger', '#ff5252'),
         });
         const graviton_series = chart.addLineSeries({
-            color: '#ffb300',
+            color: GRAVITON_COLOR,
             lineWidth: 1,
             lineStyle: LineStyle.Dotted,
             pointMarkersVisible: true,
@@ -280,7 +295,7 @@ const SignalEngineChart = observer(() => {
             priceScaleId: 'right',
         });
         const pulse_series = chart.addLineSeries({
-            color: '#00e5ff',
+            color: PULSE_COLOR,
             lineWidth: 1,
             lineStyle: LineStyle.Dotted,
             pointMarkersVisible: true,
@@ -454,6 +469,19 @@ const SignalEngineChart = observer(() => {
                     ⚙
                 </button>
             </div>
+            <ul className='signal-engine-chart__legend' aria-label={localize('Chart lines')}>
+                {LEGEND.filter(line => indicator_visibility[line.key]).map(line => (
+                    <li key={line.key}>
+                        <span
+                            className={`signal-engine-chart__legend-line${
+                                line.dotted ? ' signal-engine-chart__legend-line--dotted' : ''
+                            }`}
+                            style={{ color: line.color }}
+                        />
+                        {line.label()}
+                    </li>
+                ))}
+            </ul>
             {show_settings && <LineSettingsPanel onClose={closeSettings} />}
             {show_digits && (
                 <div ref={digits_ref} className='signal-engine-chart__digits-wrap'>
