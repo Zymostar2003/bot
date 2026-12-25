@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
 import PWAInstallButton from '@/components/pwa-install-button';
-import { getUrlBase, standalone_routes } from '@/components/shared';
+import { getUrlBase, redirectToSignUp, standalone_routes } from '@/components/shared';
 import Button from '@/components/shared_ui/button';
 import SocialChat from '@/components/social-chat/social-chat';
 import TradeJournal from '@/components/trade-journal/trade-journal';
@@ -164,12 +164,7 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
                     >
                         {is_redirecting ? localize('Opening Deriv…') : <Localize i18n_default_text='Log in' />}
                     </Button>
-                    <Button
-                        primary
-                        onClick={() => {
-                            window.open(standalone_routes.signup);
-                        }}
-                    >
+                    <Button primary onClick={() => redirectToSignUp()}>
                         <Localize i18n_default_text='Sign up' />
                     </Button>
                 </div>
