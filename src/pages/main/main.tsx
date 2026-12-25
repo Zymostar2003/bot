@@ -474,14 +474,14 @@ const AppWrapper = observer(() => {
                                             width='24px'
                                             fill='var(--tab-icon-signal-engine)'
                                         />
-                                        <Localize i18n_default_text='Signal Engine' />
+                                        <Localize i18n_default_text='Signal Chart' />
                                     </>
                                 }
                                 id='id-signal-engine'
                             >
                                 <Suspense
                                     fallback={
-                                        <ChunkLoader message={localize('Please wait, loading signal engine...')} />
+                                        <ChunkLoader message={localize('Please wait, loading signal chart...')} />
                                     }
                                 >
                                     <SignalEngine />
