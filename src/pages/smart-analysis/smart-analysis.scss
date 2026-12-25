@@ -133,30 +133,43 @@ $smart-analysis-compact-width: 640px;
 // Faithful port of #sa-view-toggle (reference: index-335-black-bars.html, lines 4538-4580).
 .smart-analysis-view-toggle {
     display: flex;
-    border-bottom: 1px solid var(--border-normal);
+    gap: 0.6rem;
     flex-shrink: 0;
     box-sizing: border-box;
     width: 100%;
     max-width: 60rem;
     margin-inline: auto;
 
+    // The Signal Engine chart buttons' look (the settings gear): no frame, a faint backdrop, rounded corners,
+    // and colour with a tinted backdrop for the tab that is open.
     &__tab {
         flex: 1;
-        text-align: center;
-        padding: 1rem 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        min-width: 0;
+        min-height: 3.6rem;
+        padding: 0.8rem 0.4rem;
         font-size: var(--text-size-xxs);
         font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.05rem;
         cursor: pointer;
+        touch-action: manipulation;
         color: var(--text-less-prominent);
-        background: transparent;
+        background: rgb(127 127 127 / 8%);
         border: none;
-        border-bottom: 2.5px solid transparent;
+        border-radius: 0.8rem;
 
-        &--active {
+        &:active {
+            background: rgb(127 127 127 / 18%);
+        }
+
+        &--active,
+        &--active:active {
             color: var(--status-success);
-            border-bottom-color: var(--status-success);
+            background: rgb(75 180 179 / 16%);
         }
     }
 }
