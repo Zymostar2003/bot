@@ -31,6 +31,13 @@ describe('Last 50, Rise/Fall over N ticks: exit TN against entry T0', () => {
         expect(up?.nodes.map(n => n.label)).toEqual(['R']);
     });
 
+    it('over 5 ticks, a last tick against the trade still counts as a win while the exit beats the entry', () => {
+        const rise = buildLast50Stats(history([100.0, 100.3, 100.5, 100.6, 100.8, 100.4]), 'rise_fall', null, 5);
+        expect(rise?.nodes.map(n => n.label)).toEqual(['R']);
+        const fall = buildLast50Stats(history([100.0, 99.7, 99.5, 99.4, 99.2, 99.6]), 'rise_fall', null, 5);
+        expect(fall?.nodes.map(n => n.label)).toEqual(['F']);
+    });
+
     it('scores separate contracts ending on the newest tick, and the node is the exit tick', () => {
         const ticks = history([7, 100.0, 99.8, 100.1, 99.5, 99.9, 99.0, 100.0]);
         const stats = buildLast50Stats(ticks, 'rise_fall', null, 3);

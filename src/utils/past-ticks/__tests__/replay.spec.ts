@@ -211,6 +211,40 @@ describe('past-ticks replay', () => {
         expect(run('PUT')).toMatchObject({ won: false });
     });
 
+    it('over more than 3 ticks, wins on the exit against the entry even when the last tick goes against it', () => {
+        // Bought on the first tick: entry is the next tick (100.00), exit 5 ticks after it.
+        const run = (type: string, quotes: number[]) => {
+            const code = bot({
+                before: `Bot.purchase('${type}');`,
+                options: { duration: 5, prediction: 'undefined' },
+                after: 'return false;',
+            });
+            const prices = {
+                [priceKey(type, options({ duration: 5, prediction: undefined }))]: { payout: 1.9, ask_price: 1 },
+            };
+            return done(
+                replay(
+                    code,
+                    ticksOf(
+                        quotes.map(() => 0),
+                        { quotes }
+                    ),
+                    { prices }
+                )
+            ).trades[0];
+        };
+        // Rise: up to 100.80, then the last tick drops to 100.40, still above the entry 100.00.
+        expect(run('CALL', [99.9, 100.0, 100.3, 100.5, 100.6, 100.8, 100.4])).toMatchObject({
+            exit_time: at(6),
+            won: true,
+            profit: 0.9,
+        });
+        // Fall: down to 99.20, then the last tick bounces to 99.60, still below the entry.
+        expect(run('PUT', [100.1, 100.0, 99.7, 99.5, 99.4, 99.2, 99.6])).toMatchObject({ won: true, profit: 0.9 });
+        // A last tick with the trade but an exit on the wrong side of the entry loses.
+        expect(run('CALL', [99.9, 100.0, 99.6, 99.4, 99.3, 99.5, 99.8])).toMatchObject({ won: false, profit: -1 });
+    });
+
     it('reads a pair as one result and counts both contracts', () => {
         const code = bot({
             before: "Bot.purchasePair('DIGITOVER', 5, 'DIGITUNDER', 4);",
