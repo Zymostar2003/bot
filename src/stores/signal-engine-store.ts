@@ -49,7 +49,7 @@ import {
 import { ActiveSymbols } from '@deriv/api-types';
 import RootStore from './root-store';
 
-type TIndicatorKey = 'graviton' | 'pulse' | 'rejection' | 'open';
+type TIndicatorKey = 'graviton' | 'pulse' | 'rejection' | 'open' | 'trend';
 
 type TIndicatorVisibility = Record<TIndicatorKey, boolean>;
 
@@ -72,7 +72,14 @@ export default class SignalEngineStore {
     candle_history: TCandle[] = [];
     // rejection: the pin bar / doji line; open: its opposite, the 30-minute open average. While either is shown, a
     // cross fires only with price on its side.
-    indicator_visibility: TIndicatorVisibility = { graviton: true, pulse: true, rejection: true, open: true };
+    // The trend line only draws (it never confirms a signal), and starts hidden.
+    indicator_visibility: TIndicatorVisibility = {
+        graviton: true,
+        pulse: true,
+        rejection: true,
+        open: true,
+        trend: false,
+    };
     // Graviton and Pulse settings (⚙ on the chart), kept on this device.
     line_settings: TLineSettings = loadLineSettings();
 
