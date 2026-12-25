@@ -62,23 +62,15 @@
                 initial-value: 0;
             }
 
-            @property --sf {
-                syntax: '<number>';
-                inherits: true;
-                initial-value: 0;
-            }
-
             .bs {
                 --ink: #05080f;
-                --text: #e9eef7;
-                --muted: #8b95a8;
-                --emerald: #10b981;
-                --mint: #6ee7b7;
-                --lime: #a3e635;
-                --amber: #f5b93a;
-                --track: rgba(255, 255, 255, 0.07);
+                --text: #eef1f7;
+                --muted: #8a93a6;
+                --dim: #4b5365;
+                --track: rgba(255, 255, 255, 0.09);
+                /* The brand's colours, as the header's "Primedprofits" name cycles through them on a dark background. */
+                --brand: linear-gradient(90deg, #f97316, #ec4899 28%, #a855f7 52%, #3b82f6 76%, #10b981);
                 --p: 3;
-                --sf: 0;
 
                 position: fixed;
                 inset: 0;
@@ -93,15 +85,13 @@
                 text-align: center;
                 -webkit-font-smoothing: antialiased;
                 -webkit-tap-highlight-color: transparent;
-                transition:
-                    --p 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
-                    --sf 0.5s ease;
+                transition: --p 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
             }
 
             .bs:after {
                 position: absolute;
                 inset: 0;
-                background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+                background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.6) 100%);
                 content: '';
                 pointer-events: none;
             }
@@ -115,8 +105,7 @@
             }
 
             .bs-bg,
-            .bs-grid,
-            .bs-rise {
+            .bs-grid {
                 position: absolute;
                 inset: 0;
                 pointer-events: none;
@@ -124,57 +113,54 @@
 
             .bs-glow {
                 position: absolute;
+                width: 680px;
+                height: 680px;
                 border-radius: 50%;
-                animation: bs-drift 9s ease-in-out infinite alternate;
+                animation: bs-drift 10s ease-in-out infinite alternate;
             }
 
             .bs-glow--a {
-                top: 62%;
-                left: 50%;
-                width: 640px;
-                height: 640px;
-                margin: -320px 0 0 -320px;
-                background: radial-gradient(circle, rgba(16, 185, 129, 0.2), rgba(16, 185, 129, 0) 65%);
+                top: -280px;
+                left: -320px;
+                background: radial-gradient(
+                    circle,
+                    rgba(236, 72, 153, 0.15),
+                    rgba(249, 115, 22, 0.06) 45%,
+                    transparent 70%
+                );
             }
 
             .bs-glow--b {
-                top: -140px;
-                right: -160px;
-                width: 460px;
-                height: 460px;
-                background: radial-gradient(circle, rgba(245, 185, 58, 0.13), rgba(245, 185, 58, 0) 65%);
-                animation-delay: -4s;
+                right: -320px;
+                bottom: -280px;
+                background: radial-gradient(
+                    circle,
+                    rgba(16, 185, 129, 0.13),
+                    rgba(59, 130, 246, 0.06) 45%,
+                    transparent 70%
+                );
+                animation-delay: -5s;
             }
 
+            /* A faint chart grid, fading out towards the edges. */
             .bs-grid {
-                background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.4px);
-                background-size: 22px 22px;
-                -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 25%, transparent 80%);
-                mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 25%, transparent 80%);
+                background-image:
+                    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+                background-position: center;
+                background-size: 48px 48px;
+                -webkit-mask-image: radial-gradient(ellipse at center, #000 15%, transparent 70%);
+                mask-image: radial-gradient(ellipse at center, #000 15%, transparent 70%);
             }
 
-            .bs-rise {
-                -webkit-mask-image: radial-gradient(ellipse 230px 330px at 50% 50%, transparent 68%, #000 100%);
-                mask-image: radial-gradient(ellipse 230px 330px at 50% 50%, transparent 68%, #000 100%);
-            }
-
-            .bs-rise span {
+            /* A market line drifting by along the bottom: two copies of one stretch, so it scrolls without a seam. */
+            .bs-line {
                 position: absolute;
-                bottom: -40px;
-                left: var(--x);
-                color: rgba(52, 211, 153, 0.55);
-                font:
-                    700 var(--s, 14px) ui-monospace,
-                    SFMono-Regular,
-                    Menlo,
-                    Consolas,
-                    monospace;
-                opacity: 0;
-                animation: bs-rise var(--t, 12s) linear var(--d, 0s) infinite;
-            }
-
-            .bs-rise .a {
-                color: rgba(245, 185, 58, 0.55);
+                bottom: 0;
+                left: 0;
+                width: 200%;
+                height: 22vh;
+                animation: bs-scroll 60s linear infinite;
             }
 
             .bs-center {
@@ -185,183 +171,82 @@
             }
 
             .bs.is-out .bs-center {
-                transform: scale(1.05) translateY(-8px);
+                transform: scale(1.04) translateY(-6px);
             }
 
-            .bs-dial {
+            /* The site's icon, with a soft glow behind it and a light that glides across it now and then. */
+            .bs-logo {
                 position: relative;
-                width: 176px;
-                height: 176px;
+                width: 84px;
+                height: 84px;
                 margin: 0 auto;
             }
 
-            .bs-ringwrap {
+            .bs-logo:before {
                 position: absolute;
-                inset: 0;
-                filter: drop-shadow(0 0 7px rgba(16, 185, 129, 0.45));
-            }
-
-            .bs-ring {
-                position: absolute;
-                inset: 0;
+                inset: -30px;
                 border-radius: 50%;
-                background: conic-gradient(
-                    var(--emerald) 0%,
-                    var(--lime) calc(var(--p) * 0.65%),
-                    var(--amber) calc(var(--p) * 1%),
-                    var(--track) 0
+                background: radial-gradient(
+                    closest-side,
+                    rgba(168, 85, 247, 0.42),
+                    rgba(236, 72, 153, 0.14) 60%,
+                    transparent
                 );
-                -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-                mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-            }
-
-            .bs-head {
-                position: absolute;
-                inset: 0;
-                transform: rotate(calc(var(--p) * 3.6deg));
-            }
-
-            .bs-head:before {
-                position: absolute;
-                top: -2.5px;
-                left: 50%;
-                width: 10px;
-                height: 10px;
-                margin-left: -5px;
-                border-radius: 50%;
-                background: #fde68a;
-                box-shadow: 0 0 12px 3px rgba(245, 185, 58, 0.75);
                 content: '';
+                animation: bs-breathe 3.2s ease-in-out infinite;
             }
 
-            .bs-face {
-                position: absolute;
-                inset: 12px;
-                border-radius: 50%;
-                background: radial-gradient(circle at 50% 32%, #0f1a2c 0%, #070c16 72%);
+            .bs-tile {
+                position: relative;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                border-radius: 19px;
                 box-shadow:
-                    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-                    inset 0 -18px 40px rgba(16, 185, 129, 0.09),
-                    0 22px 60px rgba(0, 0, 0, 0.5);
+                    0 18px 40px -14px rgba(126, 34, 206, 0.75),
+                    0 0 0 1px rgba(255, 255, 255, 0.08);
             }
 
-            .bs-sweep {
+            .bs-tile svg {
+                display: block;
+                width: 100%;
+                height: 100%;
+            }
+
+            .bs-tile:after {
                 position: absolute;
-                inset: 12px;
-                border-radius: 50%;
-                background: conic-gradient(
-                    from 0deg,
-                    rgba(52, 211, 153, 0) 0deg,
-                    rgba(52, 211, 153, 0) 280deg,
-                    rgba(52, 211, 153, 0.14) 350deg,
-                    rgba(167, 243, 208, 0.42) 360deg
-                );
-                -webkit-mask: radial-gradient(farthest-side, transparent 54%, #000 56%);
-                mask: radial-gradient(farthest-side, transparent 54%, #000 56%);
-                animation: bs-spin 2.4s linear infinite;
-            }
-
-            .bs-digits i {
-                position: absolute;
-                top: 50%;
-                left: 50%;
-                width: 20px;
-                height: 20px;
-                margin: -10px 0 0 -10px;
-                color: rgba(233, 238, 247, 0.32);
-                font:
-                    600 12px/20px ui-monospace,
-                    SFMono-Regular,
-                    Menlo,
-                    Consolas,
-                    monospace;
-                font-style: normal;
-                transform: rotate(calc(var(--i) * 36deg)) translateY(-61px) rotate(calc(var(--i) * -36deg));
-                animation: bs-lit 2.4s linear calc(var(--i) * 0.24s) infinite;
-            }
-
-            .bs-mark {
-                position: absolute;
-                top: 50%;
-                left: 50%;
-                width: 58px;
-                height: 58px;
-                margin: -29px 0 0 -29px;
-                overflow: visible;
-                fill: none;
-                stroke-linecap: round;
-                stroke-linejoin: round;
-                animation: bs-float 3.2s ease-in-out 1.6s infinite;
-            }
-
-            .bs-mark__base {
-                stroke: rgba(255, 255, 255, 0.1);
-                stroke-width: 2;
-            }
-
-            .bs-mark__line,
-            .bs-mark__tip {
-                stroke: url('#bs-grad');
-                stroke-width: 4.5;
-                stroke-dasharray: 100;
-                stroke-dashoffset: 100;
-            }
-
-            .bs-mark__line {
-                animation: bs-draw 1s cubic-bezier(0.6, 0, 0.2, 1) 0.25s forwards;
-            }
-
-            .bs-mark__tip {
-                animation: bs-draw 0.35s ease-out 1.15s forwards;
-            }
-
-            .bs-mark__dot {
-                fill: var(--amber);
-                opacity: 0;
-                transform-box: fill-box;
-                transform-origin: center;
-                animation: bs-ping 1.8s ease-out 1.45s infinite;
+                inset: 0;
+                background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.4) 50%, transparent 65%);
+                content: '';
+                transform: translateX(-120%);
+                animation: bs-sheen 4.2s ease-in-out 1.4s infinite;
             }
 
             .bs-brand {
-                display: inline-flex;
-                align-items: flex-start;
                 margin-top: 26px;
+                font-size: 32px;
+                font-weight: 800;
                 line-height: 1;
+                letter-spacing: -0.03em;
             }
 
             .bs-word {
-                padding-bottom: 4px;
-                background: linear-gradient(
-                    100deg,
-                    var(--text) 0%,
-                    var(--text) 42%,
-                    var(--mint) 50%,
-                    var(--text) 58%,
-                    var(--text) 100%
-                );
-                background-size: 260% 100%;
-                background-position: 100% 0;
-                -webkit-background-clip: text;
-                background-clip: text;
-                color: transparent;
-                font-family: 'Avenir Next', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-                font-size: 40px;
-                font-weight: 800;
-                letter-spacing: -0.035em;
-                animation: bs-shine 3.4s ease-in-out 1.3s infinite;
+                color: #fff;
             }
 
             .bs-tld {
-                margin: 4px 0 0 3px;
-                color: var(--amber);
-                font-size: 15px;
+                margin-left: 1px;
+                background: var(--brand);
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent;
                 font-weight: 700;
-                letter-spacing: 0.02em;
             }
 
             .bs-tag {
-                margin: 10px 0 0;
+                margin: 12px 0 0;
+                /* Letter spacing also follows the last letter: the same space before the first keeps it centred. */
+                padding-left: 0.34em;
                 color: var(--muted);
                 font-size: 11px;
                 font-weight: 600;
@@ -369,114 +254,104 @@
                 text-transform: uppercase;
             }
 
+            /* The progress: a tick chart whose bars light up as the app loads, a group of 12 bars for each step. */
             .bs-steps {
-                position: relative;
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                width: 288px;
-                margin: 30px auto 0;
+                display: flex;
+                justify-content: center;
+                gap: 12px;
+                margin: 46px 0 0;
                 padding: 0;
                 list-style: none;
             }
 
-            .bs.is-intro .bs-brand {
-                animation: bs-reveal 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both;
-            }
-
-            .bs.is-intro .bs-tag {
-                animation: bs-fade 0.8s ease 0.6s both;
-            }
-
-            .bs.is-intro .bs-steps {
-                animation: bs-fade 0.8s ease 0.8s both;
-            }
-
-            .bs-steps:before,
-            .bs-steps:after {
-                position: absolute;
-                top: 7px;
-                right: 16.66%;
-                left: 16.66%;
-                height: 2px;
-                border-radius: 2px;
-                background: var(--track);
-                content: '';
-            }
-
-            .bs-steps:after {
-                background: linear-gradient(90deg, var(--emerald), var(--lime));
-                transform: scaleX(var(--sf));
-                transform-origin: left center;
-            }
-
             .bs-steps li {
-                position: relative;
-                z-index: 1;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                gap: 9px;
-                color: var(--muted);
-                font-size: 10.5px;
-                font-weight: 700;
-                letter-spacing: 0.14em;
-                text-transform: uppercase;
-                transition: color 0.3s ease;
+                gap: 14px;
+                width: 81px;
             }
 
-            .bs-steps i {
+            .bs-ticks {
+                display: flex;
+                align-items: flex-end;
+                gap: 3px;
+                height: 40px;
+            }
+
+            .bs-ticks i {
                 position: relative;
-                box-sizing: border-box;
-                width: 16px;
-                height: 16px;
-                border: 2px solid rgba(255, 255, 255, 0.18);
-                border-radius: 50%;
-                background: var(--ink);
-                transition:
-                    background-color 0.3s ease,
-                    border-color 0.3s ease;
+                width: 4px;
+                height: var(--h);
+                border-radius: 2px;
+                background: var(--track);
+                transform-origin: bottom;
             }
 
-            .bs-steps .is-active,
-            .bs-steps .is-done {
-                color: var(--text);
-            }
-
-            .bs-steps .is-active i {
-                border-color: var(--mint);
-                border-top-color: transparent;
-                animation: bs-spin 0.8s linear infinite;
-            }
-
-            .bs-steps .is-done i {
-                border-color: var(--emerald);
-                background: var(--emerald);
-            }
-
-            .bs-steps .is-done i:after {
+            .bs-ticks i:before,
+            .bs-ticks i:after {
                 position: absolute;
-                top: 1px;
-                left: 4px;
-                width: 3px;
-                height: 7px;
-                border: solid var(--ink);
-                border-width: 0 2px 2px 0;
                 content: '';
-                transform: rotate(45deg);
+            }
+
+            /* Lit by the progress (--p, 0 to 100), of which each of the 36 bars takes 100 / 36. Its colour is the
+               brand gradient laid across the whole row of bars (--x: where the bar is in the row). */
+            .bs-ticks i:before {
+                inset: 0;
+                border-radius: inherit;
+                background: var(--brand);
+                background-position: calc(-1 * var(--x)) 0;
+                background-size: 267px 100%;
+                opacity: clamp(0, (var(--p) - var(--i) * 2.7778) / 2.7778, 1);
+            }
+
+            /* A glow on the bar at the front, where the next tick lands. */
+            .bs-ticks i:after {
+                top: -9px;
+                left: -6px;
+                width: 16px;
+                height: 18px;
+                border-radius: 50%;
+                background: radial-gradient(closest-side, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+                opacity: clamp(
+                    0,
+                    1 - max(var(--p) - var(--i) * 2.7778 - 1.389, var(--i) * 2.7778 + 1.389 - var(--p)) / 2.4,
+                    1
+                );
+            }
+
+            .bs-label {
+                padding-left: 0.16em;
+                color: var(--dim);
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.16em;
+                text-transform: uppercase;
+                white-space: nowrap;
+                transition: color 0.4s ease;
+            }
+
+            .bs-steps .is-active .bs-label {
+                color: var(--text);
+                animation: bs-breathe 1.6s ease-in-out infinite;
+            }
+
+            .bs-steps .is-done .bs-label {
+                color: #9aa3b6;
             }
 
             .bs-title {
-                margin: 26px 0 0;
+                margin: 32px 0 0;
                 color: #fff;
-                font-size: 19px;
-                font-weight: 800;
+                font-size: 18px;
+                font-weight: 700;
             }
 
             .bs-status {
                 min-height: 20px;
-                max-width: 320px;
-                margin: 18px auto 0;
-                color: #c8d0de;
+                max-width: 300px;
+                margin: 30px auto 0;
+                color: #c3cad8;
                 font-size: 14px;
                 line-height: 20px;
             }
@@ -486,12 +361,12 @@
             }
 
             .bs-btn {
-                margin-top: 18px;
-                padding: 11px 24px;
-                border: 1px solid rgba(52, 211, 153, 0.45);
+                margin-top: 20px;
+                padding: 11px 26px;
+                border: 1px solid rgba(255, 255, 255, 0.16);
                 border-radius: 12px;
-                background: rgba(16, 185, 129, 0.08);
-                color: var(--mint);
+                background: rgba(255, 255, 255, 0.06);
+                color: #fff;
                 font: inherit;
                 font-size: 14px;
                 font-weight: 700;
@@ -502,143 +377,106 @@
                 display: none;
             }
 
-            .bs.is-offline .bs-ring {
-                background: var(--amber);
+            /* Offline the bars wait in grey, breathing; after an error they stay grey. */
+            .bs.is-offline .bs-ticks,
+            .bs.is-error .bs-ticks {
+                opacity: 0.45;
+                filter: grayscale(1);
+            }
+
+            .bs.is-offline .bs-ticks {
                 animation: bs-breathe 1.6s ease-in-out infinite;
             }
 
-            .bs.is-error .bs-ring {
-                background: #f87171;
-                opacity: 0.7;
-            }
-
-            .bs.is-offline .bs-ringwrap {
-                filter: drop-shadow(0 0 7px rgba(245, 185, 58, 0.45));
-            }
-
-            .bs.is-error .bs-ringwrap {
-                filter: none;
-            }
-
-            .bs.is-offline .bs-head,
-            .bs.is-error .bs-head,
-            .bs.is-offline .bs-steps,
-            .bs.is-error .bs-steps {
+            .bs.is-offline .bs-ticks i:after,
+            .bs.is-error .bs-ticks i:after {
                 display: none;
             }
 
-            .bs.is-offline .bs-sweep,
-            .bs.is-error .bs-sweep {
-                display: none;
+            .bs.is-offline .bs-label,
+            .bs.is-error .bs-label {
+                visibility: hidden;
             }
 
-            .bs.is-offline .bs-digits i,
-            .bs.is-error .bs-digits i {
-                color: rgba(233, 238, 247, 0.16);
+            .bs.is-error .bs-logo:before {
+                opacity: 0.3;
                 animation: none;
             }
 
-            @keyframes bs-spin {
-                to {
-                    transform: rotate(360deg);
-                }
+            /* The entrance, once: after it the parts can hide and show without replaying it. */
+            .bs.is-intro .bs-logo {
+                animation: bs-pop 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
             }
 
-            @keyframes bs-lit {
-                0% {
-                    color: #a7f3d0;
-                    text-shadow: 0 0 10px rgba(52, 211, 153, 0.95);
-                }
-
-                28%,
-                100% {
-                    color: rgba(233, 238, 247, 0.32);
-                    text-shadow: none;
-                }
+            .bs.is-intro .bs-brand {
+                animation: bs-rise 0.6s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both;
             }
 
-            @keyframes bs-draw {
-                to {
-                    stroke-dashoffset: 0;
-                }
+            .bs.is-intro .bs-tag {
+                animation: bs-rise 0.6s 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
             }
 
-            @keyframes bs-ping {
-                0% {
-                    opacity: 0.95;
-                    transform: scale(0.6);
-                }
-
-                100% {
-                    opacity: 0;
-                    transform: scale(2.6);
-                }
+            .bs.is-intro .bs-ticks i {
+                animation: bs-grow 0.5s calc(0.4s + var(--i) * 16ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
             }
 
-            @keyframes bs-float {
-                50% {
-                    transform: translateY(-3px);
-                }
+            .bs.is-intro .bs-label,
+            .bs.is-intro .bs-status {
+                animation: bs-fade 0.5s 1s ease both;
             }
 
-            @keyframes bs-reveal {
+            @keyframes bs-pop {
                 from {
                     opacity: 0;
-                    clip-path: inset(0 100% 0 0);
-                    transform: translateY(6px);
-                }
-
-                to {
-                    opacity: 1;
-                    clip-path: inset(0 0 0 0);
-                    transform: none;
+                    transform: scale(0.84) translateY(8px);
                 }
             }
 
-            @keyframes bs-shine {
-                0% {
-                    background-position: 100% 0;
+            @keyframes bs-rise {
+                from {
+                    opacity: 0;
+                    transform: translateY(10px);
                 }
+            }
 
-                55%,
-                100% {
-                    background-position: 0 0;
+            @keyframes bs-grow {
+                from {
+                    transform: scaleY(0);
                 }
             }
 
             @keyframes bs-fade {
                 from {
                     opacity: 0;
-                    transform: translateY(6px);
-                }
-            }
-
-            @keyframes bs-drift {
-                to {
-                    transform: translate(28px, -22px) scale(1.08);
-                }
-            }
-
-            @keyframes bs-rise {
-                0% {
-                    opacity: 0;
-                    transform: translateY(0);
-                }
-
-                15%,
-                75% {
-                    opacity: 0.9;
-                }
-
-                100% {
-                    opacity: 0;
-                    transform: translateY(calc(-100vh - 80px));
                 }
             }
 
             @keyframes bs-breathe {
                 50% {
                     opacity: 0.45;
+                }
+            }
+
+            @keyframes bs-sheen {
+                0% {
+                    transform: translateX(-120%);
+                }
+
+                30%,
+                100% {
+                    transform: translateX(120%);
+                }
+            }
+
+            @keyframes bs-drift {
+                to {
+                    transform: translate(40px, 30px);
+                }
+            }
+
+            @keyframes bs-scroll {
+                to {
+                    transform: translateX(-50%);
                 }
             }
 
@@ -652,6 +490,10 @@
                 .bs-stack {
                     transform: scale(1.12);
                 }
+
+                .bs-line {
+                    height: 17vh;
+                }
             }
 
             @media (prefers-reduced-motion: reduce) {
@@ -661,13 +503,8 @@
                     animation: none !important;
                 }
 
-                .bs-rise {
+                .bs-line {
                     display: none;
-                }
-
-                .bs-mark__line,
-                .bs-mark__tip {
-                    stroke-dashoffset: 0;
                 }
             }
         </style>
@@ -679,69 +516,105 @@
                 <div class="bs-glow bs-glow--a"></div>
                 <div class="bs-glow bs-glow--b"></div>
                 <div class="bs-grid"></div>
-                <div class="bs-rise">
-                    <span style="--x: 6%; --d: -2s; --t: 13s; --s: 13px">7</span>
-                    <span class="a" style="--x: 14%; --d: -7s; --t: 16s; --s: 18px">3</span>
-                    <span style="--x: 22%; --d: -11s; --t: 11s; --s: 12px">9</span>
-                    <span style="--x: 31%; --d: -4s; --t: 15s; --s: 15px">2</span>
-                    <span class="a" style="--x: 39%; --d: -9s; --t: 12s; --s: 11px">5</span>
-                    <span style="--x: 47%; --d: -1s; --t: 17s; --s: 16px">8</span>
-                    <span style="--x: 55%; --d: -12s; --t: 14s; --s: 13px">1</span>
-                    <span class="a" style="--x: 63%; --d: -5s; --t: 11s; --s: 19px">4</span>
-                    <span style="--x: 71%; --d: -8s; --t: 16s; --s: 12px">0</span>
-                    <span style="--x: 79%; --d: -3s; --t: 13s; --s: 15px">6</span>
-                    <span class="a" style="--x: 86%; --d: -10s; --t: 15s; --s: 13px">3</span>
-                    <span style="--x: 93%; --d: -6s; --t: 12s; --s: 17px">1</span>
-                    <span style="--x: 10%; --d: -14s; --t: 18s; --s: 22px">5</span>
-                    <span style="--x: 84%; --d: -15s; --t: 19s; --s: 21px">7</span>
-                </div>
+                <svg class="bs-line" viewBox="0 0 1600 300" preserveAspectRatio="none">
+                    <defs>
+                        <linearGradient id="bs-area" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-color="#a855f7" stop-opacity="0.11" />
+                            <stop offset="1" stop-color="#a855f7" stop-opacity="0" />
+                        </linearGradient>
+                    </defs>
+                    <path
+                        fill="url(#bs-area)"
+                        d="M0 153 L12 157 L25 189 L38 186 L50 187 L62 193 L75 169 L88 170 L100 180 L112 202 L125 171 L138 156 L150 125 L162 149 L175 163 L188 128 L200 165 L212 200 L225 211 L238 220 L250 194 L262 157 L275 159 L288 126 L300 103 L312 83 L325 47 L338 45 L350 40 L362 66 L375 67 L388 78 L400 78 L412 90 L425 86 L438 70 L450 107 L462 144 L475 170 L488 186 L500 172 L512 151 L525 135 L538 103 L550 123 L562 115 L575 141 L588 132 L600 167 L612 193 L625 155 L638 133 L650 164 L662 162 L675 198 L688 190 L700 158 L712 168 L725 189 L738 171 L750 140 L762 127 L775 162 L788 181 L800 153 L812 157 L825 189 L838 186 L850 187 L862 193 L875 169 L888 170 L900 180 L912 202 L925 171 L938 156 L950 125 L962 149 L975 163 L988 128 L1000 165 L1012 200 L1025 211 L1038 220 L1050 194 L1062 157 L1075 159 L1088 126 L1100 103 L1112 83 L1125 47 L1138 45 L1150 40 L1162 66 L1175 67 L1188 78 L1200 78 L1212 90 L1225 86 L1238 70 L1250 107 L1262 144 L1275 170 L1288 186 L1300 172 L1312 151 L1325 135 L1338 103 L1350 123 L1362 115 L1375 141 L1388 132 L1400 167 L1412 193 L1425 155 L1438 133 L1450 164 L1462 162 L1475 198 L1488 190 L1500 158 L1512 168 L1525 189 L1538 171 L1550 140 L1562 127 L1575 162 L1588 181 L1600 153 V300 H0 Z"
+                    />
+                    <path
+                        fill="none"
+                        stroke="#c4b5fd"
+                        stroke-opacity="0.24"
+                        stroke-width="1.5"
+                        vector-effect="non-scaling-stroke"
+                        d="M0 153 L12 157 L25 189 L38 186 L50 187 L62 193 L75 169 L88 170 L100 180 L112 202 L125 171 L138 156 L150 125 L162 149 L175 163 L188 128 L200 165 L212 200 L225 211 L238 220 L250 194 L262 157 L275 159 L288 126 L300 103 L312 83 L325 47 L338 45 L350 40 L362 66 L375 67 L388 78 L400 78 L412 90 L425 86 L438 70 L450 107 L462 144 L475 170 L488 186 L500 172 L512 151 L525 135 L538 103 L550 123 L562 115 L575 141 L588 132 L600 167 L612 193 L625 155 L638 133 L650 164 L662 162 L675 198 L688 190 L700 158 L712 168 L725 189 L738 171 L750 140 L762 127 L775 162 L788 181 L800 153 L812 157 L825 189 L838 186 L850 187 L862 193 L875 169 L888 170 L900 180 L912 202 L925 171 L938 156 L950 125 L962 149 L975 163 L988 128 L1000 165 L1012 200 L1025 211 L1038 220 L1050 194 L1062 157 L1075 159 L1088 126 L1100 103 L1112 83 L1125 47 L1138 45 L1150 40 L1162 66 L1175 67 L1188 78 L1200 78 L1212 90 L1225 86 L1238 70 L1250 107 L1262 144 L1275 170 L1288 186 L1300 172 L1312 151 L1325 135 L1338 103 L1350 123 L1362 115 L1375 141 L1388 132 L1400 167 L1412 193 L1425 155 L1438 133 L1450 164 L1462 162 L1475 198 L1488 190 L1500 158 L1512 168 L1525 189 L1538 171 L1550 140 L1562 127 L1575 162 L1588 181 L1600 153"
+                    />
+                </svg>
             </div>
             <div class="bs-center">
                 <div class="bs-stack">
-                    <div class="bs-dial" aria-hidden="true">
-                        <div class="bs-ringwrap"><div class="bs-ring"></div></div>
-                        <div class="bs-head"></div>
-                        <div class="bs-face"></div>
-                        <div class="bs-sweep"></div>
-                        <div class="bs-digits">
-                            <i style="--i: 0">0</i>
-                            <i style="--i: 1">1</i>
-                            <i style="--i: 2">2</i>
-                            <i style="--i: 3">3</i>
-                            <i style="--i: 4">4</i>
-                            <i style="--i: 5">5</i>
-                            <i style="--i: 6">6</i>
-                            <i style="--i: 7">7</i>
-                            <i style="--i: 8">8</i>
-                            <i style="--i: 9">9</i>
+                    <!-- The site's icon (public/favicon.svg). -->
+                    <div class="bs-logo" aria-hidden="true">
+                        <div class="bs-tile">
+                            <svg viewBox="0 0 512 512">
+                                <defs>
+                                    <linearGradient id="bs-tile" x1="0" y1="0" x2="1" y2="1">
+                                        <stop offset="0" stop-color="#c2410c" />
+                                        <stop offset="0.3" stop-color="#be185d" />
+                                        <stop offset="0.56" stop-color="#7e22ce" />
+                                        <stop offset="0.8" stop-color="#1d4ed8" />
+                                        <stop offset="1" stop-color="#047857" />
+                                    </linearGradient>
+                                </defs>
+                                <rect width="512" height="512" fill="url(#bs-tile)" />
+                                <path
+                                    fill="#fff"
+                                    transform="translate(262 256) scale(0.20134 -0.20134) translate(-692.5 -745)"
+                                    d="M116 0H469V465H716C1058 465 1269 668 1269 975C1269 1280 1062 1490 726 1490H116ZM469 744V1204H651C817 1204 903 1115 903 975C903 837 817 744 652 744Z"
+                                />
+                            </svg>
                         </div>
-                        <svg class="bs-mark" viewBox="0 0 64 64">
-                            <defs>
-                                <linearGradient
-                                    id="bs-grad"
-                                    x1="10"
-                                    y1="50"
-                                    x2="54"
-                                    y2="12"
-                                    gradientUnits="userSpaceOnUse"
-                                >
-                                    <stop offset="0" stop-color="#10b981" />
-                                    <stop offset="0.55" stop-color="#a3e635" />
-                                    <stop offset="1" stop-color="#f5b93a" />
-                                </linearGradient>
-                            </defs>
-                            <path class="bs-mark__base" d="M10 52H54" />
-                            <path class="bs-mark__line" pathLength="100" d="M10 44L21 33L29 38.5L41 23L53 14" />
-                            <path class="bs-mark__tip" pathLength="100" d="M44.5 13.5H53.5V22.5" />
-                            <circle class="bs-mark__dot" cx="53" cy="14" r="3" />
-                        </svg>
                     </div>
                     <div class="bs-brand"><span class="bs-word">profits</span><span class="bs-tld">.co.ke</span></div>
                     <p class="bs-tag">Every tick counts</p>
                     <ol class="bs-steps" aria-hidden="true">
-                        <li data-step="engine"><i></i><span>Engine</span></li>
-                        <li data-step="markets"><i></i><span>Markets</span></li>
-                        <li data-step="workspace"><i></i><span>Workspace</span></li>
+                        <li data-step="engine">
+                            <span class="bs-ticks">
+                                <i style="--i: 0; --x: 0px; --h: 12px"></i>
+                                <i style="--i: 1; --x: 7px; --h: 16px"></i>
+                                <i style="--i: 2; --x: 14px; --h: 14px"></i>
+                                <i style="--i: 3; --x: 21px; --h: 18px"></i>
+                                <i style="--i: 4; --x: 28px; --h: 15px"></i>
+                                <i style="--i: 5; --x: 35px; --h: 13px"></i>
+                                <i style="--i: 6; --x: 42px; --h: 17px"></i>
+                                <i style="--i: 7; --x: 49px; --h: 21px"></i>
+                                <i style="--i: 8; --x: 56px; --h: 19px"></i>
+                                <i style="--i: 9; --x: 63px; --h: 16px"></i>
+                                <i style="--i: 10; --x: 70px; --h: 20px"></i>
+                                <i style="--i: 11; --x: 77px; --h: 23px"></i>
+                            </span>
+                            <span class="bs-label">Engine</span>
+                        </li>
+                        <li data-step="markets">
+                            <span class="bs-ticks">
+                                <i style="--i: 12; --x: 93px; --h: 21px"></i>
+                                <i style="--i: 13; --x: 100px; --h: 25px"></i>
+                                <i style="--i: 14; --x: 107px; --h: 22px"></i>
+                                <i style="--i: 15; --x: 114px; --h: 19px"></i>
+                                <i style="--i: 16; --x: 121px; --h: 24px"></i>
+                                <i style="--i: 17; --x: 128px; --h: 28px"></i>
+                                <i style="--i: 18; --x: 135px; --h: 26px"></i>
+                                <i style="--i: 19; --x: 142px; --h: 23px"></i>
+                                <i style="--i: 20; --x: 149px; --h: 27px"></i>
+                                <i style="--i: 21; --x: 156px; --h: 31px"></i>
+                                <i style="--i: 22; --x: 163px; --h: 28px"></i>
+                                <i style="--i: 23; --x: 170px; --h: 25px"></i>
+                            </span>
+                            <span class="bs-label">Markets</span>
+                        </li>
+                        <li data-step="workspace">
+                            <span class="bs-ticks">
+                                <i style="--i: 24; --x: 186px; --h: 29px"></i>
+                                <i style="--i: 25; --x: 193px; --h: 33px"></i>
+                                <i style="--i: 26; --x: 200px; --h: 30px"></i>
+                                <i style="--i: 27; --x: 207px; --h: 27px"></i>
+                                <i style="--i: 28; --x: 214px; --h: 32px"></i>
+                                <i style="--i: 29; --x: 221px; --h: 36px"></i>
+                                <i style="--i: 30; --x: 228px; --h: 33px"></i>
+                                <i style="--i: 31; --x: 235px; --h: 30px"></i>
+                                <i style="--i: 32; --x: 242px; --h: 35px"></i>
+                                <i style="--i: 33; --x: 249px; --h: 38px"></i>
+                                <i style="--i: 34; --x: 256px; --h: 36px"></i>
+                                <i style="--i: 35; --x: 263px; --h: 40px"></i>
+                            </span>
+                            <span class="bs-label">Workspace</span>
+                        </li>
                     </ol>
                     <p class="bs-title" id="bs-title" hidden></p>
                     <p class="bs-status" id="bs-status" role="status" aria-live="polite">Starting the engine…</p>
@@ -891,7 +764,6 @@
                         var id = items[i].getAttribute('data-step');
                         items[i].className = done[id] ? 'is-done' : id === active ? 'is-active' : '';
                     }
-                    root.style.setProperty('--sf', done.markets || done.workspace ? '1' : done.engine ? '0.5' : '0');
                     title.hidden = mode === 'loading';
                     if (mode === 'offline') {
                         title.textContent = 'You’re offline';
@@ -947,7 +819,7 @@
                     for (var i = 0; i < ORDER.length; i++) done[ORDER[i]] = true;
                     setProgress(100);
                     render();
-                    // Let the ring fill up, and the welcome show for a moment, before fading out.
+                    // Let the bars fill up, and the welcome show for a moment, before fading out.
                     setTimeout(hide, Math.max(0, MIN_MS - (Date.now() - started)) + 500);
                 }
 
@@ -1043,7 +915,7 @@
                     });
                 }, 8000);
 
-                // Creeps towards the next step while waiting for it, so the ring never stands still.
+                // Creeps towards the next step while waiting for it, so the bars never stand still.
                 var creep = setInterval(function () {
                     var active = activeStep();
                     if (!active || mode !== 'loading') return;

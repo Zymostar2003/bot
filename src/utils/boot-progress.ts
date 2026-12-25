@@ -1,5 +1,5 @@
 // The welcome screen is plain HTML and CSS inside index.html, so it shows at once, before any of the app's code has
-// loaded. Its script (window.__appBoot) waits for the app to report how far it got: it fills the progress ring,
+// loaded. Its script (window.__appBoot) waits for the app to report how far it got: it lights the progress bars,
 // ticks off the steps and fades out once the workspace is ready (after a short minimum, or a time limit).
 
 type TBootStep = 'engine' | 'markets' | 'workspace';
