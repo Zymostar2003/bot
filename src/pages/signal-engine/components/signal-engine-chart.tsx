@@ -15,6 +15,7 @@ import {
 import { observer } from 'mobx-react-lite';
 import DigitPercentCircles from '@/components/shared/digit-percent-circles';
 import { useStore } from '@/hooks/useStore';
+import { calcTrendLine, TREND_PERIOD } from '@/utils/signal-engine/trend-line';
 import { TCandle, TChartMarker } from '@/utils/signal-engine/types';
 import { Localize, localize } from '@deriv-com/translations';
 import LineSettingsPanel from './line-settings-panel';
@@ -58,16 +59,26 @@ const GRAVITON_COLOR = '#ffb300';
 const PULSE_COLOR = '#00e5ff';
 
 // The names of the lines drawn, in small text at the chart's bottom left; only the lines shown are named.
+const TREND_COLOR = 'var(--text-prominent)';
 const LEGEND: {
-    key: 'graviton' | 'pulse' | 'rejection' | 'open';
+    id: string;
+    key: 'graviton' | 'pulse' | 'rejection' | 'open' | 'trend';
     color: string;
     dotted?: boolean;
+    dashed?: boolean;
     label: () => string;
 }[] = [
-    { key: 'graviton', color: GRAVITON_COLOR, dotted: true, label: () => localize('Graviton') },
-    { key: 'pulse', color: PULSE_COLOR, dotted: true, label: () => localize('Pulse') },
-    { key: 'rejection', color: REJECTION_COLOR, label: () => localize('Pin bar / doji') },
-    { key: 'open', color: OPEN_COLOR, label: () => localize('30-min open avg') },
+    { id: 'graviton', key: 'graviton', color: GRAVITON_COLOR, dotted: true, label: () => localize('Graviton') },
+    { id: 'pulse', key: 'pulse', color: PULSE_COLOR, dotted: true, label: () => localize('Pulse') },
+    { id: 'rejection', key: 'rejection', color: REJECTION_COLOR, label: () => localize('Pin bar / doji') },
+    { id: 'open', key: 'open', color: OPEN_COLOR, label: () => localize('30-min open avg') },
+    {
+        id: 'trend',
+        key: 'trend',
+        color: TREND_COLOR,
+        label: () => localize('Trend ({{candles}} candles)', { candles: TREND_PERIOD }),
+    },
+    { id: 'trend-band', key: 'trend', color: TREND_COLOR, dashed: true, label: () => localize('Outlier band') },
 ];
 
 const getDefaultBarSpacing = (width: number) => (width < NARROW_WIDTH ? BAR_SPACING_NARROW : BAR_SPACING_WIDE);
@@ -209,6 +220,9 @@ const SignalEngineChart = observer(() => {
     const pulse_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const rejection_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const open_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
+    const trend_series_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
+    const trend_upper_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
+    const trend_lower_ref = React.useRef<ISeriesApi<'Line'> | null>(null);
     const last_view_key_ref = React.useRef('');
     const [show_digits, setShowDigits] = React.useState(false);
     const [show_settings, setShowSettings] = React.useState(false);
@@ -326,8 +340,28 @@ const SignalEngineChart = observer(() => {
             priceScaleId: 'right',
         });
 
+        // Trend line: a solid straight line in the text colour, its outlier band dashed on each side. No price labels,
+        // so the axis keeps the labels the signal lines need.
+        const trend_line_options = {
+            color: readToken('--text-prominent', '#333333'),
+            crosshairMarkerVisible: false,
+            lastValueVisible: false,
+            priceLineVisible: false,
+            priceScaleId: 'right',
+        };
+        const trend_series = chart.addLineSeries({
+            ...trend_line_options,
+            lineWidth: 2,
+            lineStyle: LineStyle.Solid,
+        });
+        const trend_upper = chart.addLineSeries({ ...trend_line_options, lineWidth: 1, lineStyle: LineStyle.Dashed });
+        const trend_lower = chart.addLineSeries({ ...trend_line_options, lineWidth: 1, lineStyle: LineStyle.Dashed });
+
         chart_ref.current = chart;
         candle_series_ref.current = candle_series;
+        trend_series_ref.current = trend_series;
+        trend_upper_ref.current = trend_upper;
+        trend_lower_ref.current = trend_lower;
         graviton_series_ref.current = graviton_series;
         pulse_series_ref.current = pulse_series;
         rejection_series_ref.current = rejection_series;
@@ -341,6 +375,9 @@ const SignalEngineChart = observer(() => {
             pulse_series_ref.current = null;
             rejection_series_ref.current = null;
             open_series_ref.current = null;
+            trend_series_ref.current = null;
+            trend_upper_ref.current = null;
+            trend_lower_ref.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -348,6 +385,10 @@ const SignalEngineChart = observer(() => {
     // ── Re-theme on dark/light toggle (reference: toggleTheme, lines 12189-12202) ──
     React.useEffect(() => {
         chart_ref.current?.applyOptions(buildChartOptions());
+        const trend_color = readToken('--text-prominent', '#333333');
+        [trend_series_ref, trend_upper_ref, trend_lower_ref].forEach(ref =>
+            ref.current?.applyOptions({ color: trend_color })
+        );
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ui.is_dark_mode_on]);
 
@@ -365,6 +406,9 @@ const SignalEngineChart = observer(() => {
         pulse_series_ref.current?.applyOptions({ priceFormat: price_format });
         rejection_series_ref.current?.applyOptions({ priceFormat: price_format });
         open_series_ref.current?.applyOptions({ priceFormat: price_format });
+        [trend_series_ref, trend_upper_ref, trend_lower_ref].forEach(ref =>
+            ref.current?.applyOptions({ priceFormat: price_format })
+        );
         // No forced auto-fit here: it would undo the user's own vertical zoom on every tick.
         candle_series.setData(data);
 
@@ -402,6 +446,29 @@ const SignalEngineChart = observer(() => {
         if (!open_series) return;
         open_series.setData(indicator_visibility.open ? toLineData(open_data) : []);
     }, [open_data, indicator_visibility.open]);
+
+    // ── Trend line, its outlier band, and the outlier candles (a dot above or below each) ──
+    const trend = React.useMemo(
+        () => (indicator_visibility.trend ? calcTrendLine(candle_history) : null),
+        [candle_history, indicator_visibility.trend]
+    );
+    React.useEffect(() => {
+        const candle_series = candle_series_ref.current;
+        if (!candle_series) return;
+        trend_series_ref.current?.setData(trend ? toLineData(trend.line) : []);
+        trend_upper_ref.current?.setData(trend ? toLineData(trend.upper) : []);
+        trend_lower_ref.current?.setData(trend ? toLineData(trend.lower) : []);
+        const color = readToken('--text-prominent', '#333333');
+        candle_series.setMarkers(
+            (trend?.outliers ?? []).map(o => ({
+                time: o.time as UTCTimestamp,
+                position: o.above ? ('aboveBar' as const) : ('belowBar' as const),
+                color,
+                shape: 'circle' as const,
+                size: 0.6,
+            }))
+        );
+    }, [trend, ui.is_dark_mode_on]);
 
     // ── Graviton×Pulse crossover markers (reference: _fireGravitonPulseSignal, line 12730) ──
     React.useEffect(() => {
@@ -459,6 +526,21 @@ const SignalEngineChart = observer(() => {
                 </button>
                 <button
                     type='button'
+                    aria-label={localize('Trend line')}
+                    title={localize(
+                        'Trend line: the straight line through the last {{candles}} candles; candles closing outside the dashed band are outliers',
+                        { candles: TREND_PERIOD }
+                    )}
+                    aria-pressed={indicator_visibility.trend}
+                    className={`signal-engine-chart__trend-toggle${
+                        indicator_visibility.trend ? ' signal-engine-chart__trend-toggle--active' : ''
+                    }`}
+                    onClick={() => signal_engine.toggleIndicator('trend')}
+                >
+                    Trend
+                </button>
+                <button
+                    type='button'
                     aria-label={localize('Graviton and Pulse settings')}
                     aria-expanded={show_settings}
                     className={`signal-engine-chart__settings-toggle${
@@ -471,11 +553,11 @@ const SignalEngineChart = observer(() => {
             </div>
             <ul className='signal-engine-chart__legend' aria-label={localize('Chart lines')}>
                 {LEGEND.filter(line => indicator_visibility[line.key]).map(line => (
-                    <li key={line.key}>
+                    <li key={line.id}>
                         <span
                             className={`signal-engine-chart__legend-line${
                                 line.dotted ? ' signal-engine-chart__legend-line--dotted' : ''
-                            }`}
+                            }${line.dashed ? ' signal-engine-chart__legend-line--dashed' : ''}`}
                             style={{ color: line.color }}
                         />
                         {line.label()}

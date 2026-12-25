@@ -103,6 +103,17 @@
             background: rgb(41 98 255 / 12%);
         }
 
+        button.signal-engine-chart__trend-toggle {
+            font-size: 1.4rem;
+            font-weight: 700;
+        }
+
+        // The trend line is drawn in the text colour, so "on" is the text colour on a grey backdrop.
+        button.signal-engine-chart__trend-toggle--active {
+            color: var(--text-prominent);
+            background: rgb(127 127 127 / 22%);
+        }
+
         button.signal-engine-chart__settings-toggle--active {
             color: var(--text-prominent);
         }
@@ -153,6 +164,11 @@
 
         &--dotted {
             border-top-style: dotted;
+        }
+
+        &--dashed {
+            border-top-width: 1px;
+            border-top-style: dashed;
         }
     }
 
