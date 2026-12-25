@@ -70,3 +70,22 @@ describe('combining scan rounds', () => {
         expect(combineRounds([null, null])).toBeNull();
     });
 });
+
+describe('Rise/Fall is scored over the bot’s tick duration', () => {
+    // Steps +0.1, +0.1, −0.1 over and over: two ticks in three rise, but any 3 ticks in a row end 0.1 higher, so
+    // every 3-tick Rise contract (exit T3 against entry T0) wins.
+    const prices = Array.from({ length: 3200 }, (_, i) => {
+        const cycles = Math.floor(i / 3);
+        const rest = [0, 0.1, 0.2][i % 3];
+        return 100 + cycles * 0.1 + rest;
+    });
+    const ticks = prices.map(price => ({ price, digit: Number(price.toFixed(2).slice(-1)) }));
+
+    it('reads N-tick contracts, not each tick against the one before it', () => {
+        const three = scanTicks(ticks, ['CALL'], { rise_fall_ticks: 3 });
+        expect(three?.best.contract).toBe('CALL');
+        three?.best.shares.forEach(share => expect(share).toBeCloseTo(100));
+        const one = scanTicks(ticks, ['CALL']);
+        one?.best.shares.forEach(share => expect(share).toBeLessThan(70));
+    });
+});

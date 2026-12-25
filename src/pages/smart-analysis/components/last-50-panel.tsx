@@ -58,6 +58,15 @@ const LastFiftyPanel = observer(() => {
                 </div>
             </div>
 
+            {last50_stats.tick_count !== undefined && (
+                <p className='smart-analysis-last-50__note'>
+                    <Localize
+                        i18n_default_text='Each mark is one {{ticks}}-tick contract: its exit tick against its entry tick. = is a tie, which loses both Rise and Fall.'
+                        values={{ ticks: last50_stats.tick_count }}
+                    />
+                </p>
+            )}
+
             <DigitStrip
                 ticks={last50_stats.nodes.map(n => n.tick)}
                 getDotStyle={t => style_by_tick.get(t) ?? { label: '', color: 'var(--text-less-prominent)' }}

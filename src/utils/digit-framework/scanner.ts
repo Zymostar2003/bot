@@ -164,14 +164,16 @@ const digitFacts = (p: TPickScore, f: TDigitFeatures, c: TComposite, validated: 
 
 const SHORT_INDEX = SEQ_WINDOWS.indexOf(100);
 
-const riseFallFacts = (r: TSeqResult, validated: boolean): TScanFacts => ({
+// `samples`: the N-tick contracts the ticks held, so the windows are named by what they really read.
+const riseFallFacts = (r: TSeqResult, validated: boolean, samples: number, contract_ticks: number): TScanFacts => ({
     family: 'risefall',
     label: r.label,
     long_pct: r.shares[0],
     short_pct: r.shares[SHORT_INDEX],
-    short_window: SEQ_WINDOWS[SHORT_INDEX],
+    short_window: Math.min(SEQ_WINDOWS[SHORT_INDEX], samples),
     fair_pct: Math.round(r.fair * 100),
-    ticks: SEQ_WINDOWS[0],
+    ticks: Math.min(SEQ_WINDOWS[0], samples),
+    contract_ticks,
     z: r.z[0],
     z_bar: MIN_Z_LONG,
     shift: round1(r.shares[SHORT_INDEX] - r.shares[0]),
@@ -214,7 +216,12 @@ const scanDigitTicks = (digits: number[], contracts: TBotContract[]): TAssetScan
 };
 
 /** One asset, one round: the best pick among the contracts it may trade. */
-export const scanAsset = (ticks: { price: number; digit: number }[], contracts: TBotContract[]): TAssetScan | null => {
+/** `rise_fall_ticks`: the bot's tick duration, over which Rise/Fall is scored (digits don't use it). */
+export const scanAsset = (
+    ticks: { price: number; digit: number }[],
+    contracts: TBotContract[],
+    { rise_fall_ticks = 1 }: { rise_fall_ticks?: number } = {}
+): TAssetScan | null => {
     const digit_cts = contracts.filter(c => DIGIT_CONTRACTS.has(c));
     const rise_fall = contracts.filter(c => !DIGIT_CONTRACTS.has(c));
     const found: TAssetScan[] = [];
@@ -226,14 +233,19 @@ export const scanAsset = (ticks: { price: number; digit: number }[], contracts: 
         if (d) found.push(d);
     }
     if (rise_fall.length) {
-        const r = scanRiseFall(ticks, rise_fall);
+        const r = scanRiseFall(ticks, rise_fall, { rise_fall_ticks });
         if (r)
             found.push({
                 best: r.best,
                 validated: r.validated,
                 quality: r.quality,
                 reasons: r.reasons,
-                facts: riseFallFacts(r.best, r.validated),
+                facts: riseFallFacts(
+                    r.best,
+                    r.validated,
+                    Math.floor((ticks.length - 1) / Math.max(1, Math.floor(rise_fall_ticks) || 1)),
+                    Math.max(1, Math.floor(rise_fall_ticks) || 1)
+                ),
             });
     }
     found.sort((a, b) => QUALITY_RANK[b.quality] - QUALITY_RANK[a.quality] || b.best.confidence - a.best.confidence);

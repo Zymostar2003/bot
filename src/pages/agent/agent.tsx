@@ -7,7 +7,6 @@ import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base } from '@/external/bot-skeleton';
 import useActiveSymbols from '@/hooks/useActiveSymbols';
 import { useStore } from '@/hooks/useStore';
-import { workspaceXml } from '@/pages/deltaprime-bots/open-bot';
 import { allWindowPcts, ROLLING_WINDOWS, stepDeltas, TRollingWindow, WINDOW_COLORS } from '@/utils/agent/digit-windows';
 import { TDigitContract } from '@/utils/agent/even-odd-bot';
 import { openRiskManagerBot } from '@/utils/agent/open-risk-manager';
@@ -27,7 +26,7 @@ import {
     getMarketOptions,
     getSymbolOptions,
 } from '@/utils/market-options';
-import { tickDurationFromXml } from '@/utils/rise-fall/settlement';
+import { botTickDuration } from '@/utils/rise-fall/bot-tick-duration';
 import { SequentialAnalyst } from '@/utils/sequential-analysis/analyst';
 import { TBrainReport } from '@/utils/signal-brain/brain';
 import { scoreDigitContracts } from '@/utils/signal-brain/scanner-bridge';
@@ -92,16 +91,6 @@ const isJumpIndex = (symbol: string, submarket?: string) => submarket === 'jump_
 const isDigitSymbol = (symbol: string, digit_symbols: Set<string> | null, submarket?: string) => {
     if (!symbol || isJumpIndex(symbol, submarket)) return false;
     return digit_symbols ? digit_symbols.has(symbol) : CONTINUOUS_INDEX.test(symbol);
-};
-
-// The tick duration the bot in Bot Builder trades (the Universal Risk Manager keeps the user's Duration), so the
-// analyst scores Rise/Fall entries over the same N ticks. Read at most every 10 s: serialising the workspace is
-// not free. 1 when it isn't in ticks or no bot is loaded.
-let bot_ticks = { value: 1, read_at: 0 };
-const botTickDuration = () => {
-    const now = Date.now();
-    if (now - bot_ticks.read_at > 10_000) bot_ticks = { value: tickDurationFromXml(workspaceXml()) ?? 1, read_at: now };
-    return bot_ticks.value;
 };
 
 const lastDigitOf = (price: number, pip: number): number => parseInt(Number(price).toFixed(pip).slice(-1), 10);

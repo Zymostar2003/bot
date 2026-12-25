@@ -37,7 +37,7 @@ export const missingForSignal = (f: TScanFacts): string[] => {
 
 const decisionOf = (r: TScanResult, f: TScanFacts) => {
     const where = `${f.label} on ${r.assetLabel}`;
-    const reading = `${f.long_pct.toFixed(1)}% over ${f.ticks} ${f.family === 'risefall' ? 'moves' : 'ticks'} (fair ${
+    const reading = `${f.long_pct.toFixed(1)}% over ${f.ticks} ${f.family === 'risefall' ? `${f.contract_ticks ?? 1}-tick contracts` : 'ticks'} (fair ${
         f.fair_pct
     }%), z ${signed(f.z)} against a bar of ${signed(f.z_bar)}`;
     if (r.quality === 'SIGNAL') {
@@ -73,8 +73,14 @@ const watchOf = (r: TScanResult, f: TScanFacts) => {
             f.short_window
         } share climbs back to 10%, stop.`;
     }
-    if (f.family === 'risefall')
-        return `${f.label} share: ${now} (fair ${f.fair_pct}%), pattern ${f.pattern ?? 'n/a'}. The recent share has to stay above ${f.fair_pct}%.`;
+    if (f.family === 'risefall') {
+        // Each sample is one N-tick contract: its exit tick against its entry tick (a tie loses both sides).
+        const n = f.contract_ticks ?? 1;
+        const contracts = `${n}-tick contract${f.ticks === 1 ? '' : 's'}`;
+        return `${f.label} won ${f.long_pct.toFixed(1)}% of the last ${f.ticks} ${contracts} (exit tick against entry tick) and ${f.short_pct.toFixed(
+            1
+        )}% of the last ${f.short_window} (fair ${f.fair_pct}%), pattern ${f.pattern ?? 'n/a'}. The recent share has to stay above ${f.fair_pct}%.`;
+    }
     const range = f.family === 'overunder' ? ` wins on digits ${winningDigits(f, r.barrier)} and` : '';
     return `${f.label}${range} is at ${now} (fair ${f.fair_pct}%). The lean holds while the last ${
         f.short_window

@@ -49,7 +49,15 @@ export const stageFindings = (r: TSeqResult, validated: boolean): string[] => [
     }`,
 ];
 
-export const scanTicks = (ticks: { price: number; digit: number }[], contracts: TBotContract[]): TSeqScan | null => {
+/**
+ * `rise_fall_ticks`: the bot's tick duration N. A Rise/Fall sample is one N-tick contract (entry T0, exit TN), as the
+ * bot will trade it, never the last tick against the one before it. Digit samples don't depend on it.
+ */
+export const scanTicks = (
+    ticks: { price: number; digit: number }[],
+    contracts: TBotContract[],
+    { rise_fall_ticks = 1 }: { rise_fall_ticks?: number } = {}
+): TSeqScan | null => {
     if (!contracts.length || ticks.length < SEQ_WINDOWS[0] + 1) return null;
     const families = [...new Set(contracts.map(c => FAMILY_OF[c]))];
     const has_digits = families.some(f => f !== 'risefall');
@@ -58,6 +66,7 @@ export const scanTicks = (ticks: { price: number; digit: number }[], contracts: 
             digits: has_digits ? list.map(t => t.digit) : [],
             prices: families.includes('risefall') ? list.map(t => t.price) : undefined,
             families,
+            rise_fall_ticks,
         }).ranked.filter(r => contracts.includes(r.contract));
 
     // Even/Odd, Over 3/4 and Under 6/5 follow the digit-percentage rule alone, on the last 1000 ticks: a Signal

@@ -31,4 +31,6 @@ export type TLast50Stats = {
     right_label: string;
     right_pct: number;
     nodes: TLast50Node[];
+    /** Rise/Fall only: the contract length N each node is scored over (its exit tick against the tick N before). */
+    tick_count?: number;
 };
